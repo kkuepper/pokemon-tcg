@@ -241,6 +241,12 @@ describe('build-time and client-side meta agree', () => {
     for (const card of CARDS) expect(app.cardMeta(card)).toEqual(seo.cardMeta(card))
   })
 
+  it('favicon uses the base path and exists', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="%BASE_URL%pokeball.svg" />')
+    expect(existsSync(new URL('../public/pokeball.svg', import.meta.url))).toBe(true)
+  })
+
   it('home page index.html source matches the home meta', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
     const head = headOf(html)
@@ -317,17 +323,16 @@ describe('prerendered body HTML', () => {
     expect(bodies.has('/privacy')).toBe(false)
   })
 
-  it('renderBodies renders /meta-decks from the deck list and inlines that list', async () => {
+  it('renderBodies renders /meta-decks from the deck list without inlining it', async () => {
     const metaDecks = { decks: [{ id: 'x', name: 'X ex', highlightCards: [] }] }
     const calls = []
     const bodies = await renderBodies(CARDS, {
       render: async (path, card, opts) => { calls.push([path, opts?.metaDecks ?? null]); return 'html' },
       cardScript: () => '',
-      metaDecksScript: (summary) => `<script>${summary.decks.length}</script>`,
       metaDecks,
     })
     expect(calls).toContainEqual(['/meta-decks', metaDecks])
-    expect(bodies.get('/meta-decks')).toEqual({ app: 'html', script: '<script>1</script>' })
+    expect(bodies.get('/meta-decks')).toEqual({ app: 'html' })
   })
 
   it('prerender writes bodies into home, tracker and card pages and leaves privacy empty', async () => {
