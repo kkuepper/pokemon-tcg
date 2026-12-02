@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { buildSetRateTables, formatRate, groupSlots, oneIn, POOL_LABELS } from './packRateTable'
 import { PACK_RATES } from './oddsData'
 import { RARITY_LABELS } from '../types/card'
-import type { SetPackRates } from '../types/packRates'
+import type { PackRatesData, SetPackRates } from '../types/packRates'
+// buildPackRates() output for fixed fixtures (scripts/fixtures, checked by
+// scripts/packRates.test.js), so exact numbers don't depend on the installed
+// pokemon-tcg-pocket-database version.
+import golden from '../../scripts/fixtures/packRates.golden.json'
 
+const FIXTURE = golden as unknown as PackRatesData
 const set = (code: string): SetPackRates => {
-  const s = PACK_RATES.sets.find(x => x.code === code)
+  const s = FIXTURE.sets.find(x => x.code === code)
   if (!s) throw new Error(`missing ${code}`)
   return s
 }
@@ -76,15 +81,37 @@ describe('buildSetRateTables', () => {
     expect(t.notes.some(n => n.includes('Foil'))).toBe(true)
   })
 
-  it('B4b (estimated): flagged, rare pack card 4 differs from cards 1–3, +1 pack adds Card 5', () => {
+  it('B4b-style estimate: flagged, rare pack card 4 differs from cards 1–3, +1 pack adds Card 5', () => {
     const t = buildSetRateTables(set('B4b'))
     expect(t.notes[0]).toMatch(/^Estimated/)
     expect(t.rare!.columns.map(c => c.label)).toEqual(['Cards 1–3', 'Card 4'])
     expect(t.regular.columns[t.regular.columns.length - 1]).toEqual({ label: 'Card 5', note: '+1 pack' })
   })
 
-  it('every set builds', () => {
+  it('every set in the bundled data builds; default is the newest non-estimated set', () => {
     for (const s of PACK_RATES.sets) expect(() => buildSetRateTables(s)).not.toThrow()
-    expect(PACK_RATES.sets.find(s => s.code === PACK_RATES.defaultSet)?.estimated).toBe(false)
+    const def = PACK_RATES.sets.find(s => s.code === PACK_RATES.defaultSet)!
+    expect(def.estimated).toBe(false)
+    // newest published standard (5-card) set; Deluxe packs are skipped
+    expect(def.packTypes[0].cards).toBe(5)
+    expect(PACK_RATES.sets.filter(s => !s.estimated && s.packTypes[0].cards === 5)[0].code).toBe(def.code)
+    for (const s of PACK_RATES.sets) {
+      const notes = buildSetRateTables(s).notes
+      expect(notes.some(n => n.startsWith('Estimated'))).toBe(s.estimated)
+    }
+  })
+})
+
+describe('PackRatesTable', () => {
+  it('shows an "estimated" badge in the heading only for estimated sets', async () => {
+    const { createSSRApp, h } = await import('vue')
+    const { renderToString } = await import('vue/server-renderer')
+    const { default: PackRatesTable } = await import('../components/PackRatesTable.vue')
+    const heading = async (code: string) => {
+      const html = await renderToString(createSSRApp({ render: () => h(PackRatesTable, { data: { ...FIXTURE, defaultSet: code } }) }))
+      return html.slice(html.indexOf('<h2'), html.indexOf('</h2>'))
+    }
+    expect(await heading('B4b')).toContain('>estimated</span>')
+    expect(await heading('B2b')).not.toContain('estimated')
   })
 })

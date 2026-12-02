@@ -8,6 +8,27 @@
    "setName": "Genetic Apex"
   },
   {
+   "id": "C1-215",
+   "name": "Fuecoco ex",
+   "path": "/fuecoco-ex-c1-215",
+   "rarity": "UR",
+   "setName": "Dual Fusion"
+  },
+  {
+   "id": "C1-217",
+   "name": "Giratina ex",
+   "path": "/giratina-ex-c1-217",
+   "rarity": "UR",
+   "setName": "Dual Fusion"
+  },
+  {
+   "id": "C1-132",
+   "name": "Venusaur",
+   "path": "/venusaur-c1-132",
+   "rarity": "AR",
+   "setName": "Dual Fusion"
+  },
+  {
    "id": "B4b-428",
    "name": "Miraidon ex",
    "path": "/miraidon-ex-b4b-428",
@@ -69,30 +90,29 @@
    "path": "/wurmple-b4-156",
    "rarity": "AR",
    "setName": "Ruler of the Skies"
-  },
-  {
-   "id": "B3b-090",
-   "name": "Dedenne ex",
-   "path": "/dedenne-ex-b3b-090",
-   "rarity": "IM",
-   "setName": "Everyday Wonders"
-  },
-  {
-   "id": "B3b-086",
-   "name": "Milotic ex",
-   "path": "/milotic-ex-b3b-086",
-   "rarity": "SAR",
-   "setName": "Everyday Wonders"
-  },
-  {
-   "id": "B3b-070",
-   "name": "Vulpix",
-   "path": "/vulpix-b3b-070",
-   "rarity": "AR",
-   "setName": "Everyday Wonders"
   }
  ],
  "sets": [
+  {
+   "code": "C1",
+   "name": "Dual Fusion",
+   "cards": [
+    {
+     "id": "C1-025",
+     "name": "Fuecoco ex",
+     "path": "/fuecoco-ex-c1-025",
+     "rarity": "RR",
+     "setName": "Dual Fusion"
+    },
+    {
+     "id": "C1-101",
+     "name": "Giratina ex",
+     "path": "/giratina-ex-c1-101",
+     "rarity": "RR",
+     "setName": "Dual Fusion"
+    }
+   ]
+  },
   {
    "code": "B4b",
    "name": "Deluxe Pack: Mega",

@@ -72,6 +72,13 @@ export function formatRate(pct: number): string {
   return `${Number(pct.toFixed(3))}%`
 }
 
+/** Standard booster: 5 cards, cards 1-3 plain Commons (same rule as scripts/packRates.js isStandardSet). */
+export function isStandardSet(set: SetPackRates): boolean {
+  const regular = set.packTypes.find(p => p.name === 'Regular Pack')
+  if (!regular || regular.cards !== 5 || regular.slots.length !== 5) return false
+  return regular.slots.slice(0, 3).every(slot => Object.keys(slot).join() === 'C')
+}
+
 /** "1 in 2,000" for an appearance rate in percent. */
 export function oneIn(pct: number): string {
   return `1 in ${Math.round(100 / pct).toLocaleString('en-US')}`

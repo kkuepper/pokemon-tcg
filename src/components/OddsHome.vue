@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { HomeLinksData, PackRatesData } from '../types/packRates'
-import { formatRate, oneIn } from '../utils/packRateTable'
+import { formatRate, isStandardSet, oneIn } from '../utils/packRateTable'
 import PackRatesTable from './PackRatesTable.vue'
 import RarityBadge from './RarityBadge.vue'
 
@@ -12,6 +12,8 @@ import RarityBadge from './RarityBadge.vue'
 const props = defineProps<{ rates: PackRatesData; links: HomeLinksData }>()
 
 const defaultSet = computed(() => props.rates.sets.find(s => s.code === props.rates.defaultSet) ?? props.rates.sets[0])
+// The intro describes the standard layout; say so if the table opens on another one.
+const defaultIsStandard = computed(() => (defaultSet.value ? isStandardSet(defaultSet.value) : true))
 const rarePackRate = computed(() => defaultSet.value?.packTypes.find(p => p.name === 'Rare Pack')?.appearanceRate ?? null)
 const featured = computed(() => props.links.popular[0] ?? null)
 const setsWithLinks = computed(() => props.links.sets.filter(s => s.cards.length > 0))
@@ -22,7 +24,7 @@ const setsWithLinks = computed(() => props.links.sets.filter(s => s.cards.length
     <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-3">
       <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Pokémon TCG Pocket Pack Odds &amp; Pull Rates</h1>
       <p class="text-sm text-gray-600">
-        In a standard 5-card pack, cards 1–3 are Commons and cards 4 and 5 are the rare slots, with the official rates below.
+        In a standard 5-card pack, cards 1–3 are Commons and cards 4 and 5 are the rare slots<template v-if="defaultIsStandard">, with the official rates below</template><template v-else-if="defaultSet">; the table below opens on {{ defaultSet.name }}, a {{ defaultSet.packTypes[0].cards }}-card pack with its own layout</template>.
         <template v-if="rarePackRate !== null">
           About {{ oneIn(rarePackRate) }} packs ({{ formatRate(rarePackRate) }}) is a rare “god pack” where every card is an Art Rare or rarer.
         </template>

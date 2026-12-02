@@ -1,5 +1,12 @@
 [
  {
+  "code": "C1",
+  "name": "Dual Fusion",
+  "releaseDate": "2026-10-29",
+  "cards": 217,
+  "missionRewards": 3
+ },
+ {
   "code": "B4b",
   "name": "Deluxe Pack: Mega",
   "releaseDate": "2026-09-30",

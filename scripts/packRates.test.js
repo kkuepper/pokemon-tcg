@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'fs'
+import { readFileSync, writeFileSync } from 'fs'
 import { resolve } from 'path'
 import {
   buildPackRates,
   defaultSetCode,
+  isStandardSet,
   mergePullRates,
   normalizeSlots,
   rarityLevelSlot,
 } from './packRates.js'
 import { ESTIMATED_PULL_RATES } from './estimatedPullRates.js'
+import { FIXTURE_PULL_RATES, FIXTURE_SETS } from './fixtures/pullRates.fixture.js'
 import { buildCardEntries } from './buildCardDb.js'
 
 const DB = resolve('node_modules/pokemon-tcg-pocket-database/dist')
@@ -72,9 +74,12 @@ describe('mergePullRates', () => {
   })
 })
 
-describe('buildPackRates on the installed upstream data', () => {
-  const merged = mergePullRates(upstream, ESTIMATED_PULL_RATES)
-  const { sets, defaultSet } = buildPackRates(merged.pullRates, setsData, { estimatedSets: merged.estimatedSets })
+// Exact numbers: fixtures (fixtures/pullRates.fixture.js) plus the repo's own
+// estimated B4b table, so these hold whatever database version is installed.
+describe('buildPackRates on fixtures', () => {
+  const merged = mergePullRates(FIXTURE_PULL_RATES, { B4b: ESTIMATED_PULL_RATES.B4b })
+  const built = buildPackRates(merged.pullRates, FIXTURE_SETS, { estimatedSets: merged.estimatedSets })
+  const { sets, defaultSet } = built
   const bySet = Object.fromEntries(sets.map(s => [s.code, s]))
   const pack = (code, name) => bySet[code].packTypes.find(p => p.name === name)
 
@@ -86,8 +91,7 @@ describe('buildPackRates on the installed upstream data', () => {
     expect(regular.slots[4].UR).toBe(0.16)
     expect(pack('A1', 'Rare Pack').appearanceRate).toBe(0.05)
     expect(bySet.A1.packTypes.map(p => p.name)).toEqual(['Regular Pack', 'Rare Pack'])
-    expect(bySet.A1.estimated).toBe(false)
-    expect(bySet.A1.name).toBe('Genetic Apex')
+    expect(bySet.A1).toMatchObject({ estimated: false, name: 'Genetic Apex', boosters: ['Charizard', 'Mewtwo', 'Pikachu'] })
   })
 
   it('B2a (0-based upstream): card 4 and card 5 land in the right columns, +1 adds a 6th shiny card', () => {
@@ -116,30 +120,75 @@ describe('buildPackRates on the installed upstream data', () => {
     expect(regular.slots[3]).toEqual({ RR: 100 })
   })
 
-  it('B4b (estimated): flagged, SRex folded into SR, +1 pack adds a 5th SSR card', () => {
+  it('B4b-style estimate: flagged, SRex sub-pool folded into SR, +1 pack adds a 5th SSR card', () => {
     expect(bySet.B4b.estimated).toBe(true)
     const regular = pack('B4b', 'Regular Pack')
-    expect(regular.slots[2].SR).toBe(2.125)
+    expect(regular.slots[2].SR).toBe(2.125) // SRex 1.5 + SR 0.625
     expect(regular.slots[3]).toEqual({ RR: 99.363, SR: 0.375, IM: 0.222, UR: 0.04 })
     expect(pack('B4b', 'Regular Pack +1').slots[4]).toEqual({ SSR: 100 })
     expect(pack('B4b', 'Rare Pack').slots[3]).toEqual({ SR: 80, IM: 6.667, UR: 13.333 })
   })
 
-  it('lists newest first and defaults to the newest set with published rates', () => {
-    // Sets without a sets.json entry (C1's estimate, no cards yet) have no date and go last.
-    const dates = sets.map(s => s.releaseDate)
-    const known = dates.filter(Boolean)
-    expect([...known].sort().reverse()).toEqual(known)
-    expect(dates.slice(known.length).every(d => d === null)).toBe(true)
-    expect(sets[0].estimated).toBe(true) // B4b is newer but estimated
-    expect(defaultSet).toBe(sets.find(s => !s.estimated).code)
+  it('newest first; the default skips a newer estimated set', () => {
+    expect(sets.map(s => s.code)).toEqual(['B4b', 'B2b', 'B2a', 'A4b', 'A1'])
+    expect(defaultSet).toBe('B2b')
     expect(defaultSetCode([{ code: 'X', estimated: true }])).toBe('X')
     expect(defaultSetCode([])).toBeNull()
   })
 
-  it('every regular-pack slot sums to ~100%', () => {
+  it('isStandardSet: 5 cards with commons in 1-3; Deluxe is not', () => {
+    expect(isStandardSet(bySet.A1)).toBe(true)
+    expect(isStandardSet(bySet.B2a)).toBe(true)
+    expect(isStandardSet(bySet.A4b)).toBe(false)
+    expect(isStandardSet(bySet.B4b)).toBe(false)
+  })
+
+  it('upstream wins over an estimate; a newest official Deluxe set is not the default', () => {
+    // As in database 2.14.0: B4b (Deluxe) gets official rates and is the newest set.
+    const m = mergePullRates({ ...FIXTURE_PULL_RATES, B4b: FIXTURE_PULL_RATES.A4b }, { B4b: ESTIMATED_PULL_RATES.B4b })
+    const r = buildPackRates(m.pullRates, FIXTURE_SETS, { estimatedSets: m.estimatedSets })
+    expect(r.sets[0]).toMatchObject({ code: 'B4b', estimated: false })
+    expect(r.defaultSet).toBe('B2b')
+    // only Deluxe sets published: fall back to the newest non-estimated one
+    expect(defaultSetCode(r.sets.filter(s => !isStandardSet(s)))).toBe('B4b')
+  })
+
+  it('only includes requested sets', () => {
+    const only = buildPackRates(merged.pullRates, FIXTURE_SETS, { setCodes: ['A1'] })
+    expect(only.sets.map(s => s.code)).toEqual(['A1'])
+    expect(only.defaultSet).toBe('A1')
+  })
+
+  it('matches the golden file the TS table tests use (fixtures/packRates.golden.json)', () => {
+    const path = new URL('./fixtures/packRates.golden.json', import.meta.url)
+    if (process.env.UPDATE_GOLDEN) writeFileSync(path, JSON.stringify(built, null, 1) + '\n')
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(built)
+  })
+})
+
+// Invariants only: these must hold for any installed database version.
+describe('buildPackRates on the installed upstream data', () => {
+  const merged = mergePullRates(upstream, ESTIMATED_PULL_RATES)
+  const { sets, defaultSet } = buildPackRates(merged.pullRates, setsData, { estimatedSets: merged.estimatedSets })
+
+  it('a set is estimated exactly when upstream has no rates for it', () => {
+    expect(sets.length).toBeGreaterThan(0)
+    for (const set of sets) expect(set.estimated, set.code).toBe(!upstream[set.code])
+  })
+
+  it('newest first (undated sets last); default is the newest non-estimated set', () => {
+    const dates = sets.map(s => s.releaseDate)
+    const known = dates.filter(Boolean)
+    expect([...known].sort().reverse()).toEqual(known)
+    expect(dates.slice(known.length).every(d => d === null)).toBe(true)
+    expect(defaultSet).toBe((sets.find(s => !s.estimated && isStandardSet(s)) ?? sets.find(s => !s.estimated)).code)
+  })
+
+  it('every pack type has 1..cards slots and each slot sums to ~100%', () => {
     for (const set of sets) {
+      expect(set.packTypes[0].name).toBe('Regular Pack')
       for (const p of set.packTypes) {
+        expect(p.slots.length, `${set.code} ${p.name}`).toBe(p.cards)
         for (const slot of p.slots) {
           const sum = Object.values(slot).reduce((a, b) => a + b, 0)
           expect(Math.abs(sum - 100), `${set.code} ${p.name}`).toBeLessThan(0.02)
@@ -147,30 +196,31 @@ describe('buildPackRates on the installed upstream data', () => {
       }
     }
   })
-
-  it('only includes requested sets', () => {
-    const only = buildPackRates(merged.pullRates, setsData, { setCodes: ['A1'] })
-    expect(only.sets.map(s => s.code)).toEqual(['A1'])
-    expect(only.defaultSet).toBe('A1')
-  })
 })
 
 describe('buildCardEntries slot breakdown after normalization', () => {
-  const sets = { B: [{ code: 'B2a', name: { en: 'Paldean Wonders' }, packs: ['Paldean'] }] }
-  const ar = { set: 'B2a', number: 94, name: 'Fuecoco', rarity: 'AR', image: 'x_00_.webp', packs: ['Paldean'] }
-
   it('0-based B2a: slot4Rate is the 4th card, slot5Rate the 5th', () => {
-    const [entry] = buildCardEntries([ar], { B2a: upstream.B2a }, sets)
+    const ar = { set: 'B2a', number: 94, name: 'Fuecoco', rarity: 'AR', image: 'x_00_.webp', packs: ['Paldean'] }
+    const [entry] = buildCardEntries([ar], { B2a: FIXTURE_PULL_RATES.B2a }, FIXTURE_SETS)
     expect(entry.slot4Rate).toBeCloseTo(0.02572, 8)
     expect(entry.slot5Rate).toBeCloseTo(0.10286, 8)
     expect(entry.slotRates).toBeUndefined()
   })
 
   it('Deluxe A4b: lists the card-3 hit slot in slotRates', () => {
-    const deluxe = { A: [{ code: 'A4b', name: { en: 'Deluxe Pack: ex' }, packs: ['Deluxe'] }] }
     const card = { set: 'A4b', number: 1, name: 'X', rarity: 'AR', image: 'x_00_.webp', packs: ['Deluxe'] }
-    const [entry] = buildCardEntries([card], { A4b: upstream.A4b }, deluxe)
+    const [entry] = buildCardEntries([card], { A4b: FIXTURE_PULL_RATES.A4b }, FIXTURE_SETS)
     expect(entry.slotRates).toEqual({ 3: 0.12858 })
     expect(entry.slot4Rate).toBe(0)
+  })
+
+  it('estimated B4b-style set: an ex SR draws from the SRex sub-pool in card 3 and card 4', () => {
+    const exSr = { set: 'B4b', number: 300, name: 'Mega Test ex', rarity: 'SR', image: 'x_00_.webp', packs: ['Deluxe Pack Mega'] }
+    const trainerSr = { set: 'B4b', number: 301, name: 'Trainer', rarity: 'SR', image: 'x_00_.webp', packs: ['Deluxe Pack Mega'] }
+    const [ex, trainer] = buildCardEntries([exSr, trainerSr], {}, FIXTURE_SETS)
+    // pool of 1 each: SRex 1.5% in card 3, 0.375% in card 4; trainer SR 0.625% in card 3 only
+    expect(ex.slotRates).toEqual({ 3: 0.015, 4: 0.00375 })
+    expect(trainer.slotRates).toEqual({ 3: 0.00625 })
+    expect(ex.ratesEstimated).toBe(true)
   })
 })

@@ -22,6 +22,11 @@ const tableList = computed(() => {
     <div class="flex flex-wrap items-end justify-between gap-2">
       <h2 id="pack-rates-heading" class="text-base font-semibold text-gray-900">
         Pull rates by rarity: {{ set.name }} <span class="text-gray-400 font-normal">({{ set.code }})</span>
+        <span
+          v-if="set.estimated"
+          class="ml-1 align-middle inline-block rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700"
+          title="Not yet in the upstream data: estimated from the in-game Offering Rates"
+        >estimated</span>
       </h2>
       <label class="flex items-center gap-2 text-sm text-gray-600">
         <span>Set</span>

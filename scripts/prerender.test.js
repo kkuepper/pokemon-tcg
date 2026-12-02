@@ -265,14 +265,12 @@ describe('real cards.json', () => {
   })
 
   it('uses the self-hosted card art as og:image / twitter:image for every card page', () => {
-    // public/images/cards is downloaded by the prebuild (gitignored); check files when present.
-    const imagesDir = new URL('../public/images/cards/', import.meta.url)
-    const checkFiles = existsSync(imagesDir)
+    // Files aren't checked: public/images/cards is downloaded by the prebuild,
+    // which runs after npm test in CI, so new cards' images may not exist yet.
     for (const card of seo.uniqueCards(cards)) {
       const [set, num] = card.id.split('-')
       const expected = `https://kkuepper.github.io/pokemon-tcg/images/cards/${set}/${parseInt(num, 10)}.webp`
       expect(seo.cardMeta(card).image).toBe(expected)
-      if (checkFiles) expect(existsSync(new URL(`${set}/${parseInt(num, 10)}.webp`, imagesDir)), expected).toBe(true)
     }
     const html = applyMeta(TEMPLATE, seo.cardMeta(byIdFirst(cards, 'A1-035')))
     expect(headOf(html).ogImage).toBe('https://kkuepper.github.io/pokemon-tcg/images/cards/A1/35.webp')

@@ -132,11 +132,20 @@ export function buildPackRates(pullRates, setsData, { estimatedSets = new Set(),
   return { defaultSet: defaultSetCode(sets), sets }
 }
 
+/** Standard booster shape: 5 cards, cards 1-3 plain Commons. Deluxe packs (A4b, B4b) are not. */
+export function isStandardSet(set) {
+  const regular = set.packTypes?.find(p => p.name === 'Regular Pack')
+  if (!regular || regular.cards !== 5 || regular.slots.length !== 5) return false
+  return regular.slots.slice(0, 3).every(slot => Object.keys(slot).join() === 'C')
+}
+
 /**
  * The set the odds table opens on: the newest set with published (not
- * estimated) rates. Estimated tables can still change, so they are not the
- * first thing a visitor or crawler sees. Falls back to the newest set.
+ * estimated) rates and the standard 5-card layout. Estimated tables can still
+ * change, and Deluxe packs are limited-time 4-card packs, so neither is the
+ * first answer a visitor or crawler gets for "pack odds". Falls back to the
+ * newest non-estimated set, then the newest set.
  */
 export function defaultSetCode(sets) {
-  return (sets.find(s => !s.estimated) ?? sets[0])?.code ?? null
+  return (sets.find(s => !s.estimated && isStandardSet(s)) ?? sets.find(s => !s.estimated) ?? sets[0])?.code ?? null
 }
