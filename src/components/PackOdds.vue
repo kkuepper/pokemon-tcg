@@ -2,8 +2,12 @@
 import { computed } from 'vue'
 import { isMissionReward, type Card } from '../types/card'
 import { formatPct } from '../utils/odds'
+import { useOddsViewEvent } from '../composables/useOddsViewEvent'
 
 const props = defineProps<{ card: Card }>()
+
+// card_odds_viewed, once per card while this panel shows it (mission rewards have no odds).
+useOddsViewEvent(() => (isMissionReward(props.card) ? null : props.card))
 
 const slot4Pct = computed(() => formatPct(props.card.slot4Rate))
 const slot5Pct = computed(() => formatPct(props.card.slot5Rate))
