@@ -18,12 +18,23 @@ const imageUrl = computed(() => `${import.meta.env.BASE_URL}${cardImagePath(prop
 // it only appears once mounted. The prerender and the client's first render
 // both lack it, so the static-to-live swap is still identical.
 const mounted = ref(false)
-onMounted(() => { mounted.value = true })
 
 const showModal = ref(false)
-const loaded = ref(false)
+// Starts true so the prerendered HTML has a plain visible <img> (no opacity-0,
+// which would hide it with JS off). The client's first render matches that;
+// onMounted then checks the real element: if the image hasn't finished
+// loading it switches to placeholder + fade-in, before the first paint, so
+// nothing visible flips. Changing card resets it to false as before.
+const loaded = ref(true)
 // Set when the image is missing; the placeholder card stays visible as a fallback
 const failed = ref(false)
+const imgEl = ref<HTMLImageElement | null>(null)
+
+onMounted(() => {
+  mounted.value = true
+  const img = imgEl.value
+  if (img && !(img.complete && img.naturalWidth > 0)) loaded.value = false
+})
 
 watch(() => props.card.id, () => {
   loaded.value = false
@@ -57,6 +68,7 @@ function openModal() {
       </div>
       <img
         v-if="!failed"
+        ref="imgEl"
         :key="imageUrl"
         :src="imageUrl"
         :alt="card.name"

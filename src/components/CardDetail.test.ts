@@ -41,3 +41,14 @@ describe('CardDetail collection button', () => {
     }
   })
 })
+
+describe('CardDetail image in the prerendered HTML', () => {
+  it('is a visible <img> with alt (no opacity-0, which would hide it with JS off) and no placeholder art', async () => {
+    const html = await render({ collected: false })
+    const img = html.match(/<img [^>]*>/)![0]
+    expect(img).toContain('alt="Charizard"')
+    expect(img).toMatch(/src="\/[^"]*images\/cards\/A1\/35\.webp"/)
+    expect(img).not.toContain('opacity-0')
+    expect(html).not.toContain('Attack Name')
+  })
+})
