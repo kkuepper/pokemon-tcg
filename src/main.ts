@@ -4,7 +4,8 @@ import Root from './Root.vue'
 import { router } from './router'
 import posthog from 'posthog-js'
 import { hasAnalyticsConsent, installGaPageViews, loadAnalytics } from './analytics'
-import { INITIAL_CARD_KEY, INITIAL_META_DECKS_KEY, readPrerenderedCard, readPrerenderedMetaDecks } from './utils/initialCard'
+import { INITIAL_CARD_KEY, readPrerenderedCard } from './utils/initialCard'
+import { loadMetaDeckSummary } from './composables/useMetaDecks'
 
 installGaPageViews(router)
 if (hasAnalyticsConsent()) loadAnalytics()
@@ -26,7 +27,6 @@ try {
 const app = createApp(Root)
 app.use(router)
 app.provide(INITIAL_CARD_KEY, readPrerenderedCard())
-app.provide(INITIAL_META_DECKS_KEY, readPrerenderedMetaDecks())
 
 app.config.errorHandler = (err) => {
   try { posthog.captureException(err) } catch { /* ignore */ }
@@ -36,8 +36,16 @@ app.config.errorHandler = (err) => {
 // a plain mount, not SSR hydration: mount() replaces that HTML with the live
 // app. Waiting for the initial route means the first client render is the
 // same page the HTML shows (home odds table, tracker intro + loading state,
-// the prerendered card via INITIAL_CARD_KEY, or the meta deck list via
-// INITIAL_META_DECKS_KEY), so the swap happens within one frame with no blank
-// state, no layout jump and no hydration-mismatch checks to fail. Until then
-// the static HTML stays on screen.
-router.isReady().finally(() => app.mount('#app'))
+// or the prerendered card via INITIAL_CARD_KEY), so the swap happens within
+// one frame with no blank state, no layout jump and no hydration-mismatch
+// checks to fail. Until then the static HTML stays on screen.
+//
+// /meta-decks: the deck list isn't inlined (it would duplicate the body), so
+// on a prerendered page we fetch meta-decks-summary.json first and mount once
+// it's in; the first render then shows the same list. If the fetch fails we
+// mount anyway and the page shows its error state.
+const prerendered = document.getElementById('app')?.hasChildNodes() ?? false
+router
+  .isReady()
+  .then(() => (prerendered && router.currentRoute.value.path === '/meta-decks' ? loadMetaDeckSummary() : undefined))
+  .finally(() => app.mount('#app'))

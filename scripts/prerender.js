@@ -5,8 +5,8 @@
 // Home, /tracker, /meta-decks and card pages also get real body HTML inside #app: main() renders the
 // same Vue components the app uses (src/entry-server.ts through Vite's
 // ssrLoadModule + vue/server-renderer), so text and numbers can't drift from
-// what the app shows. Card pages inline their card, /meta-decks its deck list,
-// as JSON so the client's first render already shows them; main.ts then mounts over the static HTML
+// what the app shows. Card pages inline their card as JSON so the client's
+// first render already shows it (/meta-decks: main.ts fetches its list first); main.ts then mounts over the static HTML
 // (a replace, not hydration) with an identical first frame. See main.ts.
 //
 //   dist/index.html             home page tags rewritten in place
@@ -108,19 +108,17 @@ export const BODY_STATIC_PATHS = ['/tracker', '/meta-decks']
 /**
  * Render home, /tracker, /meta-decks and every card page with
  * `render(path, card, { metaDecks })` (entry-server's render).
- * Card pages get `cardScript(card)`, /meta-decks gets `metaDecksScript(metaDecks)`
- * (the deck list the page was rendered from). Without `metaDecks`, /meta-decks
+ * Card pages get `cardScript(card)`. /meta-decks is rendered from `metaDecks`
+ * (public/meta-decks-summary.json, which the client fetches before mounting;
+ * not inlined, so the list isn't sent twice). Without `metaDecks`, /meta-decks
  * keeps an empty #app. Returns Map<path, { app, script? }>.
  */
-export async function renderBodies(cards, { render, cardScript, metaDecksScript, metaDecks = null }) {
+export async function renderBodies(cards, { render, cardScript, metaDecks = null }) {
   const bodies = new Map()
   bodies.set(HOME_META.path, { app: await render(HOME_META.path, null) })
   bodies.set('/tracker', { app: await render('/tracker', null) })
   if (metaDecks) {
-    bodies.set('/meta-decks', {
-      app: await render('/meta-decks', null, { metaDecks }),
-      script: metaDecksScript(metaDecks),
-    })
+    bodies.set('/meta-decks', { app: await render('/meta-decks', null, { metaDecks }) })
   }
   for (const card of uniqueCards(cards)) {
     const { path } = cardMeta(card)
@@ -178,7 +176,6 @@ export async function loadRenderer(root) {
     return {
       render: mod.render,
       cardScript: mod.prerenderedCardScript,
-      metaDecksScript: mod.prerenderedMetaDecksScript,
       close: () => server.close(),
     }
   } finally {

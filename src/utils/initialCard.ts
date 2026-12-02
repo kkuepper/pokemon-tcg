@@ -11,20 +11,16 @@ import type { MetaDeckSummary } from '../types/metaDeck'
 import { slugToId } from './slug'
 
 export const INITIAL_CARD_KEY: InjectionKey<Card | null> = Symbol('initialCard')
-/** Same idea for /meta-decks: the deck list the page was prerendered with. */
+/**
+ * /meta-decks during the build-time prerender: the deck list to render. The
+ * browser doesn't get it inlined; main.ts fetches it before mounting.
+ */
 export const INITIAL_META_DECKS_KEY: InjectionKey<MetaDeckSummary | null> = Symbol('initialMetaDecks')
 
 declare global {
   interface Window {
     __PRERENDERED_CARD__?: Card
-    __PRERENDERED_META_DECKS__?: MetaDeckSummary
   }
-}
-
-export function readPrerenderedMetaDecks(): MetaDeckSummary | null {
-  if (typeof window === 'undefined') return null
-  const summary = window.__PRERENDERED_META_DECKS__
-  return summary && Array.isArray(summary.decks) ? summary : null
 }
 
 export function readPrerenderedCard(): Card | null {
@@ -50,8 +46,4 @@ export function inlineJsonScript(globalName: string, value: unknown): string {
 
 export function prerenderedCardScript(card: Card): string {
   return inlineJsonScript('__PRERENDERED_CARD__', card)
-}
-
-export function prerenderedMetaDecksScript(summary: MetaDeckSummary): string {
-  return inlineJsonScript('__PRERENDERED_META_DECKS__', summary)
 }

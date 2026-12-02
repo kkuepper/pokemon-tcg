@@ -18,7 +18,7 @@ import type { Card } from './types/card'
 import type { MetaDeckSummary } from './types/metaDeck'
 import { INITIAL_CARD_KEY, INITIAL_META_DECKS_KEY } from './utils/initialCard'
 
-export { prerenderedCardScript, prerenderedMetaDecksScript } from './utils/initialCard'
+export { prerenderedCardScript } from './utils/initialCard'
 
 // Same paths as router.ts so RouterLinks resolve identically. The privacy
 // page isn't prerendered, so it renders nothing here.
@@ -27,7 +27,7 @@ const Empty = defineComponent({ render: () => null })
 /**
  * @param card       card pages: the card App.vue shows on its first render
  * @param metaDecks  /meta-decks: the deck list summary the page is built with
- *                   (inlined into the HTML for the client, see prerender.js)
+ *                   (the client fetches the same file before mounting, see main.ts)
  * /tracker renders its loading state (cards.json not loaded, nothing owned)
  * below its intro, exactly as the browser's first render does.
  */

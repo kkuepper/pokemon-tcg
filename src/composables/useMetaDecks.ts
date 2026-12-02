@@ -3,9 +3,10 @@ import type { MetaDeck, MetaDeckSummary, MetaDecksPayload } from '../types/metaD
 
 // Two files:
 //   meta-decks-summary.json  the deck list (scripts/metaDeckSummary.js). On a
-//                            prerendered /meta-decks it is inlined in the HTML
-//                            and passed in as `initial`, so the first render
-//                            matches the static page without a fetch.
+//                            prerendered /meta-decks, main.ts loads it before
+//                            mounting (loadMetaDeckSummary) so the first render
+//                            matches the static page. The build-time prerender
+//                            passes it in as `initial`.
 //   meta-decks.json          the full stats (every card in every list,
 //                            matchups), only needed when a deck is expanded.
 const payload = shallowRef<MetaDeckSummary | null>(null)
@@ -40,6 +41,11 @@ function fetchSummary() {
     }
   })()
   return loadPromise
+}
+
+/** Deck list; resolves when loaded or failed. Shared with useMetaDecks (one fetch). */
+export function loadMetaDeckSummary(): Promise<void> {
+  return payload.value ? Promise.resolve() : fetchSummary()
 }
 
 /** Full per-deck stats for the expanded view. Safe to call repeatedly. */
