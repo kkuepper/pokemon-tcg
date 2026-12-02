@@ -2,6 +2,13 @@
 // GitHub Pages answers with HTTP 200 and page-specific <head> tags instead of
 // the 404.html SPA redirect.
 //
+// Home and card pages also get real body HTML inside #app: main() renders the
+// same Vue components the app uses (src/entry-server.ts through Vite's
+// ssrLoadModule + vue/server-renderer), so text and numbers can't drift from
+// what the app shows. Card pages also inline their card as JSON so the client's
+// first render already shows it; main.ts then mounts over the static HTML
+// (a replace, not hydration) with an identical first frame. See main.ts.
+//
 //   dist/index.html             home page tags rewritten in place
 //   dist/<route>/index.html     one per static view and per card (without the
 //                               homepage WebApplication JSON-LD)
@@ -84,11 +91,41 @@ export function routesFor(cards) {
   return [HOME_META, ...STATIC_PAGES, ...uniqueCards(cards).map(cardMeta)]
 }
 
-export function prerender({ distDir, cards }) {
+const APP_ROOT = /<div id="app"><\/div>/
+
+/**
+ * Put rendered app HTML inside the empty #app root, and an optional inline
+ * script (the prerendered card) right after it — before the deferred module
+ * script runs.
+ */
+export function injectBody(html, { app = '', script = '' } = {}) {
+  return replaceOnce(html, APP_ROOT, `<div id="app">${app}</div>${script}`, '<div id="app"></div>')
+}
+
+/**
+ * Render home and every card page with `render(path, card)` (entry-server's
+ * render) and `cardScript(card)`. Returns Map<path, { app, script? }>.
+ */
+export async function renderBodies(cards, { render, cardScript }) {
+  const bodies = new Map()
+  bodies.set(HOME_META.path, { app: await render(HOME_META.path, null) })
+  for (const card of uniqueCards(cards)) {
+    const { path } = cardMeta(card)
+    bodies.set(path, { app: await render(path, card), script: cardScript(card) })
+  }
+  return bodies
+}
+
+/**
+ * @param bodies optional Map<path, { app, script? }> of prerendered body HTML
+ *               (renderBodies). Routes without an entry keep the empty #app.
+ */
+export function prerender({ distDir, cards, bodies = new Map() }) {
   const template = readFileSync(join(distDir, 'index.html'), 'utf8')
   const written = []
   for (const route of routesFor(cards)) {
-    const html = applyMeta(template, route)
+    const body = bodies.get(route.path)
+    const html = body ? injectBody(applyMeta(template, route), body) : applyMeta(template, route)
     if (route.path === '/') {
       writeFileSync(join(distDir, 'index.html'), html)
       written.push('index.html')
@@ -105,15 +142,55 @@ export function prerender({ distDir, cards }) {
   return written
 }
 
-function main() {
+/**
+ * Load src/entry-server.ts through Vite (same config, plugins and base path as
+ * the client build), in production mode so templates compile like the bundle
+ * (no comments, no dev-only code).
+ */
+export async function loadRenderer(root) {
+  // Vue's compiler and runtime pick prod/dev at load time; restore afterwards
+  // so a test process sharing this worker isn't switched to production.
+  const previousEnv = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+  try {
+    const { createServer } = await import('vite')
+    const server = await createServer({
+      root,
+      mode: 'production',
+      logLevel: 'error',
+      appType: 'custom',
+      server: { middlewareMode: true, hmr: false, ws: false },
+    })
+    const mod = await server.ssrLoadModule('/src/entry-server.ts')
+    return { render: mod.render, cardScript: mod.prerenderedCardScript, close: () => server.close() }
+  } finally {
+    if (previousEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = previousEnv
+  }
+}
+
+async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const distDir = resolve(root, 'dist')
   const cardsPath = [join(distDir, 'cards.json'), resolve(root, 'public/cards.json')].find(existsSync)
   if (!cardsPath) throw new Error('prerender: cards.json not found in dist/ or public/')
   const cards = JSON.parse(readFileSync(cardsPath, 'utf8'))
-  const written = prerender({ distDir, cards })
-  console.log(`✓ Prerendered ${written.length} pages → dist/`)
+  const started = Date.now()
+  const renderer = await loadRenderer(root)
+  let bodies
+  try {
+    bodies = await renderBodies(cards, renderer)
+  } finally {
+    await renderer.close()
+  }
+  const written = prerender({ distDir, cards, bodies })
+  console.log(`✓ Prerendered ${written.length} pages (${bodies.size} with body HTML) → dist/ in ${((Date.now() - started) / 1000).toFixed(1)}s`)
 }
 
 const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-if (isDirectRun) main()
+if (isDirectRun) {
+  main().catch(err => {
+    console.error(err)
+    process.exit(1)
+  })
+}

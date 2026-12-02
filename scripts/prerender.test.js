@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { applyMeta, escapeHtml, prerender, routesFor } from './prerender.js'
+import { applyMeta, escapeHtml, injectBody, loadRenderer, prerender, renderBodies, routesFor } from './prerender.js'
 import * as seo from './seoMeta.js'
 import * as app from '../src/utils/pageMeta.ts'
 import { RARITY_LABELS } from '../src/types/card.ts'
+import { prerenderedCardScript } from '../src/utils/initialCard.ts'
 
 const TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -239,5 +240,117 @@ describe('real cards.json', () => {
     for (const card of seo.uniqueCards(cards)) {
       expect(seo.cardMeta(card).description).toContain(`(${card.id}, ${RARITY_LABELS[card.rarity]})`)
     }
+  })
+})
+
+describe('prerendered body HTML', () => {
+  let dist
+  beforeEach(() => {
+    dist = mkdtempSync(join(tmpdir(), 'prerender-body-'))
+    writeFileSync(join(dist, 'index.html'), TEMPLATE)
+  })
+  afterEach(() => rmSync(dist, { recursive: true, force: true }))
+
+  it('injectBody fills the empty #app root once and adds the script after it', () => {
+    const html = injectBody(TEMPLATE, { app: '<h1>Hi</h1>', script: '<script>x=1</script>' })
+    expect(html).toContain('<div id="app"><h1>Hi</h1></div><script>x=1</script>')
+    expect(() => injectBody(html, { app: 'again' })).toThrow(/id="app"/)
+  })
+
+  it('renderBodies renders home and every unique card, with the card script on card pages', async () => {
+    const calls = []
+    const bodies = await renderBodies(CARDS, {
+      render: async (path, card) => { calls.push([path, card?.id ?? null]); return `<p>${path}</p>` },
+      cardScript: (card) => `<script>${card.id}</script>`,
+    })
+    expect(calls[0]).toEqual(['/', null])
+    expect(calls).toContainEqual(['/charizard-ex-a1-025', 'A1-025'])
+    expect(calls.filter(([p]) => p === '/charizard-ex-a1-025')).toHaveLength(1)
+    expect(bodies.get('/')).toEqual({ app: '<p>/</p>' })
+    // first cards.json entry per id, the one App.vue resolves
+    expect(bodies.get('/charizard-ex-a1-025').script).toBe('<script>A1-025</script>')
+    expect(bodies.size).toBe(routesFor(CARDS).length - seo.STATIC_PAGES.length)
+  })
+
+  it('prerender writes bodies into home and card pages and leaves static views empty', async () => {
+    const bodies = await renderBodies(CARDS, {
+      render: async (path) => `<main data-path="${path}"></main>`,
+      cardScript: prerenderedCardScript,
+    })
+    prerender({ distDir: dist, cards: CARDS, bodies })
+    const home = readFileSync(join(dist, 'index.html'), 'utf8')
+    expect(home).toContain('<div id="app"><main data-path="/"></main></div>')
+    expect(home).not.toContain('__PRERENDERED_CARD__')
+    expect(headOf(home).jsonLd).toBe(true)
+    const card = readFileSync(join(dist, 'charizard-ex-a1-025', 'index.html'), 'utf8')
+    expect(card).toContain('<div id="app"><main data-path="/charizard-ex-a1-025"></main></div><script>window.__PRERENDERED_CARD__=')
+    expect(card).toContain('"perPackRate":0.00333')
+    expect(headOf(card).jsonLd).toBe(false)
+    expect(readFileSync(join(dist, 'charizard-ex-a1-025.html'), 'utf8')).toBe(card)
+    expect(readFileSync(join(dist, 'tracker', 'index.html'), 'utf8')).toContain('<div id="app"></div>')
+  })
+})
+
+// Same Vite SSR pipeline as the build (base path /pokemon-tcg/, production templates).
+describe('entry-server render (real components)', { timeout: 30000 }, () => {
+  let renderer
+  const render = (...args) => renderer.render(...args)
+  beforeAll(async () => {
+    renderer = await loadRenderer(new URL('..', import.meta.url).pathname)
+  }, 30000)
+  afterAll(() => renderer?.close())
+  const cards = JSON.parse(readFileSync(new URL('../public/cards.json', import.meta.url), 'utf8'))
+  const byId = (id) => seo.uniqueCards(cards).find((c) => c.id === id)
+  const text = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+  const h1s = (html) => [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1].trim())
+
+  it('home: one H1, intro, default-set table with upstream numbers, crawlable card links', async () => {
+    const html = await render('/')
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Pack Odds &amp; Pull Rates'])
+    const t = text(html)
+    expect(t).toContain('cards 1–3 are Commons and cards 4 and 5 are the rare slots')
+    expect(t).toContain('1 in 2,000 packs (0.05%)')
+    expect(t).toMatch(/Pull rates by rarity: \S/)
+    expect(html).toContain('<caption')
+    expect(t).toContain('Crown Rare')
+    expect(t).toContain('0.04%')
+    expect(html).toContain('href="/pokemon-tcg/charizard-a1-035"')
+    expect(html).toContain('<details')
+    const links = new Set([...html.matchAll(/href="\/pokemon-tcg\/([a-z0-9-]+-[a-z0-9]+-\d{3})"/g)].map((m) => m[1]))
+    expect(links.size).toBeGreaterThanOrEqual(30)
+    expect(links.size).toBeLessThanOrEqual(60)
+    // the hint that only showed on desktop is gone
+    expect(html).not.toContain('Select a card to see its odds')
+  })
+
+  it('card page: H1 card name, set/pack, rarity, per-pack odds, slot breakdown, image, link home', async () => {
+    const card = byId('A1-035')
+    const html = await render('/charizard-a1-035', card)
+    expect(h1s(html)).toEqual(['Charizard'])
+    const t = text(html)
+    expect(t).toContain('Genetic Apex · Charizard pack')
+    expect(t).toContain('Rare')
+    expect(t).toContain('Per-Pack Probability')
+    expect(t).toContain('Slot 4')
+    expect(t).toContain('Slot 5')
+    expect(t).toContain('1.780%') // formatPct(card.perPackRate)
+    expect(html).toMatch(/<img src="\/pokemon-tcg\/images\/cards\/A1\/35\.webp" alt="Charizard"/)
+    expect(html).toContain('href="/pokemon-tcg/"')
+    expect(t).not.toContain('Attack Name') // placeholder art stays out of the static HTML
+    expect(t).not.toContain('Pull rates by rarity:') // no home table on card pages
+  })
+
+  it('Deluxe card page lists its card positions instead of slot 4 / 5', async () => {
+    const card = seo.uniqueCards(cards).find((c) => c.set === 'A4b' && c.rarity === 'AR')
+    const html = await render(`/${seo.cardToSlug(card)}`, card)
+    const t = text(html)
+    expect(t).toContain('Card 3')
+    expect(t).not.toContain('Slot 6')
+    expect(t).not.toContain('via +1 bonus pack')
+  })
+
+  it('without the card (unknown slug) it renders the home view, still with a single H1', async () => {
+    const html = await render('/charizard-a1-035', null)
+    expect(h1s(html)).toHaveLength(1)
   })
 })
