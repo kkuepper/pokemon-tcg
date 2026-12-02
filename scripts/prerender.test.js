@@ -88,10 +88,34 @@ describe('prerender', () => {
     expect(head.twitterTitle).toBe(head.title)
     expect(head.twitterDescription).toBe(head.description)
     expect(head.jsonLd).toBe(true)
-    for (const text of [head.title, head.description, head.ogTitle, head.ogDescription]) {
-      expect(text.toLowerCase()).toContain('pokémon tcg pocket odds')
-      expect(text.toLowerCase()).toContain('pack odds')
+    expect(head.title.toLowerCase()).toContain('pack odds')
+    expect(head.title.toLowerCase()).toContain('pull rates')
+    expect(head.title).toContain('Tracker')
+    for (const text of [head.description, head.ogDescription]) {
+      expect(text.toLowerCase()).toContain('pull rates')
+      expect(text.toLowerCase()).toContain('god pack')
+      expect(text.toLowerCase()).toContain('tracker')
     }
+  })
+
+  it('home and meta-decks titles fit the search result, descriptions are 140-160 chars', () => {
+    for (const page of [seo.HOME_META, ...seo.STATIC_PAGES]) {
+      expect(page.title.length, page.title).toBeLessThanOrEqual(65)
+    }
+    expect(seo.HOME_META.description.length).toBeGreaterThanOrEqual(140)
+    expect(seo.HOME_META.description.length).toBeLessThanOrEqual(160)
+    const meta = seo.STATIC_PAGES.find((p) => p.path === '/meta-decks')
+    expect(meta.title.toLowerCase()).toContain('meta decks')
+    expect(meta.description.toLowerCase()).toContain('meta decks')
+  })
+
+  it('home description facts come from the data: every set has a 0.05% god pack', () => {
+    const rates = JSON.parse(readFileSync(new URL('../src/data/packRates.json', import.meta.url), 'utf8'))
+    const godPack = new Set(rates.sets.map((s) => s.packTypes.find((p) => p.name === 'Rare Pack')?.appearanceRate))
+    expect([...godPack]).toEqual([0.05])
+    expect(seo.HOME_META.description).toContain('0.05% god pack')
+    // slot 4 and 5 exist in every non-Deluxe set
+    expect(rates.sets.filter((s) => s.packTypes[0].cards === 5).every((s) => s.packTypes[0].slots.length === 5)).toBe(true)
   })
 
   it('writes one file per static page with its own tags', () => {
