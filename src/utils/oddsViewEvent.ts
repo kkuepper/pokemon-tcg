@@ -1,27 +1,23 @@
 // card_odds_viewed: counted once each time a card's odds are put on screen.
 //
-// Palmeta only stores named daily counters (a.js keeps `name` and `count` and
-// drops anything else; names must match /^[a-z][a-z0-9_]{0,31}$/), and the
-// privacy page promises its counts carry no card names or ids. So, like
-// card_tracked and its per-source counts, this sends an anonymous total
-// `card_odds_viewed` plus a per-set count `card_odds_viewed_<set>`, through
-// trackPalmetaEvent (which applies the repo's consent rules: these counts are
-// sent whatever the GA choice, never with a visitor id). The full
-// { card_id, set } props go to PostHog, which already records card choices.
+// Two sends per display:
+//   Palmeta  trackPalmetaEvent('card_odds_viewed', n): an anonymous count, the
+//            same count-only path as card_tracked (a.js stores { name, count }
+//            and nothing else; no card names or ids, no visitor id, sent
+//            whatever the GA choice, never through the index.html queue stub).
+//   PostHog  posthog.capture('card_odds_viewed', { card_id, set }), like the
+//            other PostHog events that already carry card_id.
 //
-// A deep link can show odds before a.js has replaced the index.html queue
-// stub. trackPalmetaEvent refuses to write into the stub, so pending counts
-// wait here and are retried for a short while, then dropped.
+// A deep link can show odds before a.js has replaced the queue stub.
+// trackPalmetaEvent refuses to write into the stub, so the count waits here
+// (views in the meantime add up into one count) and is retried for a short
+// while, then dropped, the same rule as card_tracked.
+
+export const ODDS_VIEW_EVENT = 'card_odds_viewed'
 
 export interface CardRef {
   id: string
   set: string
-}
-
-/** Palmeta counter name for a set, or null when it can't form a valid name. */
-export function setEventName(set: string): string | null {
-  const name = `card_odds_viewed_${set.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`
-  return /^[a-z][a-z0-9_]{0,31}$/.test(name) ? name : null
 }
 
 /**
@@ -101,13 +97,11 @@ export function createOddsViewReporter(deps: OddsViewDeps) {
   return {
     report(card: CardRef) {
       try {
-        deps.capture('card_odds_viewed', { card_id: card.id, set: card.set })
+        deps.capture(ODDS_VIEW_EVENT, { card_id: card.id, set: card.set })
       } catch {
         // Analytics must never break the odds panel.
       }
-      add('card_odds_viewed')
-      const perSet = setEventName(card.set)
-      if (perSet) add(perSet)
+      add(ODDS_VIEW_EVENT)
       flush()
     },
     /** Counts still waiting for a.js (for tests). */

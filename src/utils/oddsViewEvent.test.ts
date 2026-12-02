@@ -1,14 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDisplayDedupe, createOddsViewReporter, setEventName, type OddsViewDeps } from './oddsViewEvent'
-
-describe('setEventName', () => {
-  it('builds a valid Palmeta counter name', () => {
-    expect(setEventName('A1')).toBe('card_odds_viewed_a1')
-    expect(setEventName('B4b')).toBe('card_odds_viewed_b4b')
-    expect(setEventName('PROMO-A')).toBe('card_odds_viewed_promo_a')
-    expect(setEventName('X'.repeat(20))).toBeNull() // > 32 chars
-  })
-})
+import { createDisplayDedupe, createOddsViewReporter, type OddsViewDeps } from './oddsViewEvent'
 
 describe('createDisplayDedupe', () => {
   it('reports a card once per display', () => {
@@ -37,11 +28,11 @@ function setup(overrides: Partial<OddsViewDeps> = {}) {
 }
 
 describe('createOddsViewReporter', () => {
-  it('sends the total and per-set Palmeta counts and the PostHog props', () => {
+  it('sends one anonymous Palmeta count and the PostHog props', () => {
     const sendCount = vi.fn((_name: string, _count: number) => true)
     const { deps, reporter } = setup({ sendCount })
     reporter.report({ id: 'A1-035', set: 'A1' })
-    expect(sendCount.mock.calls).toEqual([['card_odds_viewed', 1], ['card_odds_viewed_a1', 1]])
+    expect(sendCount.mock.calls).toEqual([['card_odds_viewed', 1]])
     expect(deps.capture).toHaveBeenCalledWith('card_odds_viewed', { card_id: 'A1-035', set: 'A1' })
     expect(reporter.pending().size).toBe(0)
   })
@@ -55,12 +46,12 @@ describe('createOddsViewReporter', () => {
     })
     reporter.report({ id: 'A1-035', set: 'A1' })
     reporter.report({ id: 'B2a-094', set: 'B2a' })
-    expect([...reporter.pending()]).toEqual([['card_odds_viewed', 2], ['card_odds_viewed_a1', 1], ['card_odds_viewed_b2a', 1]])
+    expect([...reporter.pending()]).toEqual([['card_odds_viewed', 2]])
     expect(timers).toHaveLength(1) // one retry timer, not one per report
     ready = true
     sendCount.mockClear()
     timers.shift()!()
-    expect(sendCount.mock.calls).toEqual([['card_odds_viewed', 2], ['card_odds_viewed_a1', 1], ['card_odds_viewed_b2a', 1]])
+    expect(sendCount.mock.calls).toEqual([['card_odds_viewed', 2]])
     expect(reporter.pending().size).toBe(0)
   })
 
@@ -84,5 +75,44 @@ describe('createOddsViewReporter', () => {
       sendCount: vi.fn(() => { throw new Error('y') }),
     })
     expect(() => reporter.report({ id: 'A1-035', set: 'A1' })).not.toThrow()
+  })
+})
+
+describe('with the real Palmeta gating (analytics.ts)', () => {
+  it('holds the count while the index.html queue stub is installed, then sends { name, count } only', async () => {
+    vi.resetModules()
+    // Same shape as the stub in index.html: every call is pushed onto .q.
+    const stub = Object.assign(
+      (name: string, value?: unknown) => { stub.q.push([name, value]) },
+      { q: [] as unknown[] },
+    )
+    const win: Record<string, unknown> = { palmetaAnalytics: stub }
+    vi.stubGlobal('window', win)
+    const { trackPalmetaEvent, cardTrackedAwaitingScript } = await import('../analytics')
+    const timers: Array<() => void> = []
+    const capture = vi.fn()
+    const reporter = createOddsViewReporter({
+      sendCount: trackPalmetaEvent,
+      awaitingScript: cardTrackedAwaitingScript,
+      capture,
+      setTimer: (fn) => { timers.push(fn) },
+    })
+
+    reporter.report({ id: 'A1-035', set: 'A1' })
+    reporter.report({ id: 'A1-036', set: 'A1' })
+    expect(stub.q).toEqual([]) // nothing written into the stub
+    expect([...reporter.pending()]).toEqual([['card_odds_viewed', 2]])
+    expect(capture.mock.calls).toEqual([
+      ['card_odds_viewed', { card_id: 'A1-035', set: 'A1' }],
+      ['card_odds_viewed', { card_id: 'A1-036', set: 'A1' }],
+    ])
+
+    // a.js takes over
+    const send = vi.fn()
+    win.palmetaAnalytics = send
+    timers.shift()!()
+    expect(send.mock.calls).toEqual([['event', { name: 'card_odds_viewed', count: 2 }]])
+    expect(reporter.pending().size).toBe(0)
+    vi.unstubAllGlobals()
   })
 })
