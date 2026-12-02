@@ -44,6 +44,10 @@ const CARDS = [
   { id: 'C1-101', name: 'Mission Mew', set: 'C1', setName: 'Dual Fusion', pack: '', rarity: 'AR', perPackRate: 0, obtainable: 'mission' },
 ]
 
+function byIdFirst(cards, id) {
+  return cards.find((c) => c.id === id)
+}
+
 function tag(html, re) {
   const m = html.match(re)
   return m ? m[1] : null
@@ -258,6 +262,21 @@ describe('real cards.json', () => {
     const duplicates = [...counts].filter(([, n]) => n > 1).map(([d]) => d)
     expect(duplicates).toEqual([])
     expect(seo.uniqueCards(cards).length).toBeGreaterThan(1000)
+  })
+
+  it('uses the self-hosted card art as og:image / twitter:image for every card page', () => {
+    // public/images/cards is downloaded by the prebuild (gitignored); check files when present.
+    const imagesDir = new URL('../public/images/cards/', import.meta.url)
+    const checkFiles = existsSync(imagesDir)
+    for (const card of seo.uniqueCards(cards)) {
+      const [set, num] = card.id.split('-')
+      const expected = `https://kkuepper.github.io/pokemon-tcg/images/cards/${set}/${parseInt(num, 10)}.webp`
+      expect(seo.cardMeta(card).image).toBe(expected)
+      if (checkFiles) expect(existsSync(new URL(`${set}/${parseInt(num, 10)}.webp`, imagesDir)), expected).toBe(true)
+    }
+    const html = applyMeta(TEMPLATE, seo.cardMeta(byIdFirst(cards, 'A1-035')))
+    expect(headOf(html).ogImage).toBe('https://kkuepper.github.io/pokemon-tcg/images/cards/A1/35.webp')
+    expect(headOf(html).twitterImage).toBe(headOf(html).ogImage)
   })
 
   it('names the rarity of every card in its description', () => {
