@@ -21,6 +21,7 @@ import { computeSetCompletion, DIAMOND_RARITIES, STAR_RARITIES, SHINY_RARITIES }
 import { slotMemoKey, trackerSlots, type TrackerSlot } from '../utils/trackerGrid'
 import { isMissionReward, type Card } from '../types/card'
 import { applyPageMeta, TRACKER_META } from '../utils/pageMeta'
+import { cardImagePath } from '../utils/cardImage'
 
 // ── Lazy-src directive: sets src only when the image nears the viewport ───────
 
@@ -36,8 +37,7 @@ const vLazySrc: Directive<HTMLImageElement, string> = {
 // ── Image / number helpers ────────────────────────────────────────────────────
 
 function cardImageUrl(card: Card): string {
-  const [set, paddedNum] = card.id.split('-')
-  return `${import.meta.env.BASE_URL}images/cards/${set}/${parseInt(paddedNum, 10)}.webp`
+  return `${import.meta.env.BASE_URL}${cardImagePath(card.id)}`
 }
 
 function cardNumber(card: Card): string {

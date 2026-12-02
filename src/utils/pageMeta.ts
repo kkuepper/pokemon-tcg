@@ -3,6 +3,7 @@
 // scripts/prerender.test.js fails when they drift.
 import { isMissionReward, RARITY_LABELS, type Card } from '../types/card'
 import { cardToSlug } from './slug'
+import { cardImagePath } from './cardImage'
 
 export const SITE_URL = 'https://kkuepper.github.io/pokemon-tcg'
 
@@ -50,8 +51,7 @@ function formatPct(rate: number): string {
 
 /** Public URL of the card thumbnail: A1-036 → …/images/cards/A1/36.webp (same files as TrackerView). */
 export function cardImageUrl(card: Card): string {
-  const [set, paddedNum] = card.id.split('-')
-  return `${SITE_URL}/images/cards/${set}/${parseInt(paddedNum, 10)}.webp`
+  return `${SITE_URL}/${cardImagePath(card.id)}`
 }
 
 export function cardMeta(card: Card): PageMeta {
