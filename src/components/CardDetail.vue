@@ -4,28 +4,39 @@ import type { Card } from '../types/card'
 import { RARITY_LABELS, RARITY_COLORS, isMissionReward } from '../types/card'
 import RarityBadge from './RarityBadge.vue'
 import CardPlaceholder from './CardPlaceholder.vue'
+import { cardImagePath } from '../utils/cardImage'
 
 const props = defineProps<{ card: Card; collected?: boolean }>()
 const emit = defineEmits<{ 'toggle-collected': [] }>()
 
-// Derive image URL from card id (format: "A1-036" → set=A1, number=36)
-const imageUrl = computed(() => {
-  const [set, paddedNum] = props.card.id.split('-')
-  const number = parseInt(paddedNum, 10)
-  return `https://cdn.jsdelivr.net/gh/flibustier/pokemon-tcg-exchange@main/public/images/cards-by-set/${set}/${number}.webp`
-})
+// Same self-hosted images as the tracker: A1-036 → <base>/images/cards/A1/36.webp
+const imageUrl = computed(() => `${import.meta.env.BASE_URL}${cardImagePath(props.card.id)}`)
 
 const showModal = ref(false)
 const loaded = ref(false)
+// Set when the image is missing; the placeholder card stays visible as a fallback
+const failed = ref(false)
 
-watch(() => props.card.id, () => { loaded.value = false })
+watch(() => props.card.id, () => {
+  loaded.value = false
+  failed.value = false
+  showModal.value = false
+})
+
+function openModal() {
+  if (loaded.value) showModal.value = true
+}
 </script>
 
 <template>
   <div class="flex gap-4">
     <!-- Card image -->
-    <div class="relative shrink-0 w-28 aspect-367/512 rounded-lg overflow-hidden border border-gray-200 bg-gray-100 cursor-zoom-in" @click="showModal = true">
-      <CardPlaceholder v-if="!loaded" class="absolute inset-0" />
+    <div
+      class="relative shrink-0 w-28 sm:w-32 aspect-367/512 rounded-lg overflow-hidden border border-gray-200 bg-gray-100"
+      :class="{ 'cursor-zoom-in': loaded }"
+      @click="openModal"
+    >
+      <CardPlaceholder v-if="!loaded" class="absolute inset-0" :title="failed ? 'Image not available' : undefined" />
       <!-- Collection badge: green if collected, gray if not; only shown when prop is provided -->
       <div
         v-if="collected !== undefined"
@@ -39,19 +50,25 @@ watch(() => props.card.id, () => { loaded.value = false })
         </svg>
       </div>
       <img
+        v-if="!failed"
+        :key="imageUrl"
         :src="imageUrl"
         :alt="card.name"
+        loading="lazy"
+        decoding="async"
+        width="367"
+        height="512"
         class="absolute inset-0 w-full h-full object-cover block transition-opacity duration-200"
         :class="{ 'opacity-0': !loaded }"
         @load="loaded = true"
-        @error="(e) => ((e.target as HTMLImageElement).parentElement!.style.display = 'none')"
+        @error="failed = true"
       />
     </div>
 
     <!-- Fullsize modal -->
     <Teleport to="body">
       <div
-        v-if="showModal"
+        v-if="showModal && loaded"
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/70"
         @click="showModal = false"
       >
