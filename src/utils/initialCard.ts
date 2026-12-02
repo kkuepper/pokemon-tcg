@@ -7,14 +7,24 @@
 // That keeps the first client render identical to the static HTML (no flash).
 import type { InjectionKey } from 'vue'
 import type { Card } from '../types/card'
+import type { MetaDeckSummary } from '../types/metaDeck'
 import { slugToId } from './slug'
 
 export const INITIAL_CARD_KEY: InjectionKey<Card | null> = Symbol('initialCard')
+/** Same idea for /meta-decks: the deck list the page was prerendered with. */
+export const INITIAL_META_DECKS_KEY: InjectionKey<MetaDeckSummary | null> = Symbol('initialMetaDecks')
 
 declare global {
   interface Window {
     __PRERENDERED_CARD__?: Card
+    __PRERENDERED_META_DECKS__?: MetaDeckSummary
   }
+}
+
+export function readPrerenderedMetaDecks(): MetaDeckSummary | null {
+  if (typeof window === 'undefined') return null
+  const summary = window.__PRERENDERED_META_DECKS__
+  return summary && Array.isArray(summary.decks) ? summary : null
 }
 
 export function readPrerenderedCard(): Card | null {
@@ -30,10 +40,18 @@ export function initialCardForSlug(slug: string | string[] | undefined, card: Ca
 }
 
 /**
- * Inline <script> that hands the card to the client. JSON is escaped so a
- * card name can't close the script tag.
+ * Inline <script> that hands prerendered data to the client. JSON is escaped
+ * so a string in it can't close the script tag.
  */
+export function inlineJsonScript(globalName: string, value: unknown): string {
+  const json = JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+  return `<script>window.${globalName}=${json}</script>`
+}
+
 export function prerenderedCardScript(card: Card): string {
-  const json = JSON.stringify(card).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-  return `<script>window.__PRERENDERED_CARD__=${json}</script>`
+  return inlineJsonScript('__PRERENDERED_CARD__', card)
+}
+
+export function prerenderedMetaDecksScript(summary: MetaDeckSummary): string {
+  return inlineJsonScript('__PRERENDERED_META_DECKS__', summary)
 }

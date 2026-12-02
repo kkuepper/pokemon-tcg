@@ -215,7 +215,7 @@ describe('prerender', () => {
 
   it('keeps the rest of the template (scripts, body) intact', () => {
     prerender({ distDir: dist, cards: CARDS })
-    const html = readFileSync(join(dist, 'tracker', 'index.html'), 'utf8')
+    const html = readFileSync(join(dist, 'privacy', 'index.html'), 'utf8')
     expect(html).toContain('<script type="module" src="/pokemon-tcg/assets/index-abc.js"></script>')
     expect(html).toContain('<div id="app"></div>')
   })
@@ -312,10 +312,27 @@ describe('prerendered body HTML', () => {
     expect(bodies.get('/')).toEqual({ app: '<p>/</p>' })
     // first cards.json entry per id, the one App.vue resolves
     expect(bodies.get('/charizard-ex-a1-025').script).toBe('<script>A1-025</script>')
-    expect(bodies.size).toBe(routesFor(CARDS).length - seo.STATIC_PAGES.length)
+    // home + /tracker + cards; /meta-decks only with a deck list; privacy never
+    expect(bodies.size).toBe(routesFor(CARDS).length - seo.STATIC_PAGES.length + 1)
+    expect(bodies.get('/tracker')).toEqual({ app: '<p>/tracker</p>' })
+    expect(bodies.has('/meta-decks')).toBe(false)
+    expect(bodies.has('/privacy')).toBe(false)
   })
 
-  it('prerender writes bodies into home and card pages and leaves static views empty', async () => {
+  it('renderBodies renders /meta-decks from the deck list and inlines that list', async () => {
+    const metaDecks = { decks: [{ id: 'x', name: 'X ex', highlightCards: [] }] }
+    const calls = []
+    const bodies = await renderBodies(CARDS, {
+      render: async (path, card, opts) => { calls.push([path, opts?.metaDecks ?? null]); return 'html' },
+      cardScript: () => '',
+      metaDecksScript: (summary) => `<script>${summary.decks.length}</script>`,
+      metaDecks,
+    })
+    expect(calls).toContainEqual(['/meta-decks', metaDecks])
+    expect(bodies.get('/meta-decks')).toEqual({ app: 'html', script: '<script>1</script>' })
+  })
+
+  it('prerender writes bodies into home, tracker and card pages and leaves privacy empty', async () => {
     const bodies = await renderBodies(CARDS, {
       render: async (path) => `<main data-path="${path}"></main>`,
       cardScript: prerenderedCardScript,
@@ -330,7 +347,8 @@ describe('prerendered body HTML', () => {
     expect(card).toContain('"perPackRate":0.00333')
     expect(headOf(card).jsonLd).toBe(false)
     expect(readFileSync(join(dist, 'charizard-ex-a1-025.html'), 'utf8')).toBe(card)
-    expect(readFileSync(join(dist, 'tracker', 'index.html'), 'utf8')).toContain('<div id="app"></div>')
+    expect(readFileSync(join(dist, 'tracker', 'index.html'), 'utf8')).toContain('<div id="app"><main data-path="/tracker"></main></div>')
+    expect(readFileSync(join(dist, 'privacy', 'index.html'), 'utf8')).toContain('<div id="app"></div>')
   })
 })
 
@@ -392,8 +410,60 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).not.toContain('via +1 bonus pack')
   })
 
+  it('/tracker: one H1, intro, every set with its card count, and the loading state the browser starts in', async () => {
+    const html = await render('/tracker')
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Collection Tracker'])
+    const t = text(html)
+    const summary = JSON.parse(readFileSync(new URL('../src/data/setSummary.json', import.meta.url), 'utf8'))
+    expect(t).toContain(`all ${summary.length} Pokémon TCG Pocket booster sets`)
+    for (const set of summary) {
+      expect(html).toContain(`href="/pokemon-tcg/tracker#set-${set.code}"`)
+      expect(t).toContain(`(${set.code}) · ${set.cards} cards`)
+    }
+    expect(t).toContain('Loading cards…')
+    expect(html).toContain('href="/pokemon-tcg/"')
+    expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/tracker"[^>]*class="[^"]*bg-blue-600/)
+  })
+
+  it('/meta-decks: one H1, intro, ranked decks with win rate / play share, key cards linking to card pages', async () => {
+    const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
+    const html = await render('/meta-decks', null, { metaDecks: summary })
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Meta Decks'])
+    const t = text(html)
+    expect(t).toContain('The best decks in the current Pokémon TCG Pocket meta, ranked by win rate')
+    expect(t).toContain(`${summary.tournamentCount} tournaments`)
+    const top = summary.decks.find((d) => d.meetsSampleGate)
+    expect(t).toContain(top.name)
+    expect(t).toContain(`${(top.winRate * 100).toFixed(1).replace(/\.0$/, '')}%`)
+    const linked = top.highlightCards.find((c) => c.path)
+    expect(html).toContain(`href="/pokemon-tcg${linked.path}"`)
+    expect(t).not.toContain('Loading meta deck data')
+    // UTC, en-US: the browser prints the same date
+    expect(t).toMatch(/Updated [A-Z][a-z]{2} \d{1,2}, \d{4}/)
+  })
+
   it('without the card (unknown slug) it renders the home view, still with a single H1', async () => {
     const html = await render('/charizard-a1-035', null)
     expect(h1s(html)).toHaveLength(1)
+  })
+})
+
+describe('sitemap', () => {
+  it('lists home, /tracker, /meta-decks and every card page', () => {
+    const xml = seo.buildSitemap(CARDS)
+    for (const path of ['/', '/tracker', '/meta-decks', '/privacy', '/charizard-ex-a1-025', '/mission-mew-c1-100']) {
+      expect(xml).toContain(`<loc>${seo.pageUrl(path)}</loc>`)
+    }
+    expect(xml.match(/<loc>/g)).toHaveLength(routesFor(CARDS).length)
+    expect(xml).toMatch(/tracker<\/loc>\n    <changefreq>weekly<\/changefreq>\n    <priority>0\.8</)
+    expect(xml).toMatch(/meta-decks<\/loc>\n    <changefreq>weekly<\/changefreq>\n    <priority>0\.8</)
+  })
+
+  it('the committed public/sitemap.xml is up to date with cards.json', () => {
+    const cards = JSON.parse(readFileSync(new URL('../public/cards.json', import.meta.url), 'utf8'))
+    const xml = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8')
+    expect(xml).toBe(seo.buildSitemap(cards))
+    expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/tracker</loc>')
+    expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/meta-decks</loc>')
   })
 })

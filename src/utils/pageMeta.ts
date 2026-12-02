@@ -87,7 +87,10 @@ function setMeta(doc: Document, attr: 'name' | 'property', key: string, content:
  * after client-side navigation. og:image / twitter:image are removed on pages
  * without an image so a card thumbnail does not linger after leaving a card.
  */
-export function applyPageMeta(meta: PageMeta, doc: Document = document) {
+export function applyPageMeta(meta: PageMeta, docArg?: Document) {
+  // No document during the build-time prerender; prerender.js writes the head there.
+  const doc = docArg ?? (typeof document === 'undefined' ? null : document)
+  if (!doc) return
   const url = pageUrl(meta.path)
   const image = meta.image ?? null
   doc.title = meta.title

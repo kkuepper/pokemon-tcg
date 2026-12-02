@@ -2,11 +2,11 @@
 // GitHub Pages answers with HTTP 200 and page-specific <head> tags instead of
 // the 404.html SPA redirect.
 //
-// Home and card pages also get real body HTML inside #app: main() renders the
+// Home, /tracker, /meta-decks and card pages also get real body HTML inside #app: main() renders the
 // same Vue components the app uses (src/entry-server.ts through Vite's
 // ssrLoadModule + vue/server-renderer), so text and numbers can't drift from
-// what the app shows. Card pages also inline their card as JSON so the client's
-// first render already shows it; main.ts then mounts over the static HTML
+// what the app shows. Card pages inline their card, /meta-decks its deck list,
+// as JSON so the client's first render already shows them; main.ts then mounts over the static HTML
 // (a replace, not hydration) with an identical first frame. See main.ts.
 //
 //   dist/index.html             home page tags rewritten in place
@@ -102,13 +102,26 @@ export function injectBody(html, { app = '', script = '' } = {}) {
   return replaceOnce(html, APP_ROOT, `<div id="app">${app}</div>${script}`, '<div id="app"></div>')
 }
 
+/** Static views with prerendered bodies (the privacy page stays an empty shell). */
+export const BODY_STATIC_PATHS = ['/tracker', '/meta-decks']
+
 /**
- * Render home and every card page with `render(path, card)` (entry-server's
- * render) and `cardScript(card)`. Returns Map<path, { app, script? }>.
+ * Render home, /tracker, /meta-decks and every card page with
+ * `render(path, card, { metaDecks })` (entry-server's render).
+ * Card pages get `cardScript(card)`, /meta-decks gets `metaDecksScript(metaDecks)`
+ * (the deck list the page was rendered from). Without `metaDecks`, /meta-decks
+ * keeps an empty #app. Returns Map<path, { app, script? }>.
  */
-export async function renderBodies(cards, { render, cardScript }) {
+export async function renderBodies(cards, { render, cardScript, metaDecksScript, metaDecks = null }) {
   const bodies = new Map()
   bodies.set(HOME_META.path, { app: await render(HOME_META.path, null) })
+  bodies.set('/tracker', { app: await render('/tracker', null) })
+  if (metaDecks) {
+    bodies.set('/meta-decks', {
+      app: await render('/meta-decks', null, { metaDecks }),
+      script: metaDecksScript(metaDecks),
+    })
+  }
   for (const card of uniqueCards(cards)) {
     const { path } = cardMeta(card)
     bodies.set(path, { app: await render(path, card), script: cardScript(card) })
@@ -162,7 +175,12 @@ export async function loadRenderer(root) {
       server: { middlewareMode: true, hmr: false, ws: false },
     })
     const mod = await server.ssrLoadModule('/src/entry-server.ts')
-    return { render: mod.render, cardScript: mod.prerenderedCardScript, close: () => server.close() }
+    return {
+      render: mod.render,
+      cardScript: mod.prerenderedCardScript,
+      metaDecksScript: mod.prerenderedMetaDecksScript,
+      close: () => server.close(),
+    }
   } finally {
     if (previousEnv === undefined) delete process.env.NODE_ENV
     else process.env.NODE_ENV = previousEnv
@@ -175,11 +193,14 @@ async function main() {
   const cardsPath = [join(distDir, 'cards.json'), resolve(root, 'public/cards.json')].find(existsSync)
   if (!cardsPath) throw new Error('prerender: cards.json not found in dist/ or public/')
   const cards = JSON.parse(readFileSync(cardsPath, 'utf8'))
+  const summaryPath = [join(distDir, 'meta-decks-summary.json'), resolve(root, 'public/meta-decks-summary.json')].find(existsSync)
+  const metaDecks = summaryPath ? JSON.parse(readFileSync(summaryPath, 'utf8')) : null
+  if (!metaDecks) console.warn('⚠ meta-decks-summary.json not found — /meta-decks keeps an empty body')
   const started = Date.now()
   const renderer = await loadRenderer(root)
   let bodies
   try {
-    bodies = await renderBodies(cards, renderer)
+    bodies = await renderBodies(cards, { ...renderer, metaDecks })
   } finally {
     await renderer.close()
   }

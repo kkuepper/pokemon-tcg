@@ -1,21 +1,37 @@
 import { ref, shallowRef } from 'vue'
-import type { MetaDecksPayload } from '../types/metaDeck'
+import type { MetaDeck, MetaDeckSummary, MetaDecksPayload } from '../types/metaDeck'
 
-const payload = shallowRef<MetaDecksPayload | null>(null)
+// Two files:
+//   meta-decks-summary.json  the deck list (scripts/metaDeckSummary.js). On a
+//                            prerendered /meta-decks it is inlined in the HTML
+//                            and passed in as `initial`, so the first render
+//                            matches the static page without a fetch.
+//   meta-decks.json          the full stats (every card in every list,
+//                            matchups), only needed when a deck is expanded.
+const payload = shallowRef<MetaDeckSummary | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 let loadPromise: Promise<void> | null = null
 
-async function fetchMetaDecks() {
+const fullDecks = shallowRef<Map<string, MetaDeck> | null>(null)
+const fullError = ref<string | null>(null)
+let fullPromise: Promise<void> | null = null
+
+const base = import.meta.env.BASE_URL
+
+async function fetchJson<T>(file: string): Promise<T> {
+  const res = await fetch(`${base}${file}?v=${__BUILD_TIME__}`)
+  if (!res.ok) throw new Error(`Failed to load meta decks (${res.status})`)
+  return (await res.json()) as T
+}
+
+function fetchSummary() {
   if (loadPromise) return loadPromise
   loadPromise = (async () => {
     loading.value = true
     loadError.value = null
     try {
-      const base = import.meta.env.BASE_URL
-      const res = await fetch(`${base}meta-decks.json?v=${__BUILD_TIME__}`)
-      if (!res.ok) throw new Error(`Failed to load meta decks (${res.status})`)
-      payload.value = (await res.json()) as MetaDecksPayload
+      payload.value = await fetchJson<MetaDeckSummary>('meta-decks-summary.json')
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : 'Failed to load meta decks'
       payload.value = null
@@ -26,7 +42,27 @@ async function fetchMetaDecks() {
   return loadPromise
 }
 
-export function useMetaDecks() {
-  if (!payload.value && loading.value) void fetchMetaDecks()
-  return { payload, loading, loadError, refresh: fetchMetaDecks }
+/** Full per-deck stats for the expanded view. Safe to call repeatedly. */
+function loadFull() {
+  if (fullPromise) return fullPromise
+  fullPromise = (async () => {
+    try {
+      const full = await fetchJson<MetaDecksPayload>('meta-decks.json')
+      fullDecks.value = new Map(full.decks.map((d) => [d.id, d]))
+    } catch (e) {
+      fullError.value = e instanceof Error ? e.message : 'Failed to load deck details'
+      fullPromise = null
+    }
+  })()
+  return fullPromise
+}
+
+export function useMetaDecks(initial: MetaDeckSummary | null = null) {
+  if (!payload.value && initial) {
+    payload.value = initial
+    loading.value = false
+  }
+  // The build-time prerender always passes the summary; it never fetches.
+  if (!payload.value && loading.value && !import.meta.env.SSR) void fetchSummary()
+  return { payload, loading, loadError, fullDecks, fullError, loadFull, refresh: fetchSummary }
 }

@@ -78,3 +78,18 @@ export function uniqueCards(cards) {
     return true
   })
 }
+
+/** Sitemap priority per static view; the tracker and meta-decks pages are search landing pages. */
+const STATIC_PRIORITY = { '/tracker': '0.8', '/meta-decks': '0.8' }
+
+/** public/sitemap.xml: home, the static views, then one URL per unique card id. */
+export function buildSitemap(cards) {
+  const entries = [
+    { loc: pageUrl(HOME_META.path), changefreq: 'weekly', priority: '1.0' },
+    ...STATIC_PAGES.map(page => ({ loc: pageUrl(page.path), changefreq: 'weekly', priority: STATIC_PRIORITY[page.path] ?? '0.3' })),
+    ...uniqueCards(cards).map(card => ({ loc: pageUrl(`/${cardToSlug(card)}`), changefreq: 'monthly', priority: '0.8' })),
+  ].map(({ loc, changefreq, priority }) =>
+    `  <url>\n    <loc>${loc}</loc>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
+  ).join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`
+}

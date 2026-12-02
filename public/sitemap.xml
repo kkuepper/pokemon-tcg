@@ -8,17 +8,17 @@
   <url>
     <loc>https://kkuepper.github.io/pokemon-tcg/meta-decks</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://kkuepper.github.io/pokemon-tcg/tracker</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://kkuepper.github.io/pokemon-tcg/privacy</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.6</priority>
+    <priority>0.3</priority>
   </url>
   <url>
     <loc>https://kkuepper.github.io/pokemon-tcg/bulbasaur-a1-001</loc>

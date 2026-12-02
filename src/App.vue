@@ -14,7 +14,7 @@ import CardDetail from './components/CardDetail.vue'
 import PackOdds from './components/PackOdds.vue'
 import MultiPackSimulator from './components/MultiPackSimulator.vue'
 import CompleteTheSet from './components/CompleteTheSet.vue'
-import AuthButton from './components/AuthButton.vue'
+import SiteHeader from './components/SiteHeader.vue'
 import SiteFooter from './components/SiteFooter.vue'
 import OddsHome from './components/OddsHome.vue'
 
@@ -85,42 +85,10 @@ watchEffect(() => {
 
 <template>
   <div class="min-h-screen bg-gray-50">
-    <!-- Header. The site name is not a heading: each page's H1 is its content
-         (the odds heading on home, the card name on a card page). -->
-    <header class="bg-white border-b border-gray-200 shadow-sm">
-      <div class="max-w-6xl mx-auto px-4 py-3 sm:py-4 flex flex-wrap sm:flex-nowrap items-start justify-between gap-x-4 gap-y-2">
-        <div class="order-1 sm:mr-auto">
-          <p class="text-lg sm:text-xl font-bold text-gray-900">
-            <RouterLink to="/" class="hover:text-blue-600 transition-colors">
-              Pokémon TCG Pocket Odds
-            </RouterLink>
-          </p>
-          <p class="hidden sm:block text-sm text-gray-500 mt-0.5">
-            Pack odds and pull rates for every card: find out how likely you are to pull a specific card from a booster pack.
-          </p>
-        </div>
-        <nav class="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-1 text-sm font-medium sm:mt-1">
-          <RouterLink
-            to="/tracker"
-            class="px-2.5 sm:px-3 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
-          >Tracker</RouterLink>
-          <RouterLink
-            to="/meta-decks"
-            class="px-2.5 sm:px-3 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
-          >Meta Decks</RouterLink>
-          <RouterLink
-            to="/"
-            class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-blue-600 text-white"
-          >Pack Odds</RouterLink>
-        </nav>
-        <!-- Fixed-size slot: the button only appears once Firebase auth has
-             resolved (never in the prerendered HTML), so reserving its space
-             keeps the header from shifting. Beside the site name on phones. -->
-        <div class="order-2 sm:order-3 h-8 min-w-[5.5rem] flex justify-end sm:mt-1">
-          <AuthButton />
-        </div>
-      </div>
-    </header>
+    <SiteHeader
+      active="odds"
+      subtitle="Pack odds and pull rates for every card: find out how likely you are to pull a specific card from a booster pack."
+    />
 
     <main class="max-w-6xl mx-auto px-4 py-6">
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">

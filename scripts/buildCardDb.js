@@ -8,7 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'url'
 import { ESTIMATED_PULL_RATES, ESTIMATED_POOL_SPLITS } from './estimatedPullRates.js'
 import { buildPackRates, mergePullRates } from './packRates.js'
 import { buildHomeLinks } from './homeLinks.js'
-import { cardToSlug, HOME_META, pageUrl, STATIC_PAGES, uniqueCards } from './seoMeta.js'
+import { buildSetSummary } from './setSummary.js'
+import { buildSitemap, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
@@ -384,19 +385,14 @@ function main() {
   console.log(`✓ Built rarity tables for ${packRates.sets.length} sets (default ${packRates.defaultSet}) → src/data/packRates.json`)
   const homeLinks = buildHomeLinks(output, packRates)
   writeFileSync(resolve(root, 'src/data/homeLinks.json'), JSON.stringify(homeLinks, null, 1) + '\n')
+  const setSummary = buildSetSummary(output, packRates)
+  writeFileSync(resolve(root, 'src/data/setSummary.json'), JSON.stringify(setSummary, null, 1) + '\n')
+  console.log(`✓ Summarized ${setSummary.length} sets → src/data/setSummary.json`)
   console.log(`✓ Picked ${homeLinks.popular.length} popular + ${homeLinks.sets.reduce((n, s) => n + s.cards.length, 0)} per-set card links → src/data/homeLinks.json`)
 
 // Sitemap — homepage, the static views, then one URL per unique card id
-const cardUrls = uniqueCards(output).map(card => pageUrl(`/${cardToSlug(card)}`))
-const urlEntries = [
-  { loc: pageUrl(HOME_META.path), changefreq: 'weekly', priority: '1.0' },
-  ...STATIC_PAGES.map(page => ({ loc: pageUrl(page.path), changefreq: 'weekly', priority: '0.6' })),
-  ...cardUrls.map(loc => ({ loc, changefreq: 'monthly', priority: '0.8' })),
-].map(({ loc, changefreq, priority }) =>
-  `  <url>\n    <loc>${loc}</loc>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
-).join('\n')
-
-const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries}\n</urlset>\n`
+const sitemap = buildSitemap(output)
+const cardUrls = uniqueCards(output)
 writeFileSync(resolve(root, 'public/sitemap.xml'), sitemap)
 console.log(`✓ Built ${cardUrls.length} card URLs + ${STATIC_PAGES.length + 1} pages → public/sitemap.xml`)
 }

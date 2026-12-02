@@ -46,3 +46,13 @@ export interface HomeLinksData {
   popular: CardLink[]
   sets: Array<{ code: string; name: string; cards: CardLink[] }>
 }
+
+/** src/data/setSummary.json (scripts/setSummary.js), newest set first. */
+export interface SetSummary {
+  code: string
+  name: string
+  releaseDate: string | null
+  /** Unique cards in the set, as the tracker grid lists them. */
+  cards: number
+  missionRewards: number
+}

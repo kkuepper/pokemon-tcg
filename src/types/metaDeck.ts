@@ -63,3 +63,17 @@ export interface MetaDecksPayload {
   error?: string
   decks: MetaDeck[]
 }
+
+/** A deck's key card in public/meta-decks-summary.json; `path` when the card has an odds page. */
+export interface MetaDeckKeyCard extends Omit<MetaCardRef, 'cardId'> {
+  path?: string
+}
+
+/** One deck as the collapsed list shows it (scripts/metaDeckSummary.js). */
+export type MetaDeckListItem = Pick<
+  MetaDeck,
+  'id' | 'name' | 'playShare' | 'winRate' | 'games' | 'deckEntries' | 'consistencyScore' | 'brickRiskScore' | 'consistencySample' | 'meetsSampleGate'
+> & { highlightCards: MetaDeckKeyCard[] }
+
+/** public/meta-decks-summary.json: payload header fields plus the deck list. */
+export type MetaDeckSummary = Omit<MetaDecksPayload, 'decks' | 'docs'> & { decks: MetaDeckListItem[] }
