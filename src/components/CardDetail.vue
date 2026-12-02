@@ -1,16 +1,24 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import type { Card } from '../types/card'
 import { RARITY_LABELS, RARITY_COLORS, isMissionReward } from '../types/card'
 import RarityBadge from './RarityBadge.vue'
 import CardPlaceholder from './CardPlaceholder.vue'
 import { cardImagePath } from '../utils/cardImage'
 
-const props = defineProps<{ card: Card; collected?: boolean }>()
+// headingLevel 1 on the card odds page (App.vue), where the card name is the page's H1.
+const props = withDefaults(defineProps<{ card: Card; collected?: boolean; headingLevel?: 1 | 2 }>(), { headingLevel: 2 })
 const emit = defineEmits<{ 'toggle-collected': [] }>()
 
 // Same self-hosted images as the tracker: A1-036 → <base>/images/cards/A1/36.webp
 const imageUrl = computed(() => `${import.meta.env.BASE_URL}${cardImagePath(props.card.id)}`)
+
+// The placeholder is a drawn fake card with dummy attack text. Keep it out of
+// the prerendered HTML (crawlers would index that text on every card page):
+// it only appears once mounted. The prerender and the client's first render
+// both lack it, so the static-to-live swap is still identical.
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 
 const showModal = ref(false)
 const loaded = ref(false)
@@ -36,7 +44,7 @@ function openModal() {
       :class="{ 'cursor-zoom-in': loaded }"
       @click="openModal"
     >
-      <CardPlaceholder v-if="!loaded" class="absolute inset-0" :title="failed ? 'Image not available' : undefined" />
+      <CardPlaceholder v-if="mounted && !loaded" class="absolute inset-0" :title="failed ? 'Image not available' : undefined" />
       <!-- Collection badge: green if collected, gray if not; only shown when prop is provided -->
       <div
         v-if="collected !== undefined"
@@ -83,7 +91,7 @@ function openModal() {
 
     <!-- Card info -->
     <div class="min-w-0 flex flex-col justify-center">
-      <h2 class="text-lg font-bold text-gray-900 leading-tight">{{ card.name }}</h2>
+      <component :is="headingLevel === 1 ? 'h1' : 'h2'" class="text-lg font-bold text-gray-900 leading-tight">{{ card.name }}</component>
       <p class="text-sm text-gray-500 mt-0.5">
         {{ card.setName }} · {{ isMissionReward(card) ? 'Mission reward' : `${card.pack} pack` }}
       </p>

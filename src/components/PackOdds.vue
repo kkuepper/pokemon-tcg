@@ -11,7 +11,15 @@ const perPackPct = computed(() => formatPct(props.card.perPackRate))
 const rarePct = computed(() => formatPct(props.card.rarePackContrib))
 const hasRarePack = computed(() => props.card.rarePackContrib > 0)
 const isCommon = computed(() => props.card.rarity === 'C')
-const isShinySlot6 = computed(() => props.card.slot4Rate === 0 && props.card.slot5Rate === 0 && props.card.perPackRate > 0)
+// Deluxe sets: one row per card position the card can appear in.
+const slotRows = computed(() =>
+  Object.entries(props.card.slotRates ?? {})
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([slot, rate]) => ({ slot, pct: formatPct(rate) }))
+)
+const isExtraCardOnly = computed(() =>
+  slotRows.value.length === 0 && props.card.slot4Rate === 0 && props.card.slot5Rate === 0 && props.card.perPackRate > 0
+)
 </script>
 
 <template>
@@ -33,19 +41,26 @@ const isShinySlot6 = computed(() => props.card.slot4Rate === 0 && props.card.slo
 
     <!-- Slot breakdown -->
     <div class="space-y-2">
-      <template v-if="isCommon">
+      <template v-if="slotRows.length">
+        <div v-for="row in slotRows" :key="row.slot" class="flex justify-between text-sm">
+          <span class="text-gray-600">Card {{ row.slot }}</span>
+          <span class="font-mono font-medium">{{ row.pct }}</span>
+        </div>
+      </template>
+
+      <template v-else-if="isCommon">
         <div class="flex justify-between text-sm">
           <span class="text-gray-600">Slots 1–3 (C pool)</span>
           <span class="font-mono font-medium">{{ perPackPct }}</span>
         </div>
       </template>
 
-      <template v-else-if="isShinySlot6">
+      <template v-else-if="isExtraCardOnly">
         <div class="flex justify-between text-sm">
-          <span class="text-gray-600">Slot 6 (Regular Pack +1)</span>
+          <span class="text-gray-600">Extra card (Regular Pack +1)</span>
           <span class="font-mono font-medium">via +1 bonus pack</span>
         </div>
-        <p class="text-xs text-gray-400">Appears only in the bonus 6th card slot when you're lucky to receive a +1 pack.</p>
+        <p class="text-xs text-gray-400">Appears only as the bonus extra card when you're lucky to receive a +1 pack.</p>
       </template>
 
       <template v-else>
