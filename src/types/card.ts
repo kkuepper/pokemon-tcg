@@ -17,6 +17,12 @@ export interface Card {
   perPackRate: number
   /** Contribution from the Rare Pack ("God Pack") [0,1] */
   rarePackContrib: number
+  /**
+   * Deluxe sets only (A4b, B4b), whose 4-card packs don't fit the slot 4 /
+   * slot 5 breakdown: per-card probability [0,1] for each Regular Pack card
+   * position (1-based) the card can appear in.
+   */
+  slotRates?: Record<string, number>
   /** True when pull rates are estimated from in-game Offering Rates because upstream has none for this set yet */
   ratesEstimated?: boolean
   /**

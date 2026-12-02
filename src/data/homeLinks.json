@@ -1,0 +1,537 @@
+{
+ "popular": [
+  {
+   "id": "A1-035",
+   "name": "Charizard",
+   "path": "/charizard-a1-035",
+   "rarity": "R",
+   "setName": "Genetic Apex"
+  },
+  {
+   "id": "B4b-428",
+   "name": "Miraidon ex",
+   "path": "/miraidon-ex-b4b-428",
+   "rarity": "UR",
+   "setName": "Deluxe Pack: Mega"
+  },
+  {
+   "id": "B4b-429",
+   "name": "Koraidon ex",
+   "path": "/koraidon-ex-b4b-429",
+   "rarity": "UR",
+   "setName": "Deluxe Pack: Mega"
+  },
+  {
+   "id": "B4b-403",
+   "name": "Charmeleon",
+   "path": "/charmeleon-b4b-403",
+   "rarity": "AR",
+   "setName": "Deluxe Pack: Mega"
+  },
+  {
+   "id": "B4a-088",
+   "name": "Team Rocket’s Moltres ex",
+   "path": "/team-rocket-s-moltres-ex-b4a-088",
+   "rarity": "SAR",
+   "setName": "Team Rocket’s Ambition"
+  },
+  {
+   "id": "B4a-089",
+   "name": "Team Rocket’s Articuno ex",
+   "path": "/team-rocket-s-articuno-ex-b4a-089",
+   "rarity": "SAR",
+   "setName": "Team Rocket’s Ambition"
+  },
+  {
+   "id": "B4a-073",
+   "name": "Delphox",
+   "path": "/delphox-b4a-073",
+   "rarity": "AR",
+   "setName": "Team Rocket’s Ambition"
+  },
+  {
+   "id": "B4-202",
+   "name": "Rotom ex",
+   "path": "/rotom-ex-b4-202",
+   "rarity": "IM",
+   "setName": "Ruler of the Skies"
+  },
+  {
+   "id": "B4-203",
+   "name": "Mega Rayquaza ex",
+   "path": "/mega-rayquaza-ex-b4-203",
+   "rarity": "IM",
+   "setName": "Ruler of the Skies"
+  },
+  {
+   "id": "B4-156",
+   "name": "Wurmple",
+   "path": "/wurmple-b4-156",
+   "rarity": "AR",
+   "setName": "Ruler of the Skies"
+  },
+  {
+   "id": "B3b-090",
+   "name": "Dedenne ex",
+   "path": "/dedenne-ex-b3b-090",
+   "rarity": "IM",
+   "setName": "Everyday Wonders"
+  },
+  {
+   "id": "B3b-086",
+   "name": "Milotic ex",
+   "path": "/milotic-ex-b3b-086",
+   "rarity": "SAR",
+   "setName": "Everyday Wonders"
+  },
+  {
+   "id": "B3b-070",
+   "name": "Vulpix",
+   "path": "/vulpix-b3b-070",
+   "rarity": "AR",
+   "setName": "Everyday Wonders"
+  }
+ ],
+ "sets": [
+  {
+   "code": "B4b",
+   "name": "Deluxe Pack: Mega",
+   "cards": [
+    {
+     "id": "B4b-103",
+     "name": "Miraidon ex",
+     "path": "/miraidon-ex-b4b-103",
+     "rarity": "RR",
+     "setName": "Deluxe Pack: Mega"
+    },
+    {
+     "id": "B4b-136",
+     "name": "Koraidon ex",
+     "path": "/koraidon-ex-b4b-136",
+     "rarity": "RR",
+     "setName": "Deluxe Pack: Mega"
+    }
+   ]
+  },
+  {
+   "code": "B4a",
+   "name": "Team Rocket’s Ambition",
+   "cards": [
+    {
+     "id": "B4a-007",
+     "name": "Team Rocket’s Moltres ex",
+     "path": "/team-rocket-s-moltres-ex-b4a-007",
+     "rarity": "RR",
+     "setName": "Team Rocket’s Ambition"
+    },
+    {
+     "id": "B4a-014",
+     "name": "Team Rocket’s Articuno ex",
+     "path": "/team-rocket-s-articuno-ex-b4a-014",
+     "rarity": "RR",
+     "setName": "Team Rocket’s Ambition"
+    }
+   ]
+  },
+  {
+   "code": "B4",
+   "name": "Ruler of the Skies",
+   "cards": [
+    {
+     "id": "B4-055",
+     "name": "Rotom ex",
+     "path": "/rotom-ex-b4-055",
+     "rarity": "RR",
+     "setName": "Ruler of the Skies"
+    },
+    {
+     "id": "B4-120",
+     "name": "Mega Rayquaza ex",
+     "path": "/mega-rayquaza-ex-b4-120",
+     "rarity": "RR",
+     "setName": "Ruler of the Skies"
+    }
+   ]
+  },
+  {
+   "code": "B3b",
+   "name": "Everyday Wonders",
+   "cards": [
+    {
+     "id": "B3b-024",
+     "name": "Dedenne ex",
+     "path": "/dedenne-ex-b3b-024",
+     "rarity": "RR",
+     "setName": "Everyday Wonders"
+    },
+    {
+     "id": "B3b-015",
+     "name": "Milotic ex",
+     "path": "/milotic-ex-b3b-015",
+     "rarity": "RR",
+     "setName": "Everyday Wonders"
+    }
+   ]
+  },
+  {
+   "code": "B3a",
+   "name": "Paradox Drive",
+   "cards": [
+    {
+     "id": "B3a-068",
+     "name": "Terapagos ex",
+     "path": "/terapagos-ex-b3a-068",
+     "rarity": "RR",
+     "setName": "Paradox Drive"
+    },
+    {
+     "id": "B3a-013",
+     "name": "Iron Bundle ex",
+     "path": "/iron-bundle-ex-b3a-013",
+     "rarity": "RR",
+     "setName": "Paradox Drive"
+    }
+   ]
+  },
+  {
+   "code": "B3",
+   "name": "Pulsing Aura",
+   "cards": [
+    {
+     "id": "B3-081",
+     "name": "Mega Lucario ex",
+     "path": "/mega-lucario-ex-b3-081",
+     "rarity": "RR",
+     "setName": "Pulsing Aura"
+    },
+    {
+     "id": "B3-008",
+     "name": "Mega Sceptile ex",
+     "path": "/mega-sceptile-ex-b3-008",
+     "rarity": "RR",
+     "setName": "Pulsing Aura"
+    }
+   ]
+  },
+  {
+   "code": "B2b",
+   "name": "Mega Shine",
+   "cards": [
+    {
+     "id": "B2b-016",
+     "name": "Mega Slowbro ex",
+     "path": "/mega-slowbro-ex-b2b-016",
+     "rarity": "RR",
+     "setName": "Mega Shine"
+    },
+    {
+     "id": "B2b-027",
+     "name": "Mega Manectric ex",
+     "path": "/mega-manectric-ex-b2b-027",
+     "rarity": "RR",
+     "setName": "Mega Shine"
+    }
+   ]
+  },
+  {
+   "code": "B2a",
+   "name": "Paldean Wonders",
+   "cards": [
+    {
+     "id": "B2a-003",
+     "name": "Meowscarada ex",
+     "path": "/meowscarada-ex-b2a-003",
+     "rarity": "RR",
+     "setName": "Paldean Wonders"
+    },
+    {
+     "id": "B2a-020",
+     "name": "Armarouge ex",
+     "path": "/armarouge-ex-b2a-020",
+     "rarity": "RR",
+     "setName": "Paldean Wonders"
+    }
+   ]
+  },
+  {
+   "code": "B2",
+   "name": "Fantastical Parade",
+   "cards": [
+    {
+     "id": "B2-066",
+     "name": "Mega Gardevoir ex",
+     "path": "/mega-gardevoir-ex-b2-066",
+     "rarity": "RR",
+     "setName": "Fantastical Parade"
+    },
+    {
+     "id": "B2-017",
+     "name": "Teal Mask Ogerpon ex",
+     "path": "/teal-mask-ogerpon-ex-b2-017",
+     "rarity": "RR",
+     "setName": "Fantastical Parade"
+    }
+   ]
+  },
+  {
+   "code": "B1a",
+   "name": "Crimson Blaze",
+   "cards": [
+    {
+     "id": "B1a-014",
+     "name": "Mega Charizard Y ex",
+     "path": "/mega-charizard-y-ex-b1a-014",
+     "rarity": "RR",
+     "setName": "Crimson Blaze"
+    },
+    {
+     "id": "B1a-004",
+     "name": "Mega Venusaur ex",
+     "path": "/mega-venusaur-ex-b1a-004",
+     "rarity": "RR",
+     "setName": "Crimson Blaze"
+    }
+   ]
+  },
+  {
+   "code": "B1",
+   "name": "Mega Rising",
+   "cards": [
+    {
+     "id": "B1-036",
+     "name": "Mega Blaziken ex",
+     "path": "/mega-blaziken-ex-b1-036",
+     "rarity": "RR",
+     "setName": "Mega Rising"
+    },
+    {
+     "id": "B1-052",
+     "name": "Mega Gyarados ex",
+     "path": "/mega-gyarados-ex-b1-052",
+     "rarity": "RR",
+     "setName": "Mega Rising"
+    }
+   ]
+  },
+  {
+   "code": "A4b",
+   "name": "Deluxe Pack: ex",
+   "cards": [
+    {
+     "id": "A4b-131",
+     "name": "Pikachu ex",
+     "path": "/pikachu-ex-a4b-131",
+     "rarity": "RR",
+     "setName": "Deluxe Pack: ex"
+    },
+    {
+     "id": "A4b-044",
+     "name": "Buzzwole ex",
+     "path": "/buzzwole-ex-a4b-044",
+     "rarity": "RR",
+     "setName": "Deluxe Pack: ex"
+    }
+   ]
+  },
+  {
+   "code": "A4a",
+   "name": "Secluded Springs",
+   "cards": [
+    {
+     "id": "A4a-020",
+     "name": "Suicune ex",
+     "path": "/suicune-ex-a4a-020",
+     "rarity": "RR",
+     "setName": "Secluded Springs"
+    },
+    {
+     "id": "A4a-003",
+     "name": "Jumpluff ex",
+     "path": "/jumpluff-ex-a4a-003",
+     "rarity": "RR",
+     "setName": "Secluded Springs"
+    }
+   ]
+  },
+  {
+   "code": "A4",
+   "name": "Wisdom of Sea and Sky",
+   "cards": [
+    {
+     "id": "A4-034",
+     "name": "Ho-Oh ex",
+     "path": "/ho-oh-ex-a4-034",
+     "rarity": "RR",
+     "setName": "Wisdom of Sea and Sky"
+    },
+    {
+     "id": "A4-149",
+     "name": "Lugia ex",
+     "path": "/lugia-ex-a4-149",
+     "rarity": "RR",
+     "setName": "Wisdom of Sea and Sky"
+    }
+   ]
+  },
+  {
+   "code": "A3b",
+   "name": "Eevee Grove",
+   "cards": [
+    {
+     "id": "A3b-056",
+     "name": "Eevee ex",
+     "path": "/eevee-ex-a3b-056",
+     "rarity": "RR",
+     "setName": "Eevee Grove"
+    },
+    {
+     "id": "A3b-009",
+     "name": "Flareon ex",
+     "path": "/flareon-ex-a3b-009",
+     "rarity": "RR",
+     "setName": "Eevee Grove"
+    }
+   ]
+  },
+  {
+   "code": "A3a",
+   "name": "Extradimensional Crisis",
+   "cards": [
+    {
+     "id": "A3a-006",
+     "name": "Buzzwole ex",
+     "path": "/buzzwole-ex-a3a-006",
+     "rarity": "RR",
+     "setName": "Extradimensional Crisis"
+    },
+    {
+     "id": "A3a-019",
+     "name": "Tapu Koko ex",
+     "path": "/tapu-koko-ex-a3a-019",
+     "rarity": "RR",
+     "setName": "Extradimensional Crisis"
+    }
+   ]
+  },
+  {
+   "code": "A3",
+   "name": "Celestial Guardians",
+   "cards": [
+    {
+     "id": "A3-087",
+     "name": "Lunala ex",
+     "path": "/lunala-ex-a3-087",
+     "rarity": "RR",
+     "setName": "Celestial Guardians"
+    },
+    {
+     "id": "A3-122",
+     "name": "Solgaleo ex",
+     "path": "/solgaleo-ex-a3-122",
+     "rarity": "RR",
+     "setName": "Celestial Guardians"
+    }
+   ]
+  },
+  {
+   "code": "A2b",
+   "name": "Shining Revelry",
+   "cards": [
+    {
+     "id": "A2b-035",
+     "name": "Giratina ex",
+     "path": "/giratina-ex-a2b-035",
+     "rarity": "RR",
+     "setName": "Shining Revelry"
+    },
+    {
+     "id": "A2b-022",
+     "name": "Pikachu ex",
+     "path": "/pikachu-ex-a2b-022",
+     "rarity": "RR",
+     "setName": "Shining Revelry"
+    }
+   ]
+  },
+  {
+   "code": "A2a",
+   "name": "Triumphant Light",
+   "cards": [
+    {
+     "id": "A2a-071",
+     "name": "Arceus ex",
+     "path": "/arceus-ex-a2a-071",
+     "rarity": "RR",
+     "setName": "Triumphant Light"
+    },
+    {
+     "id": "A2a-010",
+     "name": "Leafeon ex",
+     "path": "/leafeon-ex-a2a-010",
+     "rarity": "RR",
+     "setName": "Triumphant Light"
+    }
+   ]
+  },
+  {
+   "code": "A2",
+   "name": "Space-Time Smackdown",
+   "cards": [
+    {
+     "id": "A2-049",
+     "name": "Palkia ex",
+     "path": "/palkia-ex-a2-049",
+     "rarity": "RR",
+     "setName": "Space-Time Smackdown"
+    },
+    {
+     "id": "A2-119",
+     "name": "Dialga ex",
+     "path": "/dialga-ex-a2-119",
+     "rarity": "RR",
+     "setName": "Space-Time Smackdown"
+    }
+   ]
+  },
+  {
+   "code": "A1a",
+   "name": "Mythical Island",
+   "cards": [
+    {
+     "id": "A1a-032",
+     "name": "Mew ex",
+     "path": "/mew-ex-a1a-032",
+     "rarity": "RR",
+     "setName": "Mythical Island"
+    },
+    {
+     "id": "A1a-003",
+     "name": "Celebi ex",
+     "path": "/celebi-ex-a1a-003",
+     "rarity": "RR",
+     "setName": "Mythical Island"
+    }
+   ]
+  },
+  {
+   "code": "A1",
+   "name": "Genetic Apex",
+   "cards": [
+    {
+     "id": "A1-036",
+     "name": "Charizard ex",
+     "path": "/charizard-ex-a1-036",
+     "rarity": "RR",
+     "setName": "Genetic Apex"
+    },
+    {
+     "id": "A1-096",
+     "name": "Pikachu ex",
+     "path": "/pikachu-ex-a1-096",
+     "rarity": "RR",
+     "setName": "Genetic Apex"
+    }
+   ]
+  }
+ ]
+}
