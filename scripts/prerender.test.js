@@ -121,11 +121,11 @@ describe('prerender', () => {
     expect(seo.HOME_META.description.length).toBeLessThanOrEqual(160)
     const meta = seo.STATIC_PAGES.find((p) => p.path === '/meta-decks')
     // The full working title ("… (Free Cards Included)", 75 chars) is over the 65 limit.
-    expect(meta.title).toBe('Pokémon TCG Pocket Meta Decks: True F2P Cost to Build')
-    // Fallback description (Marketing copy, 137 chars: only shown once no mission card is live).
-    // The built page gets one computed from the deck data, 140–160 chars.
+    expect(meta.title).toBe('Pokémon TCG Pocket Meta Decks: Best Decks & F2P Cost')
+    expect(meta.title.length).toBeLessThanOrEqual(65)
+    // Marketing copy: current meta first, F2P cost second. 136 chars, so only the cap is checked.
     expect(meta.description.length).toBeLessThanOrEqual(160)
-    for (const words of ['meta deck', 'free', 'rental', 'best pack']) {
+    for (const words of ['meta', 'play share', 'win rate', 'limitless', 'cost']) {
       expect(meta.description.toLowerCase()).toContain(words)
     }
   })
@@ -500,17 +500,21 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
   it('/meta-decks: one H1, intro, ranked decks with true cost, free cards, win rate as a side note, key cards linking to card pages', async () => {
     const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
     const html = await render('/meta-decks', null, { metaDecks: summary, now: Date.parse('2026-12-02T12:00:00Z') })
-    expect(h1s(html)).toEqual(['Meta decks: what each one really costs to build'])
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket meta decks'])
     expect(html).not.toContain('Pack Odds Calculator')
     const t = text(html)
-    expect(t).toContain('Tier lists tell you what&#39;s strong. This shows what it costs you: packs needed after free cards, the best pack to open, and whether you can try it free with a rental.')
-    expect(t).toMatch(/Most packs from: .+ · Free cards save about \d+ packs/)
-    expect(t).toMatch(/about \d+ weeks of free daily packs/)
-    expect(t).toMatch(/about [\d,]+ packs · 9 in 10 players need at most [\d,]+/)
-    expect(t).toMatch(/Without free cards: about [\d,]+ packs/)
+    expect(t).toContain('The decks winning right now, from the last 7 days of')
+    expect(t).toContain('Limitless Play')
+    expect(t).toContain('Each one also shows its free-to-play cost after free cards.')
+    expect(t).toContain('Current meta')
+    expect(t).toContain('Cheapest to build')
+    expect(t).toMatch(/F2P: about \d+ weeks · Best pack: /)
+    expect(t).toMatch(/about [\d,]+ packs · 9 in 10 need at most [\d,]+/)
+    expect(t).toContain('Play share')
+    expect(t).toContain('Win rate')
     expect(t).toContain('estimated pull rates')
     expect(t).toMatch(/Try free: rental until Dec 15/)
-    expect(t).toMatch(/Win rate [\d.]+% · \d+ games · Limitless Play/)
+    expect(t).toMatch(/Limitless Play/)
     expect(t).toContain('How we count')
     expect(t).toMatch(/Free now: .*Rare Candy ×1.* \(solo battles, until Jan 27\)/)
     expect(t).toMatch(/Poké Ball[^(]*\(shop\)/)

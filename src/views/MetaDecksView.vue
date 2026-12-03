@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import SiteHeader from '../components/SiteHeader.vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import { useMetaDecks } from '../composables/useMetaDecks'
 import { useTracker } from '../composables/useTracker'
 import { applyPageMeta } from '../utils/pageMeta'
 import { INITIAL_META_DECKS_KEY, INITIAL_NOW_KEY } from '../utils/initialCard'
-import { FREE_CARDS, metaDecksMeta, roundPacks } from '../utils/metaDecksMeta'
+import { FREE_CARDS, metaDecksMeta, roundPacks, sortMetaDecks, type MetaSort } from '../utils/metaDecksMeta'
 import {
   deckCost,
-  formatFreeTime,
+  formatF2pTag,
   formatUntil,
   freeNowGroups,
   formatFreeNowGroup,
@@ -25,7 +25,17 @@ import {
   type RentalEntry,
 } from '../utils/deckCost'
 import { PACK_POINT_CAP, PACK_POINTS_PER_PACK } from '../utils/packPoints'
+import {
+  META_DECK_CLICK_CARD,
+  META_DECK_CLICK_LIMITLESS,
+  META_DECK_CLICK_TRACKER,
+  META_SORT_COST,
+  trackMetaDeckCount,
+} from '../utils/metaDeckEvents'
 import type { MetaDeck, MetaDeckKeyCard, MetaDeckListItem, MetaDeckOtherCard } from '../types/metaDeck'
+
+const route = useRoute()
+const router = useRouter()
 
 // On a prerendered /meta-decks the deck list is inlined in the HTML (see
 // utils/initialCard.ts), so the first render matches the static page.
@@ -154,8 +164,36 @@ function formatPoints(n: number): string {
 }
 
 const decks = computed(() => payload.value?.decks ?? [])
-const rankedDecks = computed(() => decks.value.filter((d) => d.meetsSampleGate))
-const lowSampleDecks = computed(() => decks.value.filter((d) => !d.meetsSampleGate))
+
+// First render always uses the default "current meta" order so it matches the
+// prerendered HTML. After mount, ?sort=cost switches to cheapest-to-build.
+const sortMode = computed<MetaSort>(() =>
+  mounted.value && route.query.sort === 'cost' ? 'cost' : 'meta',
+)
+
+function packsOf(deck: MetaDeckListItem): number | undefined {
+  return costs.value.get(deck.id)?.free.packs
+}
+
+const rankedDecks = computed(() =>
+  sortMetaDecks(decks.value.filter((d) => d.meetsSampleGate), sortMode.value, packsOf),
+)
+const lowSampleDecks = computed(() =>
+  sortMetaDecks(decks.value.filter((d) => !d.meetsSampleGate), sortMode.value, packsOf),
+)
+
+function setSort(mode: MetaSort) {
+  if (mode === 'cost' && sortMode.value !== 'cost') trackMetaDeckCount(META_SORT_COST)
+  const query = { ...route.query }
+  if (mode === 'cost') query.sort = 'cost'
+  else delete query.sort
+  void router.replace({ query })
+}
+
+function onMetaClick(kind: 'tracker' | 'card' | 'limitless') {
+  const name = kind === 'tracker' ? META_DECK_CLICK_TRACKER : kind === 'card' ? META_DECK_CLICK_CARD : META_DECK_CLICK_LIMITLESS
+  trackMetaDeckCount(name)
+}
 const bannerError = computed(() => payload.value?.error ?? loadError.value)
 
 const rankMinGames = computed(() => payload.value?.rankMinGames ?? 25)
@@ -232,22 +270,30 @@ const SOURCES = [
 
 <template>
   <div class="min-h-screen bg-gray-50">
-    <SiteHeader active="meta" subtitle="What each meta deck really costs to build, free cards included." />
+    <SiteHeader active="meta" subtitle="The current meta, plus what each deck costs a free-to-play player to build." />
 
     <main class="max-w-6xl mx-auto px-4 py-6 space-y-4">
       <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-        <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Meta decks: what each one really costs to build</h1>
+        <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Pokémon TCG Pocket meta decks</h1>
         <p class="text-sm text-gray-600 mt-1">
-          Tier lists tell you what's strong. This shows what it costs you: packs needed after free cards, the best pack
-          to open, and whether you can try it free with a rental.
-        </p>
-        <p class="text-xs text-gray-500 mt-1">
-          Decks from the last {{ windowDays }} days of public
+          The decks winning right now, from the last {{ windowDays }} days of
           <a
             href="https://play.limitlesstcg.com/decks?game=pocket"
             target="_blank"
             rel="noopener"
             class="text-blue-600 underline hover:text-blue-800"
+            @click="onMetaClick('limitless')"
+          >Limitless Play</a>
+          events. Each one also shows its free-to-play cost after free cards.
+        </p>
+        <p class="text-xs text-gray-500 mt-1">
+          Public
+          <a
+            href="https://play.limitlesstcg.com/decks?game=pocket"
+            target="_blank"
+            rel="noopener"
+            class="text-blue-600 underline hover:text-blue-800"
+            @click="onMetaClick('limitless')"
           >Limitless Play</a>
           events (CUSTOM excluded). For win rates and tiers, see
           <template v-for="(site, i) in STAT_SITES" :key="site.href">
@@ -263,6 +309,28 @@ const SOURCES = [
           Ranked when ≥{{ rankMinGames }} games &amp; ≥{{ rankMinEntries }} lists ·
           Updated {{ formatFetched(payload.fetchedAt) }}
         </p>
+        <div
+          class="mt-3 inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-sm"
+          role="radiogroup"
+          aria-label="Sort decks"
+        >
+          <button
+            type="button"
+            role="radio"
+            class="rounded-md px-3 py-1 font-medium transition-colors"
+            :class="sortMode === 'meta' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
+            :aria-checked="sortMode === 'meta'"
+            @click="setSort('meta')"
+          >Current meta</button>
+          <button
+            type="button"
+            role="radio"
+            class="rounded-md px-3 py-1 font-medium transition-colors"
+            :class="sortMode === 'cost' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
+            :aria-checked="sortMode === 'cost'"
+            @click="setSort('cost')"
+          >Cheapest to build</button>
+        </div>
         <details class="mt-2 text-xs text-gray-600 group">
           <summary class="cursor-pointer select-none text-blue-700 font-medium">How we count</summary>
           <div class="mt-2 space-y-1.5">
@@ -332,7 +400,8 @@ const SOURCES = [
 
       <template v-else>
         <section class="space-y-2">
-          <h2 class="text-sm font-semibold text-gray-700 px-1">Meta decks and what they cost to build</h2>
+          <h2 class="text-sm font-semibold text-gray-700 px-1">{{ sortMode === 'cost' ? 'Cheapest to build' : 'Current meta' }}</h2>
+          <p class="text-xs text-gray-500 px-1 -mt-1">{{ sortMode === 'cost' ? 'Ranked by true F2P cost (median packs), then play share.' : 'Ranked by play share, then win rate. Data from Limitless Play.' }}</p>
           <div class="space-y-2">
             <article
               v-for="deck in rankedDecks"
@@ -349,6 +418,7 @@ const SOURCES = [
                   v-bind="card.path ? { to: card.path, title: `${card.name} pack odds` } : {}"
                   class="block w-10 sm:w-14 rounded-md overflow-hidden border border-gray-200 bg-gray-100 shadow-sm"
                   :class="card.path ? 'hover:ring-2 hover:ring-blue-400' : ''"
+                  @click="card.path ? onMetaClick('card') : undefined"
                 >
                   <img
                     v-if="cardImageUrl(card)"
@@ -378,24 +448,30 @@ const SOURCES = [
                     aria-hidden="true"
                   >{{ expandedId === deck.id ? '▲' : '▼' }}</span>
                 </div>
-                <p class="text-[11px] text-gray-400 tabular-nums">
-                  Win rate {{ formatPct(deck.winRate) }} · {{ deck.games }} games · Limitless Play
-                </p>
+                <dl class="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 text-xs">
+                  <div>
+                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Win rate</dt>
+                    <dd class="font-semibold text-gray-900 tabular-nums">{{ formatPct(deck.winRate) }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Play share</dt>
+                    <dd class="font-semibold text-gray-900 tabular-nums">{{ formatPct(deck.playShare) }}</dd>
+                  </div>
+                  <div class="col-span-2 sm:col-span-1">
+                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Sample · Limitless Play</dt>
+                    <dd class="font-semibold text-gray-900 tabular-nums">{{ deck.games }}g · {{ deck.deckEntries }} lists</dd>
+                  </div>
+                </dl>
               </button>
               </div>
-              <!-- Full width under the key cards, so phones get the whole row for the numbers. -->
+              <!-- Cost is secondary: a small tag under the meta stats. -->
               <div v-if="costOf(deck)" class="px-3 sm:px-4 pb-3 text-xs">
-                <p class="mt-2 text-gray-700">
-                  <span class="text-gray-500">Most packs from:</span>{{ ' ' }}<strong class="text-gray-900">{{ costOf(deck)!.free.bestPack?.label ?? 'nothing left to pull' }}</strong>
-                  <template v-if="roundPacks(costOf(deck)!.saved) > 0"> · Free cards save {{ aboutPacks(costOf(deck)!.saved) }} packs</template>
+                <p class="text-gray-700">
+                  {{ formatF2pTag(costOf(deck)!.free.packs, costOf(deck)!.free.bestPack?.label) }}
+                  <template v-if="showsEstimated(costOf(deck)!.free, deck)"> · <span class="whitespace-nowrap rounded bg-amber-50 border border-amber-200 text-amber-800 px-1 text-[10px]">estimated pull rates</span></template>
                 </p>
-                <p class="mt-1 text-base sm:text-lg font-bold text-gray-900 leading-snug">{{ formatFreeTime(costOf(deck)!.free.packs) }}</p>
-                <p class="text-gray-700 tabular-nums">
-                  {{ aboutPacks(costOf(deck)!.free.packs) }} packs<template v-if="costOf(deck)!.free.packs > 0"> · <span class="whitespace-nowrap">9 in 10 players need at most {{ roundPacks(costOf(deck)!.free.p90).toLocaleString('en-US') }}</span></template>
-                  <span v-if="showsEstimated(costOf(deck)!.free, deck)" class="ml-1 whitespace-nowrap rounded bg-amber-50 border border-amber-200 text-amber-800 px-1 text-[10px]">estimated pull rates</span>
-                </p>
-                <p class="text-[11px] text-gray-500 tabular-nums">
-                  Without free cards: {{ aboutPacks(costOf(deck)!.raw.packs) }} packs
+                <p class="text-gray-500 tabular-nums">
+                  {{ aboutPacks(costOf(deck)!.free.packs) }} packs<template v-if="costOf(deck)!.free.packs > 0"> · 9 in 10 need at most {{ roundPacks(costOf(deck)!.free.p90).toLocaleString('en-US') }}</template>
                   <template v-if="costOf(deck)!.free.points > 0"> · about {{ formatPoints(costOf(deck)!.free.points) }} pack points spent</template>
                 </p>
                 <p v-if="costOf(deck)!.freeLines.length" class="mt-1.5 text-emerald-900">
@@ -415,7 +491,7 @@ const SOURCES = [
                   </template>
                   <template v-else-if="costOf(deck)!.mine === undefined">Your cost: working it out…</template>
                   <template v-else>
-                    <RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800">Track your cards</RouterLink> for a missing-only cost
+                    <RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800" @click="onMetaClick('tracker')">Track your cards</RouterLink> for a missing-only cost
                   </template>
                 </p>
                 <details v-if="costOf(deck)!.free.sets.length" class="mt-1 text-[11px] text-gray-600">
@@ -512,6 +588,7 @@ const SOURCES = [
                   :key="`${deck.id}-low-${i}`"
                   v-bind="card.path ? { to: card.path, title: `${card.name} pack odds` } : {}"
                   class="block w-10 rounded overflow-hidden border border-gray-200"
+                  @click="card.path ? onMetaClick('card') : undefined"
                 >
                   <img
                     v-if="cardImageUrl(card)"
@@ -531,11 +608,10 @@ const SOURCES = [
                 <div class="flex-1 min-w-0 text-sm">
                   <p class="font-medium text-gray-800 truncate">{{ deck.name }}</p>
                   <p class="text-xs text-gray-500 tabular-nums">
+                    {{ formatPct(deck.winRate) }} win · {{ formatPct(deck.playShare) }} play share · {{ deck.games }}g · {{ deck.deckEntries }} lists
                     <template v-if="costOf(deck)">
-                      <span class="font-semibold text-gray-800">{{ aboutPacks(costOf(deck)!.free.packs) }} packs</span>
-                      after free cards ·
+                      · {{ formatF2pTag(costOf(deck)!.free.packs, costOf(deck)!.free.bestPack?.label) }}
                     </template>
-                    {{ formatPct(deck.winRate) }} win · {{ deck.games }}g · {{ deck.deckEntries }} lists
                   </p>
                 </div>
               </button>
