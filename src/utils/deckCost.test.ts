@@ -56,7 +56,7 @@ const TABLE: CostTable = {
     'A2b-111': { name: 'Poké Ball', category: 'trainer', ids: ['A2b-111'], options: [opt('A2b', ['UR'], [['A2b|Shining', 0.002]])] },
     // A Giratina-like card: RR + IM printings in one booster; buying takes the RR.
     'A2b-035': { name: 'Giratina ex', category: 'pokemon', ids: ['A2b-035', 'A2b-096'], options: [opt('A2b', ['IM', 'RR'], [['A2b|Shining', pullChance([0.0111, 0.0107])]])] },
-    'C1-085': { name: 'Mega Tyranitar ex', category: 'pokemon', ids: ['C1-085'], options: [opt('C1', ['RR'], [['C1|Mewtwo', 0.0139]])] },
+    'C1-085': { name: 'Mega Tyranitar ex', category: 'pokemon', ids: ['C1-085', 'C1-160', 'C1-178'], options: [opt('C1', ['RR'], [['C1|Mewtwo', 0.0139]])] },
     'C1-123': { name: 'Eviolite', category: 'trainer', ids: ['C1-123'], options: [opt('C1', ['U'], [['C1|Pikachu', 0.064], ['C1|Mewtwo', 0.064]])] },
     // A Trainer in two expansions: priced where the deck already opens packs.
     'B1-225': { name: 'Copycat', category: 'trainer', ids: ['B1-225', 'A4b-300'], options: [opt('A4b', ['U'], [['A4b|Deluxe', 0.05]]), opt('B1', ['U'], [['B1|Mega Gyarados', 0.045]])] },
@@ -166,9 +166,11 @@ describe('deckCost', () => {
     expect(cost.sets[0].p90).toBeLessThanOrEqual(PACK_POINT_COST.RR / PACK_POINTS_PER_PACK)
   })
 
-  it('a card in two expansions goes where the deck already opens packs', () => {
+  it('a card in two expansions goes where the deck already opens packs, by cost then rate, not list order', () => {
     expect(deckCost([['B1-225', 1], ['B1-073', 2]], TABLE).rows[0].set).toBe('B1')
-    // Alone: best pull chance.
+    // List order must not change the assignment.
+    expect(deckCost([['B1-073', 2], ['B1-225', 1]], TABLE).rows.find(r => r.key === 'B1-225')!.set).toBe('B1')
+    // Alone: cheapest, then best pull chance, then set code. Both options are U; A4b has the better rate.
     expect(deckCost([['B1-225', 1]], TABLE).rows[0].set).toBe('A4b')
   })
 
@@ -238,6 +240,13 @@ describe('deckCost', () => {
     expect(deckCost(list, TABLE, { free: live, owned: new Set() }).packs).toBe(deckCost(list, TABLE, { free: live }).packs)
   })
 
+  it('owning two printings counts as two copies, capped at the deck\'s count', () => {
+    expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(['C1-085', 'C1-160']) }).rows[0]).toMatchObject({ copies: 2, need: 0, free: 0 })
+    expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(['C1-085', 'C1-160']) }).packs).toBe(0)
+    expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(['C1-085']) }).rows[0].need).toBe(1)
+    expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(['C1-085', 'C1-160', 'C1-178']) }).rows[0].need).toBe(0)
+  })
+
   it('promo / mission / shop-only cards are not counted, and listed', () => {
     const cost = deckCost([["name:Serena's Choice", 1], ['A3-144', 1]], TABLE)
     expect(cost.notInPacks.map(r => r.name)).toEqual(["Serena's Choice"])
@@ -258,9 +267,10 @@ describe('reviewer check: real decks from the built summary', () => {
   const summary = JSON.parse(readFileSync(new URL('../../public/meta-decks-summary.json', import.meta.url), 'utf8')) as MetaDeckSummary
   const live = liveFreeCards(FREE_CARDS.freeCards, NOW)
   // Reviewer's independent Monte Carlo (20k runs, F2P, live free cards removed): P50 / P90.
+  // Mega Tyranitar ex is about 160 / 200 once Larvitar's two Dual Fusion (C1) printings are counted together.
   const cases: [string, number, number][] = [
     ['Greninja Giratina ex', 188, 249],
-    ['Mega Tyranitar ex', 170, 212],
+    ['Mega Tyranitar ex', 160, 200],
     ['Vespiquen ex Shuckle ex', 329, 427],
   ]
   for (const [name, p50, p90] of cases) {
@@ -271,6 +281,17 @@ describe('reviewer check: real decks from the built summary', () => {
       expect(Math.abs(cost.p90 - p90) / p90).toBeLessThan(0.15)
     })
   }
+
+  it('owning C1-085 and C1-160 of Mega Tyranitar ex counts as two copies (about 89 / 106, not 109 / 177)', () => {
+    const deck = summary.decks.find(d => d.name === 'Mega Tyranitar ex')!
+    const both = deckCost(deck.buildList!, summary.costTable!, { free: live, owned: new Set(['C1-085', 'C1-160']) })
+    expect(both.rows.find(r => r.key === 'C1-085')).toMatchObject({ copies: 2, need: 0 })
+    expect(Math.abs(both.packs - 89) / 89).toBeLessThan(0.15)
+    expect(Math.abs(both.p90 - 106) / 106).toBeLessThan(0.15)
+    const one = deckCost(deck.buildList!, summary.costTable!, { free: live, owned: new Set(['C1-085']) })
+    expect(one.rows.find(r => r.key === 'C1-085')!.need).toBe(1)
+    expect(one.packs).toBeGreaterThan(both.packs)
+  })
 
   it('Giratina ex counts all its Shining Revelry printings (≈ 0.0218 a pack)', () => {
     const giratina = Object.values(summary.costTable!.cards).find(c => c.name === 'Giratina ex' && c.ids.includes('A2b-035'))!

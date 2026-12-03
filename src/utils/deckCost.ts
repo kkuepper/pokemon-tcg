@@ -125,8 +125,8 @@ export type BuildListEntry = [string, number]
 /** Free packs per week: one pack every 12 hours = 2 a day (pokemon.com collecting guide), no hourglasses. */
 export const FREE_PACKS_PER_WEEK = 14
 
-/** Monte Carlo runs per expansion: P50/P90 within ~2% of a 20k-run estimate, a few ms per deck. */
-export const SIM_RUNS = 2000
+/** Monte Carlo runs per expansion. 5,000 stays close to a 20k-run estimate; a few ms per deck at build. */
+export const SIM_RUNS = 5000
 /** Fixed base seed; each expansion's seed also hashes its needs. Change it (or the model) and the cache key changes too. */
 export const SIM_SEED = 0x7cc2026
 /** Safety stop for degenerate inputs (a rate of 1e-9): no infinite loops. */
@@ -499,7 +499,7 @@ export interface DeckCost {
 export interface DeckCostOptions {
   /** Live free entries subtracted per copy; shopOnly(live) for the raw cost. */
   free?: readonly FreeCardEntry[]
-  /** Tracked card ids; the tracker stores "have it", so owning any printing counts as one copy. */
+  /** Tracked card ids; each distinct owned printing counts as one copy, capped at the deck's count. */
   owned?: ReadonlySet<string> | null
 }
 
@@ -514,11 +514,23 @@ export function optionCost(o: CostOption): number {
 
 const usable = (o: CostOption) => bestRate(o) > 0 && optionCost(o) > 0
 
+/** Prefer the cheaper printing, then the better pull chance, then the set code (stable, not list-order). */
+function preferOption(a: CostOption, b: CostOption): CostOption {
+  const ca = optionCost(a), cb = optionCost(b)
+  if (ca !== cb) return ca < cb ? a : b
+  const ra = bestRate(a), rb = bestRate(b)
+  if (ra !== rb) return ra > rb ? a : b
+  return a.set <= b.set ? a : b
+}
+
 /**
- * Which expansion each missing card is priced in. Cards with one choice come
- * first; a card that several expansions have goes to one the deck already
- * opens packs in (best pull chance among those), else the best pull chance
- * overall. Points never move between expansions.
+ * Which expansion each missing card is priced in. Cards with one usable
+ * expansion go there first and "anchor" that set. A card printed in several
+ * expansions goes to one the deck already opens packs in (cheapest, then
+ * best pull chance, then set code among those), else the same rule over every
+ * option. Multi-set cards are assigned independently of one another, so the
+ * deck list's order doesn't change the result. Points never move between
+ * expansions.
  */
 function chooseSets(rows: readonly DeckCostRow[], table: CostTable): Map<string, CostOption> {
   const chosen = new Map<string, CostOption>()
@@ -535,9 +547,7 @@ function chooseSets(rows: readonly DeckCostRow[], table: CostTable): Map<string,
     const opts = table.cards[r.key].options.filter(usable)
     const inDeck = opts.filter(o => anchored.has(o.set))
     const pool = inDeck.length ? inDeck : opts
-    const pick = pool.reduce((a, b) => (bestRate(b) > bestRate(a) ? b : a))
-    chosen.set(r.key, pick)
-    anchored.add(pick.set)
+    chosen.set(r.key, pool.reduce(preferOption))
   }
   return chosen
 }
@@ -553,10 +563,11 @@ export function deckCost(list: readonly BuildListEntry[], table: CostTable, opts
     const unlimited = sources.some(s => s.quantity == null)
     const granted = unlimited ? copies : sources.reduce((s, e) => s + (e.quantity ?? 0), 0)
     const freeCopies = Math.min(copies, granted)
-    // The tracker records "have it", not how many: owning any printing is one
-    // copy. That copy may be the free one already claimed, so it isn't added
-    // on top of it; the copies still missing stay priced.
-    const have = owned && card.ids.some(id => owned.has(id)) ? 1 : 0
+    // The tracker records "have it" per printing, not a total copy count:
+    // each distinct owned printing is one copy, capped at the deck's count.
+    // Those copies may be the free ones already claimed, so they aren't added
+    // on top of free copies; the copies still missing stay priced.
+    const have = owned ? Math.min(copies, card.ids.filter(id => owned.has(id)).length) : 0
     const need = Math.max(0, copies - Math.max(freeCopies, have))
     rows.push({ key, name: card.name, copies, free: freeCopies, need, freeSources: sources, set: null })
   }

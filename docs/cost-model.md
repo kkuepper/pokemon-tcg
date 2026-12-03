@@ -26,16 +26,19 @@ Model, per expansion *e* the deck needs cards from:
 
 1. **Which cards**: the deck's core list (cards in ≥ 50% of tournament lists,
    usual copy count), minus live free copies (per copy; rentals are never
-   subtracted). With a tracker collection ("Your cost"), owning any printing
-   counts as **one** copy; the copies still missing stay priced.
+   subtracted). With a tracker collection ("Your cost"), each distinct owned
+   printing counts as one copy, capped at the deck's count; the copies still
+   missing stay priced.
 2. **Pull chance** counts **all printings** of the card in that expansion
    (same-set reprints with the same stats; any printing of a Trainer):
    per booster, P = 1 − ∏(1 − pᵢ). Example: Giratina ex in Shining Revelry is
    0.0111 with the best printing alone, 0.0218 with all three.
 3. **Buying** uses the **cheapest** printing in that expansion.
 4. A card printed in several expansions is priced in one the deck already
-   opens packs in (best pull chance among those), else the one with the best
-   pull chance.
+   opens packs in (cheapest, then best pull chance, then set code among
+   those), else the same rule over every option. Multi-set cards are
+   assigned independently, so the deck list's order doesn't change the
+   result.
 5. **Stopping time** T_e = the first n (packs opened in *e*) where
    `cost of the copies still missing ≤ min(5·n − spent, 2,500)`:
    the saved points buy the rest. If more than 2,500 points' worth is missing
@@ -52,7 +55,7 @@ Model, per expansion *e* the deck needs cards from:
 
 ### Simulation
 
-Seeded Monte Carlo: `mulberry32`, 2,000 runs per expansion, seed = hash of the
+Seeded Monte Carlo: `mulberry32`, 5,000 runs per expansion, seed = hash of the
 expansion's needs (so two decks needing the same cards from an expansion get
 identical numbers, and different expansions are independent). Runs jump from
 pull to pull with geometric waiting times, so a whole deck takes a few ms.
@@ -93,8 +96,10 @@ priced.
 ## Reviewer check (Dec 2 2026 data)
 
 An independent 20k-run Monte Carlo gave P50 / P90: Greninja Giratina ex
-188 / 249, Mega Tyranitar ex 170 / 212, Vespiquen ex Shuckle ex 329 / 427.
-`src/utils/deckCost.test.ts` checks the built data stays within ±15%.
+188 / 249, Mega Tyranitar ex about 160 / 200 (Larvitar has two Dual Fusion
+printings, C1, which this model counts together), Vespiquen ex Shuckle ex
+329 / 427. `src/utils/deckCost.test.ts` checks the built data stays within
+±15%.
 
 ## Sources
 
