@@ -15,6 +15,8 @@
 //   dist/<route>.html           same content; GitHub Pages serves this for the
 //                               extensionless URL (/meta-decks) with a 200,
 //                               where the directory alone would 301 to /meta-decks/
+//   dist/<old-slug>.html,       redirect page for each renamed card URL in
+//   dist/<old-slug>/index.html  scripts/slugRedirects.js (not in the sitemap)
 //
 // Unknown routes still fall through to dist/404.html (copied from public/).
 
@@ -22,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { cardMeta, HOME_META, pageUrl, STATIC_PAGES, uniqueCards } from './seoMeta.js'
+import { redirectHtml, redirectsFor, SLUG_REDIRECTS } from './slugRedirects.js'
 
 export function escapeHtml(value) {
   return value
@@ -128,10 +131,11 @@ export async function renderBodies(cards, { render, cardScript, metaDecks = null
 }
 
 /**
- * @param bodies optional Map<path, { app, script? }> of prerendered body HTML
- *               (renderBodies). Routes without an entry keep the empty #app.
+ * @param bodies    optional Map<path, { app, script? }> of prerendered body HTML
+ *                  (renderBodies). Routes without an entry keep the empty #app.
+ * @param redirects old card slugs to redirect ({ from, id }, slugRedirects.js)
  */
-export function prerender({ distDir, cards, bodies = new Map() }) {
+export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn }) {
   const template = readFileSync(join(distDir, 'index.html'), 'utf8')
   const written = []
   for (const route of routesFor(cards)) {
@@ -149,6 +153,15 @@ export function prerender({ distDir, cards, bodies = new Map() }) {
     writeFileSync(join(distDir, name, 'index.html'), page)
     writeFileSync(join(distDir, `${name}.html`), page)
     written.push(`${name}/index.html`)
+  }
+  // Written after the live pages and only for slugs no live page uses
+  // (redirectsFor), so a stub can never replace a real page.
+  for (const redirect of redirectsFor(cards, redirects, { warn })) {
+    const html = redirectHtml(redirect)
+    mkdirSync(join(distDir, redirect.from), { recursive: true })
+    writeFileSync(join(distDir, redirect.from, 'index.html'), html)
+    writeFileSync(join(distDir, `${redirect.from}.html`), html)
+    written.push(`${redirect.from}/index.html`)
   }
   return written
 }
