@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { applyMeta, escapeHtml, injectBody, loadRenderer, prerender, renderBodies, routesFor } from './prerender.js'
@@ -44,6 +44,15 @@ const CARDS = [
   { id: 'C1-101', name: 'Mission Mew', set: 'C1', setName: 'Dual Fusion', pack: '', rarity: 'AR', perPackRate: 0, obtainable: 'mission' },
 ]
 
+/** The self-hosted art prerender checks for before writing og:image (dist/images/cards/<set>/<n>.webp). */
+function writeCardImages(dist, cards) {
+  for (const card of cards) {
+    const [set, num] = card.id.split('-')
+    mkdirSync(join(dist, 'images', 'cards', set), { recursive: true })
+    writeFileSync(join(dist, 'images', 'cards', set, `${parseInt(num, 10)}.webp`), '')
+  }
+}
+
 function byIdFirst(cards, id) {
   return cards.find((c) => c.id === id)
 }
@@ -76,6 +85,7 @@ describe('prerender', () => {
   beforeEach(() => {
     dist = mkdtempSync(join(tmpdir(), 'prerender-'))
     writeFileSync(join(dist, 'index.html'), TEMPLATE)
+    writeCardImages(dist, CARDS)
   })
   afterEach(() => rmSync(dist, { recursive: true, force: true }))
 
@@ -204,6 +214,23 @@ describe('prerender', () => {
     expect(new Set(heads.map((h) => h.title)).size).toBe(files.length)
   })
 
+  it('omits og:image / twitter:image and warns when the card art is missing from dist', () => {
+    rmSync(join(dist, 'images', 'cards', 'A1', '25.webp'))
+    const warnings = []
+    prerender({ distDir: dist, cards: CARDS, redirects: [], warn: (m) => warnings.push(m) })
+    const charizard = headOf(readFileSync(join(dist, 'charizard-ex-a1-025', 'index.html'), 'utf8'))
+    expect(charizard.ogImage).toBeNull()
+    expect(charizard.twitterImage).toBeNull()
+    expect(charizard.title).toBe('Charizard ex (A1-025) — Pack Odds')
+    expect(readFileSync(join(dist, 'charizard-ex-a1-025.html'), 'utf8')).not.toContain('og:image')
+    // other cards keep theirs
+    expect(headOf(readFileSync(join(dist, 'pikachu-ex-a1-253', 'index.html'), 'utf8')).ogImage).toBe(
+      'https://kkuepper.github.io/pokemon-tcg/images/cards/A1/253.webp',
+    )
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toMatch(/^⚠ 1 page\(s\) without og:image.*\/charizard-ex-a1-025$/)
+  })
+
   it('removes a stale og:image when the page has none', () => {
     const cardHtml = applyMeta(TEMPLATE, seo.cardMeta(CARDS[0]))
     expect(headOf(cardHtml).ogImage).not.toBeNull()
@@ -271,8 +298,9 @@ describe('real cards.json', () => {
   })
 
   it('uses the self-hosted card art as og:image / twitter:image for every card page', () => {
-    // Files aren't checked: public/images/cards is downloaded by the prebuild,
-    // which runs after npm test in CI, so new cards' images may not exist yet.
+    // Files aren't checked here: public/images/cards is downloaded by the
+    // prebuild, which runs after npm test in CI. prerender() checks dist
+    // instead and drops og:image for a missing file (tested above).
     for (const card of seo.uniqueCards(cards)) {
       const [set, num] = card.id.split('-')
       const expected = `https://kkuepper.github.io/pokemon-tcg/images/cards/${set}/${parseInt(num, 10)}.webp`
@@ -295,6 +323,7 @@ describe('prerendered body HTML', () => {
   beforeEach(() => {
     dist = mkdtempSync(join(tmpdir(), 'prerender-body-'))
     writeFileSync(join(dist, 'index.html'), TEMPLATE)
+    writeCardImages(dist, CARDS)
   })
   afterEach(() => rmSync(dist, { recursive: true, force: true }))
 

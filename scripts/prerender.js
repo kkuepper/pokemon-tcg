@@ -23,7 +23,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
-import { cardMeta, HOME_META, pageUrl, STATIC_PAGES, uniqueCards } from './seoMeta.js'
+import { cardMeta, HOME_META, pageUrl, SITE_URL, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 import { redirectHtml, redirectsFor, SLUG_REDIRECTS } from './slugRedirects.js'
 
 export function escapeHtml(value) {
@@ -130,6 +130,12 @@ export async function renderBodies(cards, { render, cardScript, metaDecks = null
   return bodies
 }
 
+/** dist file behind an absolute site URL: …/pokemon-tcg/images/cards/A1/35.webp → dist/images/cards/A1/35.webp. */
+function distFileFor(distDir, url) {
+  if (!url.startsWith(`${SITE_URL}/`)) throw new Error(`prerender: image ${url} is not on ${SITE_URL}`)
+  return join(distDir, ...url.slice(SITE_URL.length + 1).split('/'))
+}
+
 /**
  * @param bodies    optional Map<path, { app, script? }> of prerendered body HTML
  *                  (renderBodies). Routes without an entry keep the empty #app.
@@ -138,7 +144,15 @@ export async function renderBodies(cards, { render, cardScript, metaDecks = null
 export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn }) {
   const template = readFileSync(join(distDir, 'index.html'), 'utf8')
   const written = []
-  for (const route of routesFor(cards)) {
+  const missingImages = []
+  for (const listed of routesFor(cards)) {
+    // og:image must be a file the site serves: drop it (and twitter:image)
+    // rather than point crawlers at a 404 when a card's art wasn't downloaded.
+    let route = listed
+    if (route.image && !existsSync(distFileFor(distDir, route.image))) {
+      missingImages.push(route.path)
+      route = { ...route, image: undefined }
+    }
     const body = bodies.get(route.path)
     const html = body ? injectBody(applyMeta(template, route), body) : applyMeta(template, route)
     if (route.path === '/') {
@@ -153,6 +167,10 @@ export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG
     writeFileSync(join(distDir, name, 'index.html'), page)
     writeFileSync(join(distDir, `${name}.html`), page)
     written.push(`${name}/index.html`)
+  }
+  if (missingImages.length > 0) {
+    const sample = missingImages.slice(0, 5).join(', ')
+    warn(`⚠ ${missingImages.length} page(s) without og:image, image file missing in dist: ${sample}${missingImages.length > 5 ? ', …' : ''}`)
   }
   // Written after the live pages and only for slugs no live page uses
   // (redirectsFor), so a stub can never replace a real page.
