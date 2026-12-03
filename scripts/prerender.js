@@ -117,9 +117,13 @@ function addToHead(html, tag) {
   return replaceOnce(html, /[ \t]*<\/head>/, `    ${tag}\n  </head>`, '</head>')
 }
 
-/** Every route that gets a prerendered file, home first. */
-export function routesFor(cards) {
-  return [HOME_META, ...STATIC_PAGES, ...uniqueCards(cards).map(cardMeta)]
+/**
+ * Every route that gets a prerendered file, home first. `overrides` replaces
+ * a static page's meta by path (/meta-decks: description computed from the
+ * deck data for the build date).
+ */
+export function routesFor(cards, overrides = {}) {
+  return [HOME_META, ...STATIC_PAGES.map(page => overrides[page.path] ?? page), ...uniqueCards(cards).map(cardMeta)]
 }
 
 const APP_ROOT = /<div id="app"><\/div>/
@@ -144,12 +148,12 @@ export const BODY_STATIC_PATHS = ['/tracker', '/meta-decks']
  * not inlined, so the list isn't sent twice). Without `metaDecks`, /meta-decks
  * keeps an empty #app. Returns Map<path, { app, script? }>.
  */
-export async function renderBodies(cards, { render, cardScript, metaDecks = null }) {
+export async function renderBodies(cards, { render, cardScript, metaDecks = null, now = null }) {
   const bodies = new Map()
   bodies.set(HOME_META.path, { app: await render(HOME_META.path, null) })
   bodies.set('/tracker', { app: await render('/tracker', null) })
   if (metaDecks) {
-    bodies.set('/meta-decks', { app: await render('/meta-decks', null, { metaDecks }) })
+    bodies.set('/meta-decks', { app: await render('/meta-decks', null, { metaDecks, now }) })
   }
   for (const card of uniqueCards(cards)) {
     const { path } = cardMeta(card)
@@ -168,15 +172,16 @@ function distFileFor(distDir, url) {
  * @param bodies    optional Map<path, { app, script? }> of prerendered body HTML
  *                  (renderBodies). Routes without an entry keep the empty #app.
  * @param redirects old card slugs to redirect ({ from, id }, slugRedirects.js)
+ * @param metaOverrides meta by path replacing siteMeta.json's (routesFor)
  */
-export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn }) {
+export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn, metaOverrides = {} }) {
   const { buildTime, html: template } = takeBuildTime(readFileSync(join(distDir, 'index.html'), 'utf8'))
   // Without the build's ?v= the preload URL wouldn't match the fetch and the
   // file would be downloaded twice, so skip it.
   if (!buildTime) warn('⚠ no <meta name="build-time"> in index.html — /meta-decks gets no preload link')
   const written = []
   const missingImages = []
-  for (const listed of routesFor(cards)) {
+  for (const listed of routesFor(cards, metaOverrides)) {
     // og:image must be a file the site serves: drop it (and twitter:image)
     // rather than point crawlers at a 404 when a card's art wasn't downloaded.
     let route = listed
@@ -239,6 +244,7 @@ export async function loadRenderer(root) {
     return {
       render: mod.render,
       cardScript: mod.prerenderedCardScript,
+      metaDecksMeta: mod.metaDecksMeta,
       close: () => server.close(),
     }
   } finally {
@@ -256,15 +262,25 @@ async function main() {
   const summaryPath = [join(distDir, 'meta-decks-summary.json'), resolve(root, 'public/meta-decks-summary.json')].find(existsSync)
   const metaDecks = summaryPath ? JSON.parse(readFileSync(summaryPath, 'utf8')) : null
   if (!metaDecks) console.warn('⚠ meta-decks-summary.json not found — /meta-decks keeps an empty body')
+  // The client bundle's __BUILD_TIME__: /meta-decks decides which free cards
+  // and rentals are live at that instant, as the browser's first render does.
+  const { buildTime } = takeBuildTime(readFileSync(join(distDir, 'index.html'), 'utf8'))
+  const now = buildTime ? Number(buildTime) : Date.now()
   const started = Date.now()
   const renderer = await loadRenderer(root)
   let bodies
+  let metaOverrides = {}
   try {
-    bodies = await renderBodies(cards, { ...renderer, metaDecks })
+    bodies = await renderBodies(cards, { ...renderer, metaDecks, now })
+    if (metaDecks) {
+      const meta = renderer.metaDecksMeta(metaDecks, new Date(now))
+      metaOverrides = { [meta.path]: meta }
+      console.log(`  /meta-decks description (${meta.description.length} chars): ${meta.description}`)
+    }
   } finally {
     await renderer.close()
   }
-  const written = prerender({ distDir, cards, bodies })
+  const written = prerender({ distDir, cards, bodies, metaOverrides })
   console.log(`✓ Prerendered ${written.length} pages (${bodies.size} with body HTML) → dist/ in ${((Date.now() - started) / 1000).toFixed(1)}s`)
 }
 

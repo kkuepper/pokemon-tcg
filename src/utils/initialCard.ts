@@ -16,6 +16,12 @@ export const INITIAL_CARD_KEY: InjectionKey<Card | null> = Symbol('initialCard')
  * browser doesn't get it inlined; main.ts fetches it before mounting.
  */
 export const INITIAL_META_DECKS_KEY: InjectionKey<MetaDeckSummary | null> = Symbol('initialMetaDecks')
+/**
+ * /meta-decks during the build-time prerender: the build's __BUILD_TIME__ (ms),
+ * read from the built index.html, so the static page decides which free cards
+ * are live at the same instant the client bundle's first render does.
+ */
+export const INITIAL_NOW_KEY: InjectionKey<number | null> = Symbol('initialNow')
 
 declare global {
   interface Window {
