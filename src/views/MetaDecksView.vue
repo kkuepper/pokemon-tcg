@@ -316,14 +316,14 @@ const SOURCES = [
         >
           <button
             type="button"
-            class="rounded-md px-3 min-h-10 font-medium transition-colors"
+            class="rounded-md px-3 min-h-11 font-medium transition-colors"
             :class="sortMode === 'meta' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
             :aria-pressed="sortMode === 'meta'"
             @click="setSort('meta')"
           >Current meta</button>
           <button
             type="button"
-            class="rounded-md px-3 min-h-10 font-medium transition-colors"
+            class="rounded-md px-3 min-h-11 font-medium transition-colors"
             :class="sortMode === 'cost' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
             :aria-pressed="sortMode === 'cost'"
             @click="setSort('cost')"
@@ -464,15 +464,15 @@ const SOURCES = [
               </div>
               <!-- Cost is secondary: a small tag under the meta stats. -->
               <div v-if="costOf(deck)" class="px-3 sm:px-4 pb-3 text-xs">
-                <p class="text-gray-700">
+                <p class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-gray-700">
                   <span class="whitespace-nowrap">{{ formatF2pWeeks(costOf(deck)!.free.packs) }}</span>
-                  <span v-if="costOf(deck)!.free.packs > 0 && costOf(deck)!.free.bestPack" class="whitespace-nowrap"> · Best pack — {{ costOf(deck)!.free.bestPack!.label }}</span>
-                  <span v-if="showsEstimated(costOf(deck)!.free, deck)" class="whitespace-nowrap"> · <span class="rounded bg-amber-50 border border-amber-200 text-amber-800 px-1 text-[10px]">estimated pull rates</span></span>
+                  <span v-if="costOf(deck)!.free.packs > 0 && costOf(deck)!.free.bestPack" class="min-w-0">· Best pack — {{ costOf(deck)!.free.bestPack!.label }}</span>
+                  <span v-if="showsEstimated(costOf(deck)!.free, deck)" class="whitespace-nowrap">· <span class="rounded bg-amber-50 border border-amber-200 text-amber-800 px-1 text-[10px]">estimated pull rates</span></span>
                 </p>
-                <p class="text-gray-500 tabular-nums">
+                <p class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-gray-500 tabular-nums">
                   <span class="whitespace-nowrap">{{ aboutPacks(costOf(deck)!.free.packs) }} packs</span>
-                  <span v-if="costOf(deck)!.free.packs > 0" class="whitespace-nowrap"> · 9 in 10 need at most {{ roundPacks(costOf(deck)!.free.p90).toLocaleString('en-US') }}</span>
-                  <span v-if="costOf(deck)!.free.points > 0" class="whitespace-nowrap"> · about {{ formatPoints(costOf(deck)!.free.points) }} pack points spent</span>
+                  <span v-if="costOf(deck)!.free.packs > 0" class="whitespace-nowrap">· 9 in 10 need at most {{ roundPacks(costOf(deck)!.free.p90).toLocaleString('en-US') }}</span>
+                  <span v-if="costOf(deck)!.free.points > 0" class="whitespace-nowrap">· about {{ formatPoints(costOf(deck)!.free.points) }} pack points spent</span>
                 </p>
                 <p v-if="costOf(deck)!.freeLines.length" class="mt-1.5 text-emerald-900">
                   <strong>Free now:</strong>
@@ -607,13 +607,13 @@ const SOURCES = [
               >
                 <div class="flex-1 min-w-0 text-sm">
                   <p class="font-medium text-gray-800 leading-snug text-pretty">{{ deck.name }}</p>
-                  <p class="text-xs text-gray-500 tabular-nums">
+                  <p class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-gray-500 tabular-nums">
                     <span class="whitespace-nowrap">{{ formatPct(deck.winRate) }} win</span>
-                    <span class="whitespace-nowrap"> · {{ formatPct(deck.playShare) }} play share</span>
-                    <span class="whitespace-nowrap"> · {{ deck.games }}g · {{ deck.deckEntries }} lists</span>
+                    <span class="whitespace-nowrap">· {{ formatPct(deck.playShare) }} play share</span>
+                    <span class="whitespace-nowrap">· {{ deck.games }}g · {{ deck.deckEntries }} lists</span>
                     <template v-if="costOf(deck)">
-                      <span class="whitespace-nowrap"> · {{ formatF2pWeeks(costOf(deck)!.free.packs) }}</span>
-                      <span v-if="costOf(deck)!.free.packs > 0 && costOf(deck)!.free.bestPack" class="whitespace-nowrap"> · Best pack — {{ costOf(deck)!.free.bestPack!.label }}</span>
+                      <span class="whitespace-nowrap">· {{ formatF2pWeeks(costOf(deck)!.free.packs) }}</span>
+                      <span v-if="costOf(deck)!.free.packs > 0 && costOf(deck)!.free.bestPack" class="min-w-0">· Best pack — {{ costOf(deck)!.free.bestPack!.label }}</span>
                     </template>
                   </p>
                 </div>
