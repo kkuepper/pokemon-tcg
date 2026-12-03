@@ -5,7 +5,18 @@
 import freeCardsData from '../data/freeCards.json'
 import type { MetaDeckListItem, MetaDeckSummary } from '../types/metaDeck'
 import { META_DECKS_META, type PageMeta } from './pageMeta'
-import { deckCost, formatUntil, liveFreeCards, type DeckCost, type FreeCardEntry, type FreeCardsData } from './deckCost'
+import {
+  cachedSim,
+  deckCost,
+  formatUntil,
+  liveFreeCards,
+  primeDeckCache,
+  shopOnly,
+  type DeckCost,
+  type DeckSimResult,
+  type FreeCardEntry,
+  type FreeCardsData,
+} from './deckCost'
 
 export const FREE_CARDS = freeCardsData as FreeCardsData
 
@@ -44,6 +55,7 @@ export function metaDecksDescription(
 ): string | null {
   const table = summary?.costTable
   if (!summary || !table) return null
+  primeDeckCache(summary.costCache)
   const live = liveFreeCards(free, now)
   const candidates: Candidate[] = []
   for (const deck of summary.decks) {
@@ -80,6 +92,32 @@ export function metaDecksDescription(
     }
   }
   return null
+}
+
+/**
+ * The simulated cost of every deck at `now`, with and without the live free
+ * cards (shop cards always free), keyed by simulation key. The build stores it
+ * in meta-decks-summary.json (costCache), so the page never runs the Monte
+ * Carlo for its first render; a later "now" or a collection only simulates
+ * what changed, with the same seeds.
+ */
+export function precomputeCosts(
+  summary: Pick<MetaDeckSummary, 'decks' | 'costTable'>,
+  now: Date,
+  free: readonly FreeCardEntry[] = FREE_CARDS.freeCards,
+): Record<string, DeckSimResult> {
+  const table = summary.costTable
+  const out: Record<string, DeckSimResult> = {}
+  if (!table) return out
+  const live = liveFreeCards(free, now)
+  for (const deck of summary.decks) {
+    if (!deck.buildList?.length) continue
+    for (const f of [live, shopOnly(live)]) {
+      const cost = deckCost(deck.buildList, table, { free: f })
+      out[cost.simKey] = cachedSim(cost.simKey)!
+    }
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)))
 }
 
 export function metaDecksMeta(summary: MetaDeckSummary | null, now: Date): PageMeta {

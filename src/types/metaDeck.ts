@@ -1,4 +1,4 @@
-import type { BuildListEntry, CostTable } from '../utils/deckCost'
+import type { BuildListEntry, CostTable, DeckSimResult } from '../utils/deckCost'
 
 export interface MetaCardRef {
   name: string
@@ -89,4 +89,8 @@ export type MetaDeckSummary = Omit<MetaDecksPayload, 'decks' | 'docs'> & {
   decks: MetaDeckListItem[]
   /** Cards and boosters the decks' build lists use (scripts/metaDeckSummary.js). */
   costTable?: CostTable
+  /** When costCache was computed (decides which free cards were live). */
+  costsAt?: string
+  /** Simulated deck costs by simulation key (utils/metaDecksMeta.ts precomputeCosts). */
+  costCache?: Record<string, DeckSimResult>
 }

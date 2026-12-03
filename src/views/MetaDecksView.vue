@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, shallowRef, watchEffect } from 'vue'
+import { computed, inject, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { RouterLink } from 'vue-router'
 import SiteHeader from '../components/SiteHeader.vue'
 import SiteFooter from '../components/SiteFooter.vue'
@@ -10,15 +10,20 @@ import { INITIAL_META_DECKS_KEY, INITIAL_NOW_KEY } from '../utils/initialCard'
 import { FREE_CARDS, metaDecksMeta, roundPacks } from '../utils/metaDecksMeta'
 import {
   deckCost,
+  formatFreeTime,
   formatUntil,
   freeNowGroups,
   formatFreeNowGroup,
   liveFreeCards,
   liveRentals,
+  packsSaved,
+  primeDeckCache,
   rentalForDeck,
+  shopOnly,
   type DeckCost,
   type RentalEntry,
 } from '../utils/deckCost'
+import { PACK_POINT_CAP, PACK_POINTS_PER_PACK } from '../utils/packPoints'
 import type { MetaDeck, MetaDeckKeyCard, MetaDeckListItem, MetaDeckOtherCard } from '../types/metaDeck'
 
 // On a prerendered /meta-decks the deck list is inlined in the HTML (see
@@ -38,47 +43,103 @@ const { ownedIds } = useTracker()
 const owned = computed(() => (mounted.value && ownedIds.value.size > 0 ? ownedIds.value : null))
 
 const liveFree = computed(() => liveFreeCards(FREE_CARDS.freeCards, now.value))
+/** Changes only when an entry starts or ends, not on every clock tick. */
+const liveFreeKey = computed(() => liveFree.value.map(e => `${e.id}:${e.start}`).join())
 const rentals = computed(() => liveRentals(FREE_CARDS.rentals, now.value))
 
 interface DeckCosts {
+  /** Live free cards not subtracted; shop cards still free. */
   raw: DeckCost
   /** Free cards subtracted. */
   free: DeckCost
-  /** Free cards and tracked cards subtracted; null without a collection. */
-  mine: DeckCost | null
+  /** Free and tracked cards subtracted; null without a collection, undefined while it's being worked out. */
+  mine: DeckCost | null | undefined
+  saved: number
   freeLines: ReturnType<typeof freeNowGroups>
-  rental: RentalEntry | null
 }
 
-const costs = computed(() => {
-  const map = new Map<string, DeckCosts>()
-  const table = payload.value?.costTable
-  if (!table) return map
-  for (const deck of payload.value!.decks) {
-    if (!deck.buildList?.length) continue
-    const free = deckCost(deck.buildList, table, { free: liveFree.value })
-    map.set(deck.id, {
-      raw: deckCost(deck.buildList, table),
-      free,
-      mine: owned.value ? deckCost(deck.buildList, table, { free: liveFree.value, owned: owned.value }) : null,
-      freeLines: freeNowGroups(free),
-      rental: rentalForDeck(deck.highlightCards, rentals.value),
-    })
+// The build simulated every deck at its own "now" (costCache), so the first
+// render only looks results up. A collection (or a free card that started or
+// ended since the build) needs new simulations, ~4 ms a deck: those run in
+// slices of at most SLICE_MS, ranked decks first, so the page stays responsive.
+const SLICE_MS = 25
+const costs = shallowRef(new Map<string, DeckCosts>())
+let job = 0
+
+function recompute() {
+  const id = ++job
+  const data = payload.value
+  const table = data?.costTable
+  if (!data || !table) {
+    costs.value = new Map()
+    return
   }
-  return map
-})
+  primeDeckCache(data.costCache)
+  const free = liveFree.value
+  const raw = shopOnly(free)
+  const mine = owned.value
+  const order = [...data.decks.filter(d => d.meetsSampleGate), ...data.decks.filter(d => !d.meetsSampleGate)].filter(d => d.buildList?.length)
+  const next = new Map(costs.value)
+  // Until the job is done, keep the old numbers (no layout shift) and mark "Your cost" as pending.
+  if (mine && mounted.value && costs.value.size) {
+    const pending = new Map(costs.value)
+    for (const [k, v] of pending) pending.set(k, { ...v, mine: undefined })
+    costs.value = pending
+  }
+  let i = 0
+  const step = () => {
+    if (id !== job) return
+    const started = performance.now()
+    while (i < order.length) {
+      const deck = order[i++]
+      const withFree = deckCost(deck.buildList!, table, { free })
+      const rawCost = deckCost(deck.buildList!, table, { free: raw })
+      next.set(deck.id, {
+        raw: rawCost,
+        free: withFree,
+        mine: mine ? deckCost(deck.buildList!, table, { free, owned: mine }) : null,
+        saved: packsSaved(rawCost, withFree),
+        freeLines: freeNowGroups(withFree),
+      })
+      if (mounted.value && performance.now() - started > SLICE_MS) break
+    }
+    // One re-render when everything is done (each re-render of the whole list costs tens of ms).
+    if (i < order.length) setTimeout(step, 0)
+    else costs.value = next
+  }
+  // Prerender / first render: all at once (cached). After mount: off the current task.
+  if (mounted.value) setTimeout(step, 0)
+  else step()
+}
+
+watch([payload, liveFreeKey, owned], recompute, { immediate: true })
 
 function costOf(deck: MetaDeckListItem): DeckCosts | null {
   return costs.value.get(deck.id) ?? null
 }
 
-function formatPackCount(n: number): string {
+function rentalOf(deck: MetaDeckListItem): RentalEntry | null {
+  return rentalForDeck(deck.highlightCards, rentals.value)
+}
+
+/**
+ * Flag "estimated pull rates" on the deck when expansions with estimated
+ * rates are a real part of the cost (≥ 25% of the packs), not for one cheap
+ * Trainer; "Per expansion" flags every such set.
+ */
+function mostlyEstimated(cost: DeckCost): boolean {
+  const est = cost.sets.filter(s => s.estimated).reduce((n, s) => n + s.packs, 0)
+  return est > 0 && est >= 0.25 * cost.packs
+}
+
+/** "about 190" */
+function aboutPacks(n: number): string {
   if (!isFinite(n)) return '—'
-  return `~${roundPacks(n).toLocaleString('en-US')}`
+  return `about ${roundPacks(n).toLocaleString('en-US')}`
 }
 
 function formatPoints(n: number): string {
-  return n.toLocaleString('en-US')
+  return roundPacks(n).toLocaleString('en-US')
 }
 
 const decks = computed(() => payload.value?.decks ?? [])
@@ -151,6 +212,10 @@ const SOURCES = [
   { label: 'Bulbapedia: Missions', href: 'https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)' },
   { label: 'Bulbapedia: Promo-A shop cards', href: 'https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)' },
   { label: 'Pokémon: rental decks FAQ', href: 'https://support.pokemon.com/hc/en-us/articles/30330309361172-Pok%C3%A9mon-TCG-Pocket-Gameplay-FAQ' },
+  { label: 'Bulbapedia: Pack points', href: 'https://bulbapedia.bulbagarden.net/wiki/Pack_point' },
+  { label: 'Bulbapedia: Rarity', href: 'https://bulbapedia.bulbagarden.net/wiki/Rarity_(TCG_Pocket)' },
+  { label: 'Polygon: pack point exchange rates', href: 'https://www.polygon.com/pokemon-tcg-pocket-guides/498088/pack-points-how-to-get-exchange-rates/' },
+  { label: 'Pokémon: collecting guide (free pack timer)', href: 'https://www.pokemon.com/us/features/a-guide-to-collecting-cards-and-using-wonder-picks-in-pokemon-trading-card-game-pocket' },
 ]
 </script>
 
@@ -160,10 +225,10 @@ const SOURCES = [
 
     <main class="max-w-6xl mx-auto px-4 py-6 space-y-4">
       <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-        <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Meta Decks: True F2P Cost to Build</h1>
+        <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Meta decks: what each one really costs to build</h1>
         <p class="text-sm text-gray-600 mt-1">
-          What each Pokémon TCG Pocket meta deck really costs a free-to-play player: the packs to open for
-          the cards you can't get for free, with the free mission and shop cards already taken off.
+          Tier lists tell you what's strong. This shows what it costs you: packs needed after free cards, the best pack
+          to open, and whether you can try it free tonight.
         </p>
         <p class="text-xs text-gray-500 mt-1">
           Decks from the last {{ windowDays }} days of public
@@ -194,19 +259,36 @@ const SOURCES = [
               <strong>Deck list:</strong> every card in at least half of the deck's tournament lists, at its usual copy count (1–2), up to 20 cards.
             </p>
             <p>
-              <strong>Packs:</strong> the fewest packs, split over the boosters the cards come from, for a 50% chance to own
-              every copy still needed (the median, same pull rates as the rest of this site). Half of players need fewer, half more.
-              <strong>Pack points:</strong> buying those copies with pack points instead (earned 5 per pack of that set).
-              <strong>Best pack:</strong> the booster most of those packs go to.
+              <strong>Strategy:</strong> open packs, then buy what's still missing with pack points. Every pack opened with pack
+              stamina earns {{ PACK_POINTS_PER_PACK }} points for its own expansion only (gift packs earn none); points never move
+              between expansions, you can hold at most {{ PACK_POINT_CAP.toLocaleString('en-US') }} per expansion, and they can't buy
+              promo, mission or shop cards. So each expansion the deck needs is counted on its own: you stop opening its packs
+              as soon as your points there buy every copy you haven't pulled (if your points hit the cap first, you buy the
+              priciest missing card then). Total packs = the sum over expansions.
+            </p>
+            <p>
+              <strong>Pull chance</strong> counts every printing of a card in that expansion (the regular and the alt-art Giratina ex
+              are the same card in a deck): 1 − (1 − p₁)(1 − p₂)…, with this site's per-pack rates. <strong>Buying</strong> uses the
+              cheapest printing (◇ 35, ◇◇ 70, ◇◇◇ 150, ◇◇◇◇ 500, ☆ 400, ☆☆ 1,250, ☆☆☆ 1,500, shiny 1,000 / 1,350, crown 2,500).
+              Each pack goes to the booster with the most points' worth of missing cards.
+            </p>
+            <p>
+              <strong>About N packs</strong> is the median of 2,000 simulated players (half need fewer, half more);
+              <strong>9 in 10 players</strong> need at most the second number. <strong>Weeks</strong> = packs ÷ 14: one free pack every
+              12 hours, no hourglasses, no paid or event packs. Sets marked <em>estimated pull rates</em> have no datamined rates yet
+              (we estimate them from the in-game offering rates). <strong>Best pack</strong>: the booster most of those packs go to.
             </p>
             <p>
               <strong>Free cards</strong> are only cards you keep: solo battle mission rewards while they run, and Promo-A
               cards from the shop (2 Shop Tickets each). Mission cards stop counting after their end date; Trainer cards count
               in any printing. Promo packs (random card) and rental decks (you don't keep the cards) are not subtracted.
-              Free-card list checked {{ formatFetched(FREE_CARDS.checked) }}.
+              <strong>Without free cards</strong> is the same count with the mission cards still to get; shop cards stay free
+              there too (you buy them with shop tickets, never from packs). Cards only from promos or missions that have
+              ended are listed as not counted. Free-card list checked {{ formatFetched(FREE_CARDS.checked) }}.
             </p>
             <p>
-              <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so we count one copy.
+              <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so owning
+              any printing counts as one copy.
             </p>
             <p>
               Sources:
@@ -286,68 +368,57 @@ const SOURCES = [
                   >{{ expandedId === deck.id ? '▲' : '▼' }}</span>
                 </div>
                 <p class="text-[11px] text-gray-400 tabular-nums">
-                  Win rate {{ formatPct(deck.winRate) }} · play share {{ formatPct(deck.playShare) }} · {{ deck.games }} games
+                  Win rate {{ formatPct(deck.winRate) }} · {{ deck.games }} games · Limitless Play
                 </p>
               </button>
               </div>
               <!-- Full width under the key cards, so phones get the whole row for the numbers. -->
-              <div v-if="costOf(deck)" class="px-3 sm:px-4 pb-3">
-                <dl class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-xs">
-                  <div>
-                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">True F2P cost</dt>
-                    <dd class="tabular-nums">
-                      <span class="font-bold text-gray-900 text-sm">{{ formatPackCount(costOf(deck)!.free.packs) }} packs</span>
-                      <span class="block text-gray-500">or {{ formatPoints(costOf(deck)!.free.points) }} pack points</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">All from packs</dt>
-                    <dd class="tabular-nums text-gray-500">
-                      <span class="line-through decoration-gray-300">{{ formatPackCount(costOf(deck)!.raw.packs) }} packs</span>
-                      <span class="block">or {{ formatPoints(costOf(deck)!.raw.points) }} pack points</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Best pack</dt>
-                    <dd class="text-gray-900">
-                      <template v-if="costOf(deck)!.free.bestPack">
-                        {{ costOf(deck)!.free.bestPack!.label }}
-                        <span class="block text-gray-500 tabular-nums">{{ formatPackCount(costOf(deck)!.free.bestPack!.packs) }} of the packs</span>
-                      </template>
-                      <template v-else>Nothing left to pull</template>
-                    </dd>
-                  </div>
-                  <!-- Same two-line height with or without a collection: no shift after mount. -->
-                  <div>
-                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Your cost</dt>
-                    <dd v-if="costOf(deck)!.mine" class="tabular-nums">
-                      <span class="font-semibold text-gray-900">{{ formatPackCount(costOf(deck)!.mine!.packs) }} packs</span>
-                      <span class="block text-gray-500">missing cards only</span>
-                    </dd>
-                    <dd v-else class="text-gray-500">
-                      <RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800">Track your cards</RouterLink>
-                      <span class="block">for a missing-only cost</span>
-                    </dd>
-                  </div>
-                </dl>
-                <div v-if="costOf(deck)!.freeLines.length || costOf(deck)!.rental" class="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+              <div v-if="costOf(deck)" class="px-3 sm:px-4 pb-3 text-xs">
+                <p class="mt-2 text-gray-700">
+                  <span class="text-gray-500">Best pack:</span>{{ ' ' }}<strong class="text-gray-900">{{ costOf(deck)!.free.bestPack?.label ?? 'nothing left to pull' }}</strong>
+                  <template v-if="roundPacks(costOf(deck)!.saved) > 0"> · Free cards save {{ aboutPacks(costOf(deck)!.saved) }} packs</template>
+                </p>
+                <p class="mt-1 text-base sm:text-lg font-bold text-gray-900 leading-snug">{{ formatFreeTime(costOf(deck)!.free.packs) }}</p>
+                <p class="text-gray-700 tabular-nums">
+                  {{ aboutPacks(costOf(deck)!.free.packs) }} packs<template v-if="costOf(deck)!.free.packs > 0"> · <span class="whitespace-nowrap">9 in 10 players need at most {{ roundPacks(costOf(deck)!.free.p90).toLocaleString('en-US') }}</span></template>
+                  <span v-if="mostlyEstimated(costOf(deck)!.free)" class="ml-1 whitespace-nowrap rounded bg-amber-50 border border-amber-200 text-amber-800 px-1 text-[10px]">estimated pull rates</span>
+                </p>
+                <p class="text-[11px] text-gray-400 tabular-nums">
+                  Without free cards: {{ aboutPacks(costOf(deck)!.raw.packs) }} packs
+                  <template v-if="costOf(deck)!.free.points > 0"> · about {{ formatPoints(costOf(deck)!.free.points) }} pack points spent</template>
+                </p>
+                <p v-if="costOf(deck)!.freeLines.length" class="mt-1.5 text-emerald-900">
+                  <strong>Free now:</strong>
+                  {{ costOf(deck)!.freeLines.map(formatFreeNowGroup).join(' · ') }}
+                </p>
+                <p v-if="rentalOf(deck)" class="mt-1 text-violet-900">
                   <span
-                    v-if="costOf(deck)!.rental"
-                    class="inline-flex flex-wrap items-center gap-x-1 rounded-md bg-violet-50 border border-violet-200 text-violet-900 px-1.5 py-0.5"
-                    :title="`${costOf(deck)!.rental!.deck}: rental deck available, unlimited uses until ${formatUntil(costOf(deck)!.rental!.end)}, you don't keep the cards`"
-                  >
-                    <strong>Try it free: rental</strong>
-                    <span>{{ costOf(deck)!.rental!.deck }} · unlimited uses until {{ formatUntil(costOf(deck)!.rental!.end) }}, you don't keep the cards</span>
-                  </span>
-                  <span v-if="costOf(deck)!.freeLines.length" class="inline-flex flex-wrap items-center gap-x-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-900 px-1.5 py-0.5">
-                    <strong>Free cards</strong>
-                    <template v-for="(line, i) in costOf(deck)!.freeLines" :key="line.source + line.until">
-                      <span>{{ formatFreeNowGroup(line) }}{{ i < costOf(deck)!.freeLines.length - 1 ? ' ·' : '' }}</span>
-                    </template>
-                  </span>
-                </div>
+                    class="rounded bg-violet-50 border border-violet-200 px-1 font-semibold"
+                    :title="`${rentalOf(deck)!.deck}: rental deck, unlimited uses until ${formatUntil(rentalOf(deck)!.end)}. You don't keep the cards.`"
+                  >Try free: rental until {{ formatUntil(rentalOf(deck)!.end) }}</span>{{ ' ' }}<span class="text-[11px] text-gray-500">{{ rentalOf(deck)!.deck }}, you don't keep the cards</span>
+                </p>
+                <!-- Same one line with or without a collection: no shift after mount. -->
+                <p class="mt-1 text-[11px] text-gray-500 tabular-nums">
+                  <template v-if="costOf(deck)!.mine">
+                    Your cost: <strong class="text-gray-900">{{ aboutPacks(costOf(deck)!.mine!.packs) }} packs</strong> (missing cards only)
+                  </template>
+                  <template v-else-if="costOf(deck)!.mine === undefined">Your cost: working it out…</template>
+                  <template v-else>
+                    <RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800">Track your cards</RouterLink> for a missing-only cost
+                  </template>
+                </p>
+                <details v-if="costOf(deck)!.free.sets.length" class="mt-1 text-[11px] text-gray-600">
+                  <summary class="cursor-pointer select-none text-blue-700">Per expansion</summary>
+                  <ul class="mt-1 space-y-0.5 tabular-nums">
+                    <li v-for="set in costOf(deck)!.free.sets" :key="set.set">
+                      {{ set.name }}: {{ aboutPacks(set.packs) }} packs, pull or buy for {{ set.value.toLocaleString('en-US') }} points
+                      <span v-if="set.estimated" class="text-amber-700">(estimated pull rates)</span>
+                    </li>
+                  </ul>
+                  <p class="mt-1 text-gray-400">Medians per expansion; the deck total is the median of the sum, so they don't add up exactly.</p>
+                </details>
                 <p v-if="costOf(deck)!.free.notInPacks.length" class="mt-1 text-[11px] text-gray-400">
-                  Not in any booster, not counted: {{ costOf(deck)!.free.notInPacks.map(r => `${r.name} ×${r.need}`).join(', ') }}
+                  Not counted (promo or mission only): {{ costOf(deck)!.free.notInPacks.map(r => `${r.name} ×${r.need}`).join(', ') }}
                 </p>
               </div>
 
@@ -450,8 +521,8 @@ const SOURCES = [
                   <p class="font-medium text-gray-800 truncate">{{ deck.name }}</p>
                   <p class="text-xs text-gray-500 tabular-nums">
                     <template v-if="costOf(deck)">
-                      <span class="font-semibold text-gray-800">{{ formatPackCount(costOf(deck)!.free.packs) }} packs</span>
-                      true F2P cost ·
+                      <span class="font-semibold text-gray-800">{{ aboutPacks(costOf(deck)!.free.packs) }} packs</span>
+                      after free cards ·
                     </template>
                     {{ formatPct(deck.winRate) }} win · {{ deck.games }}g · {{ deck.deckEntries }} lists
                   </p>
