@@ -120,8 +120,12 @@ describe('prerender', () => {
     expect(seo.HOME_META.description.length).toBeGreaterThanOrEqual(140)
     expect(seo.HOME_META.description.length).toBeLessThanOrEqual(160)
     const meta = seo.STATIC_PAGES.find((p) => p.path === '/meta-decks')
-    expect(meta.title.toLowerCase()).toContain('meta decks')
-    expect(meta.description.toLowerCase()).toContain('meta decks')
+    expect(meta.title).toBe('Pokémon TCG Pocket Meta Decks: Win Rates, Key Cards & Pull Odds')
+    expect(meta.description.length).toBeGreaterThanOrEqual(140)
+    expect(meta.description.length).toBeLessThanOrEqual(160)
+    for (const words of ['meta decks', 'win rate', 'key card', 'pull odds']) {
+      expect(meta.description.toLowerCase()).toContain(words)
+    }
   })
 
   it('home description facts come from the data: every set has a 0.05% god pack', () => {
