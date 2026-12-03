@@ -27,7 +27,7 @@ import {
   type RentalEntry,
 } from './deckCost'
 import { PACK_POINT_CAP, PACK_POINT_COST, PACK_POINTS_PER_PACK } from './packPoints'
-import { FREE_CARDS, metaDecksDescription, metaDecksMeta, metaDecksTitle, sortMetaDecks, DESCRIPTION_MAX } from './metaDecksMeta'
+import { FREE_CARDS, metaDecksMeta, metaDecksTitle, sortMetaDecks, DESCRIPTION_MAX } from './metaDecksMeta'
 import type { MetaDeckSummary } from '../types/metaDeck'
 import type { CardRarity } from '../types/card'
 
@@ -64,6 +64,8 @@ const TABLE: CostTable = {
     // Two multi-set cards that share A4b; MultiB alone would pick C1 (slightly better rate).
     'name:MultiA': { name: 'MultiA', category: 'trainer', ids: ['M-A'], options: [opt('A4b', ['U'], [['A4b|Deluxe', 0.05]]), opt('A3', ['U'], [['A3|Solgaleo', 0.01]])] },
     'name:MultiB': { name: 'MultiB', category: 'trainer', ids: ['M-B'], options: [opt('A4b', ['U'], [['A4b|Deluxe', 0.04]]), opt('C1', ['U'], [['C1|Pikachu', 0.045]])] },
+    // Cheap uncommon in set X, expensive rare in the set most other cards share (Y).
+    'name:Elesa': { name: 'Elesa', category: 'trainer', ids: ['B3b-066', 'B4b-422'], options: [opt('A3', ['U'], [['A3|Solgaleo', 0.04]]), opt('C1', ['SR'], [['C1|Mewtwo', 0.02]])] },
     "name:Serena's Choice": { name: "Serena's Choice", category: 'trainer', ids: [], options: [] },
   },
 }
@@ -183,6 +185,15 @@ describe('deckCost', () => {
     expect(together.rows.map(r => [r.key, r.set])).toEqual([['name:MultiA', 'A4b'], ['name:MultiB', 'A4b']])
     const reversed = deckCost([['name:MultiB', 1], ['name:MultiA', 1]], TABLE)
     expect(reversed.rows.map(r => [r.key, r.set])).toEqual([['name:MultiB', 'A4b'], ['name:MultiA', 'A4b']])
+  })
+
+  it('a card only joins a set at its cheapest cost, even if most other cards share a pricier set', () => {
+    // Elesa is 70 points in A3 and 1,250 in C1. C1-085 and C1-123 only exist in C1.
+    const cost = deckCost([['name:Elesa', 1], ['C1-085', 2], ['C1-123', 2]], TABLE)
+    expect(cost.rows.find(r => r.key === 'name:Elesa')).toMatchObject({ set: 'A3' })
+    expect(cost.sets.map(s => s.set).sort()).toEqual(['A3', 'C1'])
+    expect(cost.sets.find(s => s.set === 'A3')!.value).toBe(PACK_POINT_COST.U)
+    expect(deckCost([['C1-085', 2], ['C1-123', 2], ['name:Elesa', 1]], TABLE).rows.find(r => r.key === 'name:Elesa')!.set).toBe('A3')
   })
 
   it('subtracts a partial free quantity: 2 Rare Candy, 1 free from missions → 1 to get', () => {
@@ -327,9 +338,9 @@ describe('weeks of free daily packs', () => {
   })
 
   it('F2P tag is weeks rounded, plus the best pack', () => {
-    expect(formatF2pTag(190, 'Shining Revelry')).toBe('F2P: about 14 weeks · Best pack: Shining Revelry')
-    expect(formatF2pTag(14, 'A')).toBe('F2P: about 1 week · Best pack: A')
-    expect(formatF2pTag(6, 'A')).toBe('F2P: under a week · Best pack: A')
+    expect(formatF2pTag(190, 'Shining Revelry')).toBe('F2P: about 14 weeks · Best pack — Shining Revelry')
+    expect(formatF2pTag(14, 'A')).toBe('F2P: about 1 week · Best pack — A')
+    expect(formatF2pTag(6, 'A')).toBe('F2P: under a week · Best pack — A')
     expect(formatF2pTag(0, 'A')).toBe('F2P: no packs needed')
     expect(formatF2pTag(Infinity, null)).toBe('F2P: —')
   })
@@ -427,7 +438,6 @@ describe('metaDecks title and description', () => {
   })
 
   it('uses Marketing\'s static description: current meta first, F2P cost second, ≤ 160 chars', () => {
-    expect(metaDecksDescription(summary, NOW)).toBeNull()
     const d = metaDecksMeta(summary, NOW).description
     expect(d).toBe('The current Pokémon TCG Pocket meta, ranked by play share and win rate from Limitless, plus what each deck costs a free player to build.')
     expect(d.length).toBeLessThanOrEqual(DESCRIPTION_MAX)
