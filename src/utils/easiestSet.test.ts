@@ -116,12 +116,12 @@ describe('computeSetCompletion', () => {
   })
 
   it('hides pointCost when pack points are absorbed by pull packs (pointN <= pullN)', () => {
-    // AR card: pointPacks = ceil(500/5) = 100.
+    // RR card: pointPacks = ceil(500/5) = 100.
     // rate ≈ 0.006931 → pullPacks = 100 exactly → NOT pack-pointed (100 < 100 is false) → pullRates.
     // R card: rate 0.01 → pointPacks = 30, pullPacks = 69 → pack-pointed.
     // pullN = packsToComplete([0.006931], 0.5) = 100. pointN = 30. 30 <= 100 → absorbed.
     const cards = [
-      card('ar1', 0.006931, 'AR'),  // → pullRates, drives pullN to 100
+      card('rr1', 0.006931, 'RR'),  // → pullRates, drives pullN to 100
       card('r1',  0.01,     'R'),   // → pack points, pointN = 30
     ]
     const result = computeSetCompletion(cards, 0.5, ALL)
