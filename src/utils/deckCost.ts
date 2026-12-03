@@ -525,12 +525,14 @@ function preferOption(a: CostOption, b: CostOption): CostOption {
 
 /**
  * Which expansion each missing card is priced in. Cards with one usable
- * expansion go there first and "anchor" that set. A card printed in several
- * expansions goes to one the deck already opens packs in (cheapest, then
- * best pull chance, then set code among those), else the same rule over every
- * option. Multi-set cards are assigned independently of one another, so the
- * deck list's order doesn't change the result. Points never move between
- * expansions.
+ * expansion go there first and "anchor" that set. Multi-set cards then join
+ * an already-anchored set when they can (cheapest, then best pull chance,
+ * then set code). If some still have no anchored set, a new set is opened
+ * — the one the most remaining cards can use, ties broken the same way —
+ * and they join it. That is deterministic (the deck list's order doesn't
+ * change the result) and keeps shared trainers in one expansion when a
+ * slightly better singleton set would have opened another. Points never
+ * move between expansions.
  */
 function chooseSets(rows: readonly DeckCostRow[], table: CostTable): Map<string, CostOption> {
   const chosen = new Map<string, CostOption>()
@@ -543,11 +545,41 @@ function chooseSets(rows: readonly DeckCostRow[], table: CostTable): Map<string,
       anchored.add(opts[0].set)
     } else if (opts.length > 1) multi.push(r)
   }
-  for (const r of multi) {
-    const opts = table.cards[r.key].options.filter(usable)
-    const inDeck = opts.filter(o => anchored.has(o.set))
-    const pool = inDeck.length ? inDeck : opts
-    chosen.set(r.key, pool.reduce(preferOption))
+
+  const optionsOf = (r: DeckCostRow) => table.cards[r.key].options.filter(usable)
+
+  const assignJoinable = () => {
+    for (const r of multi) {
+      if (chosen.has(r.key)) continue
+      const inDeck = optionsOf(r).filter(o => anchored.has(o.set))
+      if (inDeck.length) chosen.set(r.key, inDeck.reduce(preferOption))
+    }
+  }
+  assignJoinable()
+
+  const remaining = () => multi.filter(r => !chosen.has(r.key))
+  while (remaining().length) {
+    const scores = new Map<string, { n: number; best: CostOption }>()
+    for (const r of remaining()) {
+      for (const o of optionsOf(r)) {
+        const cur = scores.get(o.set)
+        if (!cur) scores.set(o.set, { n: 1, best: o })
+        else {
+          cur.n++
+          cur.best = preferOption(cur.best, o)
+        }
+      }
+    }
+    let pick: { set: string; n: number; best: CostOption } | null = null
+    for (const [set, v] of scores) {
+      const cand = { set, n: v.n, best: v.best }
+      if (!pick) pick = cand
+      else if (cand.n !== pick.n) pick = cand.n > pick.n ? cand : pick
+      else pick = preferOption(cand.best, pick.best) === cand.best ? cand : pick
+    }
+    if (!pick) break
+    anchored.add(pick.set)
+    assignJoinable()
   }
   return chosen
 }
@@ -649,6 +681,18 @@ export function formatFreeTime(packs: number): string {
   if (whole <= 104) return `about ${whole} week${whole === 1 ? '' : 's'} of free daily packs`
   const years = packs / (FREE_PACKS_PER_WEEK * (365.25 / 7))
   return `about ${years.toFixed(1)} years of free daily packs`
+}
+
+/**
+ * Compact per-deck tag: "F2P: about N weeks · Best pack: X".
+ * N is P50 packs ÷ 14, rounded (one free pack every 12 hours).
+ */
+export function formatF2pTag(packs: number, bestPack: string | null | undefined): string {
+  if (!isFinite(packs)) return 'F2P: —'
+  if (packs <= 0) return 'F2P: no packs needed'
+  const weeks = Math.round(packsToWeeks(packs))
+  const cost = weeks <= 0 ? 'F2P: under a week' : `F2P: about ${weeks} week${weeks === 1 ? '' : 's'}`
+  return bestPack ? `${cost} · Best pack: ${bestPack}` : cost
 }
 
 /** A deck key card as meta-decks-summary.json has it. */

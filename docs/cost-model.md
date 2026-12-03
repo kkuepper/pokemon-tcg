@@ -35,10 +35,10 @@ Model, per expansion *e* the deck needs cards from:
    0.0111 with the best printing alone, 0.0218 with all three.
 3. **Buying** uses the **cheapest** printing in that expansion.
 4. A card printed in several expansions is priced in one the deck already
-   opens packs in (cheapest, then best pull chance, then set code among
-   those), else the same rule over every option. Multi-set cards are
-   assigned independently, so the deck list's order doesn't change the
-   result.
+   opens packs in (cheapest, then best pull chance, then set code). If
+   several cards could open new sets, the set the most of them can use is
+   opened first, so they share it. The deck list's order doesn't change
+   the result.
 5. **Stopping time** T_e = the first n (packs opened in *e*) where
    `cost of the copies still missing ≤ min(5·n − spent, 2,500)`:
    the saved points buy the rest. If more than 2,500 points' worth is missing

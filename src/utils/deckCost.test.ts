@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'fs'
 import {
   deckCost,
+  formatF2pTag,
   formatFreeNowGroup,
   formatFreeTime,
   formatUntil,
@@ -26,7 +27,7 @@ import {
   type RentalEntry,
 } from './deckCost'
 import { PACK_POINT_CAP, PACK_POINT_COST, PACK_POINTS_PER_PACK } from './packPoints'
-import { FREE_CARDS, metaDecksDescription, metaDecksMeta, DESCRIPTION_MAX, DESCRIPTION_MIN } from './metaDecksMeta'
+import { FREE_CARDS, metaDecksDescription, metaDecksMeta, metaDecksTitle, sortMetaDecks, DESCRIPTION_MAX } from './metaDecksMeta'
 import type { MetaDeckSummary } from '../types/metaDeck'
 import type { CardRarity } from '../types/card'
 
@@ -60,6 +61,9 @@ const TABLE: CostTable = {
     'C1-123': { name: 'Eviolite', category: 'trainer', ids: ['C1-123'], options: [opt('C1', ['U'], [['C1|Pikachu', 0.064], ['C1|Mewtwo', 0.064]])] },
     // A Trainer in two expansions: priced where the deck already opens packs.
     'B1-225': { name: 'Copycat', category: 'trainer', ids: ['B1-225', 'A4b-300'], options: [opt('A4b', ['U'], [['A4b|Deluxe', 0.05]]), opt('B1', ['U'], [['B1|Mega Gyarados', 0.045]])] },
+    // Two multi-set cards that share A4b; MultiB alone would pick C1 (slightly better rate).
+    'name:MultiA': { name: 'MultiA', category: 'trainer', ids: ['M-A'], options: [opt('A4b', ['U'], [['A4b|Deluxe', 0.05]]), opt('A3', ['U'], [['A3|Solgaleo', 0.01]])] },
+    'name:MultiB': { name: 'MultiB', category: 'trainer', ids: ['M-B'], options: [opt('A4b', ['U'], [['A4b|Deluxe', 0.04]]), opt('C1', ['U'], [['C1|Pikachu', 0.045]])] },
     "name:Serena's Choice": { name: "Serena's Choice", category: 'trainer', ids: [], options: [] },
   },
 }
@@ -168,10 +172,17 @@ describe('deckCost', () => {
 
   it('a card in two expansions goes where the deck already opens packs, by cost then rate, not list order', () => {
     expect(deckCost([['B1-225', 1], ['B1-073', 2]], TABLE).rows[0].set).toBe('B1')
-    // List order must not change the assignment.
     expect(deckCost([['B1-073', 2], ['B1-225', 1]], TABLE).rows.find(r => r.key === 'B1-225')!.set).toBe('B1')
     // Alone: cheapest, then best pull chance, then set code. Both options are U; A4b has the better rate.
     expect(deckCost([['B1-225', 1]], TABLE).rows[0].set).toBe('A4b')
+  })
+
+  it('two multi-set cards share the set the most of them can use, regardless of list order', () => {
+    expect(deckCost([['name:MultiB', 1]], TABLE).rows[0].set).toBe('C1')
+    const together = deckCost([['name:MultiA', 1], ['name:MultiB', 1]], TABLE)
+    expect(together.rows.map(r => [r.key, r.set])).toEqual([['name:MultiA', 'A4b'], ['name:MultiB', 'A4b']])
+    const reversed = deckCost([['name:MultiB', 1], ['name:MultiA', 1]], TABLE)
+    expect(reversed.rows.map(r => [r.key, r.set])).toEqual([['name:MultiB', 'A4b'], ['name:MultiA', 'A4b']])
   })
 
   it('subtracts a partial free quantity: 2 Rare Candy, 1 free from missions → 1 to get', () => {
@@ -314,6 +325,14 @@ describe('weeks of free daily packs', () => {
     expect(packsToWeeks(190)).toBeCloseTo(13.57, 2)
     expect(formatFreeTime(190)).toBe('about 14 weeks of free daily packs')
   })
+
+  it('F2P tag is weeks rounded, plus the best pack', () => {
+    expect(formatF2pTag(190, 'Shining Revelry')).toBe('F2P: about 14 weeks · Best pack: Shining Revelry')
+    expect(formatF2pTag(14, 'A')).toBe('F2P: about 1 week · Best pack: A')
+    expect(formatF2pTag(6, 'A')).toBe('F2P: under a week · Best pack: A')
+    expect(formatF2pTag(0, 'A')).toBe('F2P: no packs needed')
+    expect(formatF2pTag(Infinity, null)).toBe('F2P: —')
+  })
 })
 
 describe('formatFreeTime: packs on the free timer (2 a day, 14 a week)', () => {
@@ -395,26 +414,40 @@ describe('rentals', () => {
   })
 })
 
-describe('metaDecksDescription', () => {
+describe('metaDecks title and description', () => {
   const summary = JSON.parse(readFileSync(new URL('../../public/meta-decks-summary.json', import.meta.url), 'utf8')) as MetaDeckSummary
 
-  it('leads with a live mission card and a computed pack count, 140-160 chars', () => {
-    const d = metaDecksDescription(summary, NOW)!
-    expect(d).toMatch(/^(Sabrina|Red|Rocky Helmet|Rare Candy|Starting Plains)\b.* free from solo battle missions until Jan 27, so .+ needs about [\d,]+ packs for the rest\./)
-    expect(d.length).toBeGreaterThanOrEqual(DESCRIPTION_MIN)
+  it('fills the snapshot month into the title and stays at 63 characters', () => {
+    const title = metaDecksTitle(summary.fetchedAt)
+    expect(title).toMatch(/^Pokémon TCG Pocket Meta Decks \([A-Z][a-z]{2} \d{4}\): Best Decks & F2P Cost$/)
+    expect(title.length).toBe(63)
+    expect(metaDecksTitle(undefined)).toBe('Pokémon TCG Pocket Meta Decks: Best Decks & F2P Cost')
+    expect(metaDecksTitle(undefined).length).toBeLessThanOrEqual(65)
+    expect(metaDecksMeta(summary, NOW).title).toBe(title)
+  })
+
+  it('uses Marketing\'s static description: current meta first, F2P cost second, ≤ 160 chars', () => {
+    expect(metaDecksDescription(summary, NOW)).toBeNull()
+    const d = metaDecksMeta(summary, NOW).description
+    expect(d).toBe('The current Pokémon TCG Pocket meta, ranked by play share and win rate from Limitless, plus what each deck costs a free player to build.')
     expect(d.length).toBeLessThanOrEqual(DESCRIPTION_MAX)
+    expect(d.toLowerCase()).toContain('meta')
+    expect(d.toLowerCase()).toContain('limitless')
+    expect(d.toLowerCase()).toMatch(/cost|build/)
   })
 
-  it('falls back to the static description once the missions have ended, or without data', () => {
-    const fallback = metaDecksMeta(null, NOW).description
-    expect(metaDecksDescription(summary, new Date('2027-02-01T00:00:00Z'))).toBeNull()
-    expect(metaDecksMeta(summary, new Date('2027-02-01T00:00:00Z')).description).toBe(fallback)
-    expect(metaDecksMeta({ ...summary, costTable: undefined }, NOW).description).toBe(fallback)
-  })
-
-  it('the free source only mentions the missions it really draws from', () => {
-    const only = [entry({ id: 'A1-225', name: 'Sabrina' })]
-    const d = metaDecksDescription(summary, NOW, only)
-    if (d) expect(d.startsWith('Sabrina is free from solo battle missions until Jan 27')).toBe(true)
+  it('sorts current meta by play share then win rate, and cheapest by packs', () => {
+    const decks = [
+      { name: 'High win, rare', playShare: 0.01, winRate: 0.6 },
+      { name: 'Popular', playShare: 0.1, winRate: 0.5 },
+      { name: 'Also popular, better win', playShare: 0.1, winRate: 0.55 },
+    ]
+    expect(sortMetaDecks(decks, 'meta').map(d => d.name)).toEqual([
+      'Also popular, better win', 'Popular', 'High win, rare',
+    ])
+    const packs: Record<string, number> = { 'High win, rare': 50, Popular: 200, 'Also popular, better win': 200 }
+    expect(sortMetaDecks(decks, 'cost', d => packs[d.name]).map(d => d.name)).toEqual([
+      'High win, rare', 'Also popular, better win', 'Popular',
+    ])
   })
 })
