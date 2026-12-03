@@ -12,6 +12,7 @@ import {
 import { ESTIMATED_PULL_RATES } from './estimatedPullRates.js'
 import { FIXTURE_PULL_RATES, FIXTURE_SETS } from './fixtures/pullRates.fixture.js'
 import { buildCardEntries } from './buildCardDb.js'
+import { isStandardSet as appIsStandardSet } from '../src/utils/packRateTable.ts'
 
 const DB = resolve('node_modules/pokemon-tcg-pocket-database/dist')
 const upstream = JSON.parse(readFileSync(resolve(DB, 'pullRates.json'), 'utf8'))
@@ -136,6 +137,10 @@ describe('buildPackRates on fixtures', () => {
     expect(defaultSetCode([])).toBeNull()
   })
 
+  it('isStandardSet is one shared implementation for the build and the app', () => {
+    expect(isStandardSet).toBe(appIsStandardSet)
+  })
+
   it('isStandardSet: 5 cards with commons in 1-3; Deluxe is not', () => {
     expect(isStandardSet(bySet.A1)).toBe(true)
     expect(isStandardSet(bySet.B2a)).toBe(true)
@@ -176,12 +181,19 @@ describe('buildPackRates on the installed upstream data', () => {
     for (const set of sets) expect(set.estimated, set.code).toBe(!upstream[set.code])
   })
 
-  it('newest first (undated sets last); default is the newest non-estimated set', () => {
+  it('newest first (undated sets last)', () => {
     const dates = sets.map(s => s.releaseDate)
     const known = dates.filter(Boolean)
     expect([...known].sort().reverse()).toEqual(known)
     expect(dates.slice(known.length).every(d => d === null)).toBe(true)
-    expect(defaultSet).toBe((sets.find(s => !s.estimated && isStandardSet(s)) ?? sets.find(s => !s.estimated)).code)
+  })
+
+  // Which set is chosen is pinned by the fixture tests above (B2b); here only
+  // what must hold for any data: it is a listed set with published rates.
+  it('the default set is one of the listed sets and not estimated', () => {
+    const chosen = sets.find(s => s.code === defaultSet)
+    expect(chosen, defaultSet).toBeDefined()
+    expect(chosen.estimated).toBe(false)
   })
 
   it('every pack type has 1..cards slots and each slot sums to ~100%', () => {
