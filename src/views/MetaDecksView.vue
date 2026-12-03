@@ -20,6 +20,7 @@ import {
   primeDeckCache,
   rentalForDeck,
   shopOnly,
+  SIM_RUNS,
   type DeckCost,
   type RentalEntry,
 } from '../utils/deckCost'
@@ -124,12 +125,22 @@ function rentalOf(deck: MetaDeckListItem): RentalEntry | null {
 
 /**
  * Flag "estimated pull rates" on the deck when expansions with estimated
- * rates are a real part of the cost (≥ 25% of the packs), not for one cheap
- * Trainer; "Per expansion" flags every such set.
+ * rates are a real part of the cost (≥ 25% of the packs), or when a key card
+ * is priced in one of those sets. "Per expansion" flags every such set.
  */
 function mostlyEstimated(cost: DeckCost): boolean {
   const est = cost.sets.filter(s => s.estimated).reduce((n, s) => n + s.packs, 0)
   return est > 0 && est >= 0.25 * cost.packs
+}
+
+function showsEstimated(cost: DeckCost, deck: MetaDeckListItem): boolean {
+  if (mostlyEstimated(cost)) return true
+  const estimatedSets = new Set(cost.sets.filter(s => s.estimated).map(s => s.set))
+  if (estimatedSets.size === 0) return false
+  return deck.highlightCards.some((h) => {
+    const row = cost.rows.find((r) => r.name === h.name)
+    return row?.set != null && estimatedSets.has(row.set)
+  })
 }
 
 /** "about 190" */
@@ -228,7 +239,7 @@ const SOURCES = [
         <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Meta decks: what each one really costs to build</h1>
         <p class="text-sm text-gray-600 mt-1">
           Tier lists tell you what's strong. This shows what it costs you: packs needed after free cards, the best pack
-          to open, and whether you can try it free tonight.
+          to open, and whether you can try it free with a rental.
         </p>
         <p class="text-xs text-gray-500 mt-1">
           Decks from the last {{ windowDays }} days of public
@@ -273,10 +284,10 @@ const SOURCES = [
               Each pack goes to the booster with the most points' worth of missing cards.
             </p>
             <p>
-              <strong>About N packs</strong> is the median of 2,000 simulated players (half need fewer, half more);
+              <strong>About N packs</strong> is the median of {{ SIM_RUNS.toLocaleString('en-US') }} simulated players (half need fewer, half more);
               <strong>9 in 10 players</strong> need at most the second number. <strong>Weeks</strong> = packs ÷ 14: one free pack every
               12 hours, no hourglasses, no paid or event packs. Sets marked <em>estimated pull rates</em> have no datamined rates yet
-              (we estimate them from the in-game offering rates). <strong>Best pack</strong>: the booster most of those packs go to.
+              (we estimate them from the in-game offering rates). <strong>Most packs from</strong>: the booster most of those packs go to.
             </p>
             <p>
               <strong>Free cards</strong> are only cards you keep: solo battle mission rewards while they run, and Promo-A
@@ -288,7 +299,7 @@ const SOURCES = [
             </p>
             <p>
               <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so owning
-              any printing counts as one copy.
+              each distinct printing you own counts as one copy (capped at how many the deck runs).
             </p>
             <p>
               Sources:
@@ -375,15 +386,15 @@ const SOURCES = [
               <!-- Full width under the key cards, so phones get the whole row for the numbers. -->
               <div v-if="costOf(deck)" class="px-3 sm:px-4 pb-3 text-xs">
                 <p class="mt-2 text-gray-700">
-                  <span class="text-gray-500">Best pack:</span>{{ ' ' }}<strong class="text-gray-900">{{ costOf(deck)!.free.bestPack?.label ?? 'nothing left to pull' }}</strong>
+                  <span class="text-gray-500">Most packs from:</span>{{ ' ' }}<strong class="text-gray-900">{{ costOf(deck)!.free.bestPack?.label ?? 'nothing left to pull' }}</strong>
                   <template v-if="roundPacks(costOf(deck)!.saved) > 0"> · Free cards save {{ aboutPacks(costOf(deck)!.saved) }} packs</template>
                 </p>
                 <p class="mt-1 text-base sm:text-lg font-bold text-gray-900 leading-snug">{{ formatFreeTime(costOf(deck)!.free.packs) }}</p>
                 <p class="text-gray-700 tabular-nums">
                   {{ aboutPacks(costOf(deck)!.free.packs) }} packs<template v-if="costOf(deck)!.free.packs > 0"> · <span class="whitespace-nowrap">9 in 10 players need at most {{ roundPacks(costOf(deck)!.free.p90).toLocaleString('en-US') }}</span></template>
-                  <span v-if="mostlyEstimated(costOf(deck)!.free)" class="ml-1 whitespace-nowrap rounded bg-amber-50 border border-amber-200 text-amber-800 px-1 text-[10px]">estimated pull rates</span>
+                  <span v-if="showsEstimated(costOf(deck)!.free, deck)" class="ml-1 whitespace-nowrap rounded bg-amber-50 border border-amber-200 text-amber-800 px-1 text-[10px]">estimated pull rates</span>
                 </p>
-                <p class="text-[11px] text-gray-400 tabular-nums">
+                <p class="text-[11px] text-gray-500 tabular-nums">
                   Without free cards: {{ aboutPacks(costOf(deck)!.raw.packs) }} packs
                   <template v-if="costOf(deck)!.free.points > 0"> · about {{ formatPoints(costOf(deck)!.free.points) }} pack points spent</template>
                 </p>
@@ -415,9 +426,9 @@ const SOURCES = [
                       <span v-if="set.estimated" class="text-amber-700">(estimated pull rates)</span>
                     </li>
                   </ul>
-                  <p class="mt-1 text-gray-400">Medians per expansion; the deck total is the median of the sum, so they don't add up exactly.</p>
+                  <p class="mt-1 text-gray-500">Medians per expansion; the deck total is the median of the sum, so they don't add up exactly.</p>
                 </details>
-                <p v-if="costOf(deck)!.free.notInPacks.length" class="mt-1 text-[11px] text-gray-400">
+                <p v-if="costOf(deck)!.free.notInPacks.length" class="mt-1 text-[11px] text-gray-500">
                   Not counted (promo or mission only): {{ costOf(deck)!.free.notInPacks.map(r => `${r.name} ×${r.need}`).join(', ') }}
                 </p>
               </div>

@@ -122,10 +122,9 @@ describe('prerender', () => {
     const meta = seo.STATIC_PAGES.find((p) => p.path === '/meta-decks')
     // The full working title ("… (Free Cards Included)", 75 chars) is over the 65 limit.
     expect(meta.title).toBe('Pokémon TCG Pocket Meta Decks: True F2P Cost to Build')
-    // Fallback description (Marketing copy, 189 chars: search engines may cut it; only shown once no
-    // mission card is live). The built page gets one computed from the deck data, ≤ 160 chars.
-    expect(meta.description.length).toBeGreaterThanOrEqual(140)
-    expect(meta.description.length).toBeLessThanOrEqual(200)
+    // Fallback description (Marketing copy, 137 chars: only shown once no mission card is live).
+    // The built page gets one computed from the deck data, 140–160 chars.
+    expect(meta.description.length).toBeLessThanOrEqual(160)
     for (const words of ['meta deck', 'free', 'rental', 'best pack']) {
       expect(meta.description.toLowerCase()).toContain(words)
     }
@@ -504,8 +503,8 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(h1s(html)).toEqual(['Meta decks: what each one really costs to build'])
     expect(html).not.toContain('Pack Odds Calculator')
     const t = text(html)
-    expect(t).toContain('Tier lists tell you what&#39;s strong. This shows what it costs you: packs needed after free cards, the best pack to open, and whether you can try it free tonight.')
-    expect(t).toMatch(/Best pack: .+ · Free cards save about \d+ packs/)
+    expect(t).toContain('Tier lists tell you what&#39;s strong. This shows what it costs you: packs needed after free cards, the best pack to open, and whether you can try it free with a rental.')
+    expect(t).toMatch(/Most packs from: .+ · Free cards save about \d+ packs/)
     expect(t).toMatch(/about \d+ weeks of free daily packs/)
     expect(t).toMatch(/about [\d,]+ packs · 9 in 10 players need at most [\d,]+/)
     expect(t).toMatch(/Without free cards: about [\d,]+ packs/)
