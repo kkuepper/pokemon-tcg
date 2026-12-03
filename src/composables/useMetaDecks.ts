@@ -36,6 +36,8 @@ function fetchSummary() {
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : 'Failed to load meta decks'
       payload.value = null
+      // Forget the failed attempt so refresh() / a later load can try again.
+      loadPromise = null
     } finally {
       loading.value = false
     }
