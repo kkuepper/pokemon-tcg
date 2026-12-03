@@ -508,8 +508,8 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).toContain('All from packs')
     expect(t).toContain('Best pack')
     expect(t).toContain('How we count')
-    expect(t).toMatch(/Free cards .*Rare Candy ×1 \(Solo battle missions, until Jan 27\)/)
-    expect(t).toMatch(/Poké Ball ×2 \(Shop\)/)
+    expect(t).toMatch(/Free cards .*Rare Candy ×1.* \(solo battles, until Jan 27\)/)
+    expect(t).toMatch(/Poké Ball[^(]*\(shop\)/)
     // No collection in the static page: the tracker prompt, not a missing-only cost.
     expect(t).toContain('Track your cards for a missing-only cost')
     expect(html).toContain('href="https://tcgpocketmeta.com/tier-list"')

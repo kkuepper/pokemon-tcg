@@ -11,7 +11,8 @@ import { FREE_CARDS, metaDecksMeta, roundPacks } from '../utils/metaDecksMeta'
 import {
   deckCost,
   formatUntil,
-  freeCardLines,
+  freeNowGroups,
+  formatFreeNowGroup,
   liveFreeCards,
   liveRentals,
   rentalForDeck,
@@ -45,7 +46,7 @@ interface DeckCosts {
   free: DeckCost
   /** Free cards and tracked cards subtracted; null without a collection. */
   mine: DeckCost | null
-  freeLines: ReturnType<typeof freeCardLines>
+  freeLines: ReturnType<typeof freeNowGroups>
   rental: RentalEntry | null
 }
 
@@ -60,7 +61,7 @@ const costs = computed(() => {
       raw: deckCost(deck.buildList, table),
       free,
       mine: owned.value ? deckCost(deck.buildList, table, { free: liveFree.value, owned: owned.value }) : null,
-      freeLines: freeCardLines(free),
+      freeLines: freeNowGroups(free),
       rental: rentalForDeck(deck.highlightCards, rentals.value),
     })
   }
@@ -340,8 +341,8 @@ const SOURCES = [
                   </span>
                   <span v-if="costOf(deck)!.freeLines.length" class="inline-flex flex-wrap items-center gap-x-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-900 px-1.5 py-0.5">
                     <strong>Free cards</strong>
-                    <template v-for="(line, i) in costOf(deck)!.freeLines" :key="line.name">
-                      <span>{{ line.name }} ×{{ line.copies }} ({{ line.source }}{{ line.until === 'permanent' ? '' : `, until ${line.until}` }}){{ i < costOf(deck)!.freeLines.length - 1 ? ' ·' : '' }}</span>
+                    <template v-for="(line, i) in costOf(deck)!.freeLines" :key="line.source + line.until">
+                      <span>{{ formatFreeNowGroup(line) }}{{ i < costOf(deck)!.freeLines.length - 1 ? ' ·' : '' }}</span>
                     </template>
                   </span>
                 </div>

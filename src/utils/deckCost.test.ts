@@ -2,9 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'fs'
 import {
   deckCost,
+  expectedShortfall,
+  formatFreeNowGroup,
+  formatFreeTime,
   formatUntil,
-  freeCardLines,
+  FREE_PACKS_PER_WEEK,
+  freeNowGroups,
   isLive,
+  packsSaved,
+  planSet,
+  type DeckCost,
+  type SetNeed,
   liveFreeCards,
   liveRentals,
   rentalForDeck,
@@ -12,8 +20,7 @@ import {
   type FreeCardEntry,
   type RentalEntry,
 } from './deckCost'
-import { packsAcrossBoosters, packsToCollect, packsToComplete } from './odds'
-import { PACK_POINT_COST } from './packPoints'
+import { PACK_POINT_COST, PACK_POINTS_PER_PACK } from './packPoints'
 import { FREE_CARDS, metaDecksDescription, metaDecksMeta, DESCRIPTION_MAX, DESCRIPTION_MIN } from './metaDecksMeta'
 import type { MetaDeckSummary } from '../types/metaDeck'
 
@@ -39,57 +46,143 @@ const TABLE: CostTable = {
 
 const NOW = new Date('2026-12-02T12:00:00Z')
 
-describe('odds: copies and several boosters', () => {
-  it('packsToCollect with one copy each equals packsToComplete', () => {
-    const rates = [0.04, 0.0166, 0.06]
-    expect(packsToCollect(rates.map(rate => ({ rate, copies: 1 })), 0.5)).toBe(packsToComplete(rates, 0.5))
+/** Exact pmf of Bin(n, p) (small n), for brute-force checks. */
+function binomPmf(n: number, p: number): number[] {
+  const out: number[] = []
+  for (let x = 0; x <= n; x++) {
+    let c = 1
+    for (let i = 0; i < x; i++) c = (c * (n - i)) / (i + 1)
+    out.push(c * p ** x * (1 - p) ** (n - x))
+  }
+  return out
+}
+
+/** E[max(0, k − X)] by summing over the full distribution of X = Σ Bin(nᵢ, pᵢ). */
+function bruteShortfall(terms: { n: number; rate: number }[], k: number): number {
+  let pmf = [1]
+  for (const t of terms) {
+    const h = binomPmf(t.n, t.rate)
+    const next = new Array(pmf.length + h.length - 1).fill(0)
+    pmf.forEach((a, i) => h.forEach((b, j) => (next[i + j] += a * b)))
+    pmf = next
+  }
+  return pmf.reduce((s, p, x) => s + p * Math.max(0, k - x), 0)
+}
+
+/** E_rem(n) for one booster, for checking the stop condition from outside. */
+const eRem = (needs: SetNeed[], n: number) => needs.reduce((s, c) => s + c.cost * expectedShortfall([{ n, rate: c.boosters[0][1] }], c.copies), 0)
+
+describe('expected shortfall E[max(0, k − X)]', () => {
+  it('k = 1 is P(X = 0) = (1 − p)^n; k = 2 has the closed form 2(1−p)^n + n·p·(1−p)^(n−1)', () => {
+    expect(expectedShortfall([{ n: 50, rate: 0.02 }], 1)).toBeCloseTo(0.98 ** 50, 12)
+    const p = 0.0166
+    for (const n of [0, 1, 10, 120, 500]) {
+      expect(expectedShortfall([{ n, rate: p }], 2)).toBeCloseTo(2 * (1 - p) ** n + n * p * (1 - p) ** Math.max(0, n - 1), 12)
+    }
   })
 
-  it('two copies need more packs than one', () => {
-    expect(packsToCollect([{ rate: 0.0166, copies: 2 }], 0.5)).toBeGreaterThan(packsToCollect([{ rate: 0.0166, copies: 1 }], 0.5))
-    // Median of the 2nd success of p=1/60: ~100 packs.
-    expect(packsToCollect([{ rate: 1 / 60, copies: 2 }], 0.5)).toBe(101)
+  it('matches a brute-force sum over the whole distribution, copies 1-3, several boosters', () => {
+    const cases = [
+      { terms: [{ n: 30, rate: 0.05 }], k: 2 },
+      { terms: [{ n: 12, rate: 0.1 }, { n: 25, rate: 0.03 }], k: 2 },
+      { terms: [{ n: 40, rate: 0.02 }, { n: 7, rate: 0.2 }, { n: 0, rate: 0.5 }], k: 3 },
+      { terms: [{ n: 3, rate: 0.4 }], k: 5 },
+    ]
+    for (const { terms, k } of cases) expect(expectedShortfall(terms, k)).toBeCloseTo(bruteShortfall(terms, k), 12)
   })
 
-  it('one booster across groups is the single-booster answer; two boosters need more than either alone', () => {
-    const a = [{ rate: 0.0166, copies: 2 }]
-    const b = [{ rate: 0.04, copies: 1 }]
-    expect(packsAcrossBoosters([a, []], 0.5)).toEqual([packsToCollect(a, 0.5), 0])
-    const [na, nb] = packsAcrossBoosters([a, b], 0.5)
-    expect(na).toBeGreaterThanOrEqual(packsToCollect(a, 0.5))
-    expect(nb).toBeGreaterThanOrEqual(packsToCollect(b, 0.5))
-    // The split reaches the joint target and is tight: one pack fewer anywhere misses it.
-    const p = (n: number, rate: number, k: number) => 1 - Array.from({ length: k }, (_, j) => {
-      let c = 1
-      for (let i = 0; i < j; i++) c = (c * (n - i)) / (i + 1)
-      return c * rate ** j * (1 - rate) ** (n - j)
-    }).reduce((s, v) => s + v, 0)
-    expect(p(na, 0.0166, 2) * p(nb, 0.04, 1)).toBeGreaterThanOrEqual(0.5)
-    expect(p(na - 1, 0.0166, 2) * p(nb, 0.04, 1)).toBeLessThan(0.5)
-    expect(p(na, 0.0166, 2) * p(nb - 1, 0.04, 1)).toBeLessThan(0.5)
+  it('edge cases: no copies, no packs, rate 0 or 1, huge n', () => {
+    expect(expectedShortfall([{ n: 10, rate: 0.1 }], 0)).toBe(0)
+    expect(expectedShortfall([], 2)).toBe(2)
+    expect(expectedShortfall([{ n: 100, rate: 0 }], 2)).toBe(2)
+    expect(expectedShortfall([{ n: 1, rate: 1 }], 2)).toBe(1)
+    expect(expectedShortfall([{ n: 5, rate: 1 }], 2)).toBe(0)
+    const huge = expectedShortfall([{ n: 1e9, rate: 1e-6 }], 2)
+    expect(huge).toBeGreaterThanOrEqual(0)
+    expect(huge).toBeLessThan(1e-12)
+  })
+})
+
+describe('planSet: open packs until the points earned cover the rest', () => {
+  it('stops at the smallest n with 5·n ≥ E_rem(n), and reports E_rem there as points spent', () => {
+    const needs: SetNeed[] = [{ cost: 500, copies: 2, boosters: [[0, 0.0166]] }, { cost: 35, copies: 2, boosters: [[0, 0.06]] }]
+    const { packs: [n], points } = planSet(needs, 1)
+    expect(PACK_POINTS_PER_PACK * n).toBeGreaterThanOrEqual(eRem(needs, n))
+    expect(PACK_POINTS_PER_PACK * (n - 1)).toBeLessThan(eRem(needs, n - 1))
+    expect(points).toBeCloseTo(eRem(needs, n), 9)
+    // Fewer packs than buying both copies outright with points (1,070 points = 214 packs).
+    expect(n).toBeLessThan((2 * 500 + 2 * 35) / PACK_POINTS_PER_PACK)
+  })
+
+  it('splits greedily: packs go where they cut the remaining points most', () => {
+    // An ex only in booster 1, a common in both: almost every pack goes to booster 1.
+    const needs: SetNeed[] = [
+      { cost: 500, copies: 2, boosters: [[1, 0.0166]] },
+      { cost: 35, copies: 1, boosters: [[0, 0.05], [1, 0.05]] },
+    ]
+    const { packs } = planSet(needs, 2)
+    expect(packs[1]).toBeGreaterThan(packs[0])
+    const n = packs[0] + packs[1]
+    const rem = needs.reduce((s, c) => s + c.cost * expectedShortfall(c.boosters.map(([i, rate]) => ({ n: packs[i], rate })), c.copies), 0)
+    expect(PACK_POINTS_PER_PACK * n).toBeGreaterThanOrEqual(rem)
+  })
+
+  it('nothing needed: 0 packs, 0 points; degenerate inputs stay finite and fast', () => {
+    expect(planSet([], 2)).toEqual({ packs: [0, 0], points: 0 })
+    expect(planSet([{ cost: 500, copies: 0, boosters: [[0, 0.01]] }], 1)).toEqual({ packs: [0], points: 0 })
+    const t = performance.now()
+    // A crown at a near-zero rate: you open ~1,000 packs (2 × 2,500 points) and buy both.
+    const rare = planSet([{ cost: 2500, copies: 2, boosters: [[0, 1e-9]] }], 1)
+    expect(rare.packs[0]).toBe(1000)
+    expect(rare.points).toBeLessThanOrEqual(5000)
+    // Past 4,096 packs the steps grow (1/64 of the count): within ~2% of the exact 10,000.
+    const huge = planSet([{ cost: 2500, copies: 20, boosters: [[0, 1e-9]] }], 1)
+    expect(huge.packs[0]).toBeGreaterThanOrEqual(10_000)
+    expect(huge.packs[0]).toBeLessThan(10_200)
+    // Very many copies of a cheap card at rate 1: a handful of packs.
+    expect(planSet([{ cost: 35, copies: 3, boosters: [[0, 1]] }], 1).packs[0]).toBeLessThanOrEqual(3)
+    expect(performance.now() - t).toBeLessThan(2000)
   })
 })
 
 describe('deckCost', () => {
   const live = [entry({})]
 
-  it('raw cost prices every copy from packs, with pack points as the alternative', () => {
-    const cost = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE)
-    expect(cost.freeCopies).toBe(0)
-    expect(cost.points).toBe(2 * PACK_POINT_COST.RR + 2 * PACK_POINT_COST.U)
-    expect(cost.packs).toBe(packsAcrossBoosters([[{ rate: 0.0166, copies: 2 }], [{ rate: 0.04, copies: 2 }]], 0.5).reduce((a, b) => a + b))
-    expect(cost.bestPack?.label).toBe('Mega Rising — Mega Gyarados')
+  it('one set alone: total packs = that set\'s plan; best pack = its booster', () => {
+    const cost = deckCost([['B1-073', 2], ['B1-071', 2]], TABLE)
+    const plan = planSet([{ cost: PACK_POINT_COST.RR, copies: 2, boosters: [[0, 0.0166]] }, { cost: PACK_POINT_COST.C, copies: 2, boosters: [[0, 0.06]] }], 1)
+    expect(cost.packs).toBe(plan.packs[0])
+    expect(cost.points).toBeCloseTo(plan.points, 9)
+    expect(cost.bestPack).toMatchObject({ label: 'Mega Rising — Mega Gyarados', packs: plan.packs[0] })
   })
 
-  it('subtracts a partial free quantity: 2 Rare Candy, 1 free from missions → 1 to pull', () => {
+  it('expansions are independent: a deck with cards from 2 sets needs packs (and points) in each', () => {
+    const both = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE)
+    const b1 = deckCost([['B1-073', 2]], TABLE)
+    const a3 = deckCost([['A3-144', 2]], TABLE)
+    expect(both.sets.map(s => s.set)).toEqual(['B1', 'A3'])
+    expect(both.sets.every(s => s.packs > 0)).toBe(true)
+    expect(both.packs).toBe(b1.packs + a3.packs)
+    expect(both.points).toBeCloseTo(b1.points + a3.points, 9)
+    expect(both.sets[0]).toMatchObject({ packs: b1.packs, boosters: [{ key: 'B1|Mega Gyarados', packs: b1.packs }] })
+  })
+
+  it('subtracts a partial free quantity: 2 Rare Candy, 1 free from missions → 1 to get', () => {
     const cost = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE, { free: live })
     const candy = cost.rows.find(r => r.key === 'A3-144')!
     expect(candy).toMatchObject({ copies: 2, free: 1, need: 1 })
     expect(cost.freeCopies).toBe(1)
-    expect(cost.points).toBe(2 * PACK_POINT_COST.RR + PACK_POINT_COST.U)
     const raw = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE)
     expect(cost.packs).toBeLessThan(raw.packs)
-    expect(freeCardLines(cost)).toEqual([{ name: 'Rare Candy', copies: 1, source: 'Solo battle missions', until: 'Jan 27', url: MISSION_URL }])
+    expect(packsSaved(raw, cost)).toBe(raw.packs - cost.packs)
+    expect(freeNowGroups(cost)).toEqual([{ cards: ['Rare Candy ×1'], source: 'Solo battle missions', until: 'Jan 27', url: MISSION_URL }])
+  })
+
+  it('"Free now" groups by source with short labels, time-limited first', () => {
+    const shop = entry({ id: 'P-A-005', name: 'Poké Ball', quantity: null, sourceType: 'shop', source: 'Shop', short: 'shop', start: null, end: null, url: 'x' })
+    const sab = entry({ short: 'solo battles', quantity: 2 })
+    const groups = freeNowGroups(deckCost([['A2b-111', 2], ['A3-144', 2]], TABLE, { free: [shop, sab] }))
+    expect(groups.map(formatFreeNowGroup)).toEqual(['Rare Candy (solo battles, until Jan 27)', 'Poké Ball (shop)'])
   })
 
   it('never frees more copies than the deck runs, and adds up two sources', () => {
@@ -98,16 +191,35 @@ describe('deckCost', () => {
   })
 
   it('Trainers match free entries by name in any printing; Pokémon only by id', () => {
-    const shop = entry({ id: 'P-A-005', name: 'Poké Ball', quantity: null, sourceType: 'shop', source: 'Shop (2 Shop Tickets)', start: null, end: null })
+    const shop = entry({ id: 'P-A-005', name: 'Poké Ball', quantity: null, sourceType: 'shop', source: 'Shop', start: null, end: null })
     expect(deckCost([['A2b-111', 2]], TABLE, { free: [shop] }).rows[0]).toMatchObject({ free: 2, need: 0 })
     const otherFroakie = entry({ id: 'A1-087', name: 'Froakie', quantity: 2 })
     expect(deckCost([['B1-071', 2]], TABLE, { free: [otherFroakie] }).rows[0].free).toBe(0)
   })
 
-  it('a fully free deck costs 0 packs and 0 points, with no best pack', () => {
+  it('a fully free deck costs 0 packs and 0 points, with no best pack and no sets', () => {
     const free = [entry({ quantity: 2 }), entry({ id: 'B1-073', name: 'Greninja ex', quantity: 2 })]
     const cost = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE, { free })
-    expect(cost).toMatchObject({ packs: 0, points: 0, bestPack: null, freeCopies: 4 })
+    expect(cost).toMatchObject({ packs: 0, points: 0, bestPack: null, freeCopies: 4, sets: [] })
+    expect(formatFreeTime(cost.packs)).toBe('no packs needed')
+  })
+
+  it('cheap cards cost few packs: a common pair is a couple of weeks at most, far below an ex pair', () => {
+    const commons = deckCost([['B1-071', 2]], TABLE)
+    expect(commons.packs).toBeLessThanOrEqual((2 * PACK_POINT_COST.C) / PACK_POINTS_PER_PACK)
+    expect(commons.packs).toBeLessThan(FREE_PACKS_PER_WEEK * 2)
+    expect(commons.packs * 5).toBeLessThan(deckCost([['B1-073', 2]], TABLE).packs)
+  })
+
+  it('free cards never make the deck cost more (savings ≥ 0)', () => {
+    const lists: [string, number][][] = [[['B1-073', 2], ['A3-144', 2]], [['A3-144', 1]], [['B1-071', 2], ['A2b-111', 1]]]
+    for (const list of lists) {
+      const raw = deckCost(list, TABLE)
+      const withFree = deckCost(list, TABLE, { free: [entry({ quantity: 2 })] })
+      expect(withFree.packs).toBeLessThanOrEqual(raw.packs)
+      expect(packsSaved(raw, withFree)).toBeGreaterThanOrEqual(0)
+    }
+    expect(packsSaved({ packs: 10 } as DeckCost, { packs: 12 } as DeckCost)).toBe(0)
   })
 
   it('missing-only: a tracked card counts as one copy, not on top of a free one', () => {
@@ -120,11 +232,26 @@ describe('deckCost', () => {
     expect(deckCost(list, TABLE, { free: live, owned: new Set() }).packs).toBe(noCollection.packs)
   })
 
-  it('cards in no booster are listed, not priced', () => {
+  it('cards in no booster are listed, not priced (the exchange only sells booster cards)', () => {
     const cost = deckCost([["name:Serena's Choice", 1], ['A3-144', 1]], TABLE)
     expect(cost.notInPacks.map(r => r.name)).toEqual(["Serena's Choice"])
-    expect(cost.points).toBe(PACK_POINT_COST.U)
+    expect(cost.sets.map(s => s.set)).toEqual(['A3'])
     expect(isFinite(cost.packs)).toBe(true)
+  })
+})
+
+describe('formatFreeTime: packs on the free timer (2 a day, 14 a week)', () => {
+  it('weeks, rounded, up to 104; then years with one decimal', () => {
+    expect(FREE_PACKS_PER_WEEK).toBe(14)
+    expect(formatFreeTime(0)).toBe('no packs needed')
+    expect(formatFreeTime(5)).toBe('under a week of free daily packs')
+    expect(formatFreeTime(14)).toBe('about 1 week of free daily packs')
+    expect(formatFreeTime(20)).toBe('about 1 week of free daily packs')
+    expect(formatFreeTime(21)).toBe('about 2 weeks of free daily packs')
+    expect(formatFreeTime(126)).toBe('about 9 weeks of free daily packs')
+    expect(formatFreeTime(104 * 14)).toBe('about 104 weeks of free daily packs')
+    expect(formatFreeTime(105 * 14)).toBe('about 2.0 years of free daily packs')
+    expect(formatFreeTime(2000)).toBe('about 2.7 years of free daily packs')
   })
 })
 
