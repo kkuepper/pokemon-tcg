@@ -1,0 +1,854 @@
+{
+ "$comment": "Cards you can get without opening packs, and rental decks. How to update: docs/free-cards.md. Times are UTC; start inclusive, end exclusive, null = no limit. quantity null = bought per copy (shop), so it covers every copy a deck runs.",
+ "checked": "2026-12-02",
+ "freeCards": [
+  {
+   "id": "A1-225",
+   "name": "Sabrina",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-10-30T00:00:00Z",
+   "end": "2027-01-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2b-071",
+   "name": "Red",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-10-30T00:00:00Z",
+   "end": "2027-01-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2-148",
+   "name": "Rocky Helmet",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-10-30T00:00:00Z",
+   "end": "2027-01-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A3-144",
+   "name": "Rare Candy",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-10-30T00:00:00Z",
+   "end": "2027-01-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B2-154",
+   "name": "Starting Plains",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-10-30T00:00:00Z",
+   "end": "2027-01-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-001",
+   "name": "Potion",
+   "quantity": null,
+   "sourceType": "shop",
+   "source": "Shop (2 Shop Tickets)",
+   "event": "Promo-A shop cards",
+   "start": null,
+   "end": null,
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-002",
+   "name": "X Speed",
+   "quantity": null,
+   "sourceType": "shop",
+   "source": "Shop (2 Shop Tickets)",
+   "event": "Promo-A shop cards",
+   "start": null,
+   "end": null,
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-003",
+   "name": "Hand Scope",
+   "quantity": null,
+   "sourceType": "shop",
+   "source": "Shop (2 Shop Tickets)",
+   "event": "Promo-A shop cards",
+   "start": null,
+   "end": null,
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-004",
+   "name": "Pokédex",
+   "quantity": null,
+   "sourceType": "shop",
+   "source": "Shop (2 Shop Tickets)",
+   "event": "Promo-A shop cards",
+   "start": null,
+   "end": null,
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-005",
+   "name": "Poké Ball",
+   "quantity": null,
+   "sourceType": "shop",
+   "source": "Shop (2 Shop Tickets)",
+   "event": "Promo-A shop cards",
+   "start": null,
+   "end": null,
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-006",
+   "name": "Red Card",
+   "quantity": null,
+   "sourceType": "shop",
+   "source": "Shop (2 Shop Tickets)",
+   "event": "Promo-A shop cards",
+   "start": null,
+   "end": null,
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-007",
+   "name": "Professor's Research",
+   "quantity": null,
+   "sourceType": "shop",
+   "source": "Shop (2 Shop Tickets)",
+   "event": "Promo-A shop cards",
+   "start": null,
+   "end": null,
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)"
+  },
+  {
+   "id": "A1-225",
+   "name": "Sabrina",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2-147",
+   "name": "Giant Cape",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2-148",
+   "name": "Rocky Helmet",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2b-071",
+   "name": "Red",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-225",
+   "name": "Copycat",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-223",
+   "name": "May",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2-147",
+   "name": "Giant Cape",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A1-223",
+   "name": "Giovanni",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A3-144",
+   "name": "Rare Candy",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2-150",
+   "name": "Cyrus",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A1a-068",
+   "name": "Leaf",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-29T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2-147",
+   "name": "Giant Cape",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-29T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A1-225",
+   "name": "Sabrina",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-29T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A3-144",
+   "name": "Rare Candy",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-29T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2b-071",
+   "name": "Red",
+   "quantity": 1,
+   "sourceType": "mission",
+   "source": "Solo battle missions",
+   "event": "Handy Card Collection Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-29T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A3b-010",
+   "name": "Torkoal",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A4-032",
+   "name": "Magby",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A4a-010",
+   "name": "Entei ex",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-033",
+   "name": "Torchic",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-034",
+   "name": "Combusken",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-036",
+   "name": "Mega Blaziken ex",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A3-144",
+   "name": "Rare Candy",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-005",
+   "name": "Poké Ball",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-217",
+   "name": "Flame Patch",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A1a-068",
+   "name": "Leaf",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2-150",
+   "name": "Cyrus",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A3-155",
+   "name": "Lillie",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-007",
+   "name": "Professor's Research",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-223",
+   "name": "May",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Blaziken ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-01-30T00:00:00Z",
+   "end": "2026-04-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A1-047",
+   "name": "Moltres ex",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-047",
+   "name": "Turtonator",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1a-014",
+   "name": "Mega Charizard Y ex",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B2-027",
+   "name": "Hearthflame Mask Ogerpon",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B2b-007",
+   "name": "Charmander",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B2b-008",
+   "name": "Charmeleon",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-005",
+   "name": "Poké Ball",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-217",
+   "name": "Flame Patch",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A1-225",
+   "name": "Sabrina",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A1a-068",
+   "name": "Leaf",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A3-155",
+   "name": "Lillie",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-007",
+   "name": "Professor's Research",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-225",
+   "name": "Copycat",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Charizard Y ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-04-29T00:00:00Z",
+   "end": "2026-07-30T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A4-101",
+   "name": "Tyrogue",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-124",
+   "name": "Hitmonchan ex",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B2-092",
+   "name": "Falinks",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B3-079",
+   "name": "Riolu",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B3-081",
+   "name": "Mega Lucario ex",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-002",
+   "name": "X Speed",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-005",
+   "name": "Poké Ball",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "A2-150",
+   "name": "Cyrus",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "P-A-007",
+   "name": "Professor's Research",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B1-225",
+   "name": "Copycat",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B3-149",
+   "name": "Korrina",
+   "quantity": 1,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  },
+  {
+   "id": "B3-154",
+   "name": "Arena of Antiquity",
+   "quantity": 2,
+   "sourceType": "elite_gift",
+   "source": "Elite Deck Gift (Mega Lucario ex)",
+   "event": "Elite Deck Gift Missions",
+   "start": "2026-07-31T00:00:00Z",
+   "end": "2026-10-28T00:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)"
+  }
+ ],
+ "rentals": [
+  {
+   "deck": "Pikachu ex Deck",
+   "set": "C1",
+   "setName": "Dual Fusion",
+   "highlightCardIds": [
+    "C1-043"
+   ],
+   "highlightNames": [
+    "Pikachu ex"
+   ],
+   "start": "2026-10-29T00:00:00Z",
+   "end": "2026-12-16T01:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Dual_Fusion_(TCG_Pocket)"
+  },
+  {
+   "deck": "Mega Mewtwo X ex Deck",
+   "set": "C1",
+   "setName": "Dual Fusion",
+   "highlightCardIds": [
+    "C1-056"
+   ],
+   "highlightNames": [
+    "Mega Mewtwo X ex"
+   ],
+   "start": "2026-10-29T00:00:00Z",
+   "end": "2026-12-16T01:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Dual_Fusion_(TCG_Pocket)"
+  },
+  {
+   "deck": "Mega Greninja ex Deck",
+   "set": "C1",
+   "setName": "Dual Fusion",
+   "highlightCardIds": [
+    "C1-042"
+   ],
+   "highlightNames": [
+    "Mega Greninja ex"
+   ],
+   "start": "2026-10-29T00:00:00Z",
+   "end": "2026-12-16T01:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Dual_Fusion_(TCG_Pocket)"
+  },
+  {
+   "deck": "Mega Tyranitar ex Deck",
+   "set": "C1",
+   "setName": "Dual Fusion",
+   "highlightCardIds": [
+    "C1-085"
+   ],
+   "highlightNames": [
+    "Mega Tyranitar ex"
+   ],
+   "start": "2026-10-29T00:00:00Z",
+   "end": "2026-12-16T01:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Dual_Fusion_(TCG_Pocket)"
+  },
+  {
+   "deck": "Honey Gather Deck",
+   "set": "C1",
+   "setName": "Dual Fusion",
+   "highlightCardIds": [
+    "C1-015"
+   ],
+   "highlightNames": [
+    "Ribombee"
+   ],
+   "start": "2026-10-29T00:00:00Z",
+   "end": "2026-12-16T01:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Dual_Fusion_(TCG_Pocket)"
+  },
+  {
+   "deck": "Rabbit Jumping Deck",
+   "set": "C1",
+   "setName": "Dual Fusion",
+   "highlightCardIds": [
+    "C1-023"
+   ],
+   "highlightNames": [
+    "Raboot"
+   ],
+   "start": "2026-10-29T00:00:00Z",
+   "end": "2026-12-16T01:00:00Z",
+   "url": "https://bulbapedia.bulbagarden.net/wiki/Dual_Fusion_(TCG_Pocket)"
+  },
+  {
+   "deck": "Lugia ex Deck",
+   "set": "C2",
+   "setName": "Legend of the Silver Ocean",
+   "highlightCardIds": [],
+   "highlightNames": [
+    "Lugia ex"
+   ],
+   "start": "2026-12-16T01:00:00Z",
+   "end": "2027-01-28T00:59:00Z",
+   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-coming-soon"
+  },
+  {
+   "deck": "Mega Delphox ex Deck",
+   "set": "C2",
+   "setName": "Legend of the Silver Ocean",
+   "highlightCardIds": [],
+   "highlightNames": [
+    "Mega Delphox ex"
+   ],
+   "start": "2026-12-16T01:00:00Z",
+   "end": "2027-01-28T00:59:00Z",
+   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-coming-soon"
+  },
+  {
+   "deck": "Grimsley Deck",
+   "set": "C2",
+   "setName": "Legend of the Silver Ocean",
+   "highlightCardIds": [],
+   "highlightNames": [
+    "Grimsley"
+   ],
+   "start": "2026-12-16T01:00:00Z",
+   "end": "2027-01-28T00:59:00Z",
+   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-coming-soon"
+  }
+ ]
+}
