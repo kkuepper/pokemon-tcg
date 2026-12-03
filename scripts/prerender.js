@@ -89,6 +89,34 @@ export function stripStructuredData(html) {
   return html.replace(STRUCTURED_DATA, '')
 }
 
+const BUILD_TIME_META = /[ \t]*<meta\s+name="build-time"\s+content="(\d+)"\s*\/?>\r?\n?/
+
+/**
+ * The build's __BUILD_TIME__ from the <meta name="build-time"> tag vite.config.ts
+ * adds to the built index.html, and the HTML without that tag.
+ */
+export function takeBuildTime(html) {
+  const match = html.match(BUILD_TIME_META)
+  return { buildTime: match ? match[1] : null, html: html.replace(BUILD_TIME_META, '') }
+}
+
+/** Site base path, '/pokemon-tcg/'. */
+const BASE_PATH = `${new URL(SITE_URL).pathname.replace(/\/$/, '')}/`
+
+/**
+ * <link rel="preload"> for meta-decks-summary.json, with the same ?v= the
+ * client's fetch uses (useMetaDecks.ts), so the request starts while the
+ * module script loads and the fetch reuses it. crossorigin matches fetch()'s
+ * default CORS mode; without it the preload would not be reused.
+ */
+export function metaDecksPreload(buildTime) {
+  return `<link rel="preload" as="fetch" crossorigin href="${BASE_PATH}meta-decks-summary.json?v=${buildTime}" />`
+}
+
+function addToHead(html, tag) {
+  return replaceOnce(html, /[ \t]*<\/head>/, `    ${tag}\n  </head>`, '</head>')
+}
+
 /** Every route that gets a prerendered file, home first. */
 export function routesFor(cards) {
   return [HOME_META, ...STATIC_PAGES, ...uniqueCards(cards).map(cardMeta)]
@@ -142,7 +170,10 @@ function distFileFor(distDir, url) {
  * @param redirects old card slugs to redirect ({ from, id }, slugRedirects.js)
  */
 export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn }) {
-  const template = readFileSync(join(distDir, 'index.html'), 'utf8')
+  const { buildTime, html: template } = takeBuildTime(readFileSync(join(distDir, 'index.html'), 'utf8'))
+  // Without the build's ?v= the preload URL wouldn't match the fetch and the
+  // file would be downloaded twice, so skip it.
+  if (!buildTime) warn('⚠ no <meta name="build-time"> in index.html — /meta-decks gets no preload link')
   const written = []
   const missingImages = []
   for (const listed of routesFor(cards)) {
@@ -154,7 +185,8 @@ export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG
       route = { ...route, image: undefined }
     }
     const body = bodies.get(route.path)
-    const html = body ? injectBody(applyMeta(template, route), body) : applyMeta(template, route)
+    let html = body ? injectBody(applyMeta(template, route), body) : applyMeta(template, route)
+    if (route.path === '/meta-decks' && buildTime) html = addToHead(html, metaDecksPreload(buildTime))
     if (route.path === '/') {
       writeFileSync(join(distDir, 'index.html'), html)
       written.push('index.html')

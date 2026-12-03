@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { applyMeta, escapeHtml, injectBody, loadRenderer, prerender, renderBodies, routesFor } from './prerender.js'
+import { applyMeta, escapeHtml, injectBody, loadRenderer, prerender, renderBodies, routesFor, takeBuildTime } from './prerender.js'
 import * as seo from './seoMeta.js'
 import * as app from '../src/utils/pageMeta.ts'
 import { RARITY_LABELS } from '../src/types/card.ts'
@@ -26,6 +26,7 @@ const TEMPLATE = `<!doctype html>
     { "@context": "https://schema.org", "@type": "WebApplication", "name": "Home" }
     </script>
     <script type="module" src="/pokemon-tcg/assets/index-abc.js"></script>
+    <meta name="build-time" content="1764000000000">
   </head>
   <body><div id="app"></div></body>
 </html>
@@ -245,6 +246,32 @@ describe('prerender', () => {
     const html = readFileSync(join(dist, 'privacy', 'index.html'), 'utf8')
     expect(html).toContain('<script type="module" src="/pokemon-tcg/assets/index-abc.js"></script>')
     expect(html).toContain('<div id="app"></div>')
+  })
+
+  it('preloads meta-decks-summary.json on /meta-decks only, with the client\'s ?v= and base path', () => {
+    const warnings = []
+    prerender({ distDir: dist, cards: CARDS, redirects: [], warn: (m) => warnings.push(m) })
+    const preload = '<link rel="preload" as="fetch" crossorigin href="/pokemon-tcg/meta-decks-summary.json?v=1764000000000" />'
+    for (const file of ['meta-decks/index.html', 'meta-decks.html']) {
+      const html = readFileSync(join(dist, file), 'utf8')
+      expect(html.split(preload)).toHaveLength(2)
+      expect(html).toMatch(new RegExp(`${preload.replace(/[.?]/g, '\\$&')}\n  </head>`))
+    }
+    for (const file of ['index.html', 'tracker/index.html', 'privacy/index.html', 'charizard-ex-a1-025/index.html']) {
+      const html = readFileSync(join(dist, file), 'utf8')
+      expect(html, file).not.toContain('rel="preload"')
+      expect(html, file).not.toContain('build-time')
+    }
+    expect(readFileSync(join(dist, 'meta-decks', 'index.html'), 'utf8')).not.toContain('build-time')
+    expect(warnings).toEqual([])
+  })
+
+  it('skips the preload with a warning when the build time is missing', () => {
+    writeFileSync(join(dist, 'index.html'), takeBuildTime(TEMPLATE).html)
+    const warnings = []
+    prerender({ distDir: dist, cards: CARDS, redirects: [], warn: (m) => warnings.push(m) })
+    expect(readFileSync(join(dist, 'meta-decks', 'index.html'), 'utf8')).not.toContain('rel="preload"')
+    expect(warnings).toEqual([expect.stringContaining('build-time')])
   })
 
   it('fails loudly when the template is missing a tag', () => {

@@ -6,6 +6,7 @@ import posthog from 'posthog-js'
 import { hasAnalyticsConsent, installGaPageViews, loadAnalytics } from './analytics'
 import { INITIAL_CARD_KEY, readPrerenderedCard } from './utils/initialCard'
 import { loadMetaDeckSummary } from './composables/useMetaDecks'
+import { settleWithin } from './utils/settleWithin'
 
 installGaPageViews(router)
 if (hasAnalyticsConsent()) loadAnalytics()
@@ -42,10 +43,18 @@ app.config.errorHandler = (err) => {
 //
 // /meta-decks: the deck list isn't inlined (it would duplicate the body), so
 // on a prerendered page we fetch meta-decks-summary.json first and mount once
-// it's in; the first render then shows the same list. If the fetch fails we
-// mount anyway and the page shows its error state.
+// it's in; the first render then shows the same list. The prerendered page
+// preloads that file (scripts/prerender.js), so it's usually in by now. If the
+// fetch fails we mount anyway and the page shows its error state. If it stalls
+// we mount after META_DECKS_WAIT_MS anyway: the view shows its loading state
+// and fills in when the same request completes.
+const META_DECKS_WAIT_MS = 3000
 const prerendered = document.getElementById('app')?.hasChildNodes() ?? false
 router
   .isReady()
-  .then(() => (prerendered && router.currentRoute.value.path === '/meta-decks' ? loadMetaDeckSummary() : undefined))
+  .then(() =>
+    prerendered && router.currentRoute.value.path === '/meta-decks'
+      ? settleWithin(loadMetaDeckSummary(), META_DECKS_WAIT_MS)
+      : undefined,
+  )
   .finally(() => app.mount('#app'))
