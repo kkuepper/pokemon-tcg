@@ -1,8 +1,13 @@
+import type { BuildListEntry, CostTable } from '../utils/deckCost'
+
 export interface MetaCardRef {
   name: string
   cardId?: string
   imageSet?: string
   imageNum?: number
+  /** Key cards only: share of lists running the card, and copies when they do. */
+  listRate?: number
+  avgCount?: number
 }
 
 export interface MetaDeckOtherCard extends MetaCardRef {
@@ -73,7 +78,15 @@ export interface MetaDeckKeyCard extends Omit<MetaCardRef, 'cardId'> {
 export type MetaDeckListItem = Pick<
   MetaDeck,
   'id' | 'name' | 'playShare' | 'winRate' | 'games' | 'deckEntries' | 'consistencyScore' | 'brickRiskScore' | 'consistencySample' | 'meetsSampleGate'
-> & { highlightCards: MetaDeckKeyCard[] }
+> & {
+  highlightCards: MetaDeckKeyCard[]
+  /** Core list for the cost: [key into costTable.cards, copies]. */
+  buildList?: BuildListEntry[]
+}
 
 /** public/meta-decks-summary.json: payload header fields plus the deck list. */
-export type MetaDeckSummary = Omit<MetaDecksPayload, 'decks' | 'docs'> & { decks: MetaDeckListItem[] }
+export type MetaDeckSummary = Omit<MetaDecksPayload, 'decks' | 'docs'> & {
+  decks: MetaDeckListItem[]
+  /** Cards and boosters the decks' build lists use (scripts/metaDeckSummary.js). */
+  costTable?: CostTable
+}
