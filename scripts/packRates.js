@@ -6,6 +6,8 @@
 //
 // All rates stay in percent, exactly as upstream ships them.
 
+import { isStandardSet } from '../src/utils/standardSet.js'
+
 /** Display/merge order of the pool keys a slot can contain. */
 export const POOL_KEY_ORDER = ['C', 'CF', 'U', 'UF', 'R', 'RF', 'RR', 'AR', 'SR', 'IM', 'S', 'SSR', 'UR']
 
@@ -132,12 +134,8 @@ export function buildPackRates(pullRates, setsData, { estimatedSets = new Set(),
   return { defaultSet: defaultSetCode(sets), sets }
 }
 
-/** Standard booster shape: 5 cards, cards 1-3 plain Commons. Deluxe packs (A4b, B4b) are not. */
-export function isStandardSet(set) {
-  const regular = set.packTypes?.find(p => p.name === 'Regular Pack')
-  if (!regular || regular.cards !== 5 || regular.slots.length !== 5) return false
-  return regular.slots.slice(0, 3).every(slot => Object.keys(slot).join() === 'C')
-}
+/** Standard booster shape (shared with the app's packRateTable.ts). */
+export { isStandardSet }
 
 /**
  * The set the odds table opens on: the newest set with published (not
