@@ -247,7 +247,7 @@ const SOURCES = [
             >
               <div class="flex items-stretch">
               <!-- Key cards link to their odds pages; the rest of the row expands the deck. -->
-              <div class="flex gap-1.5 shrink-0 pl-3 sm:pl-4 pt-3 items-start">
+              <div class="flex gap-1.5 shrink-0 pl-3 sm:pl-4 pt-3 items-center">
                 <component
                   :is="card.path ? RouterLink : 'div'"
                   v-for="(card, i) in deck.highlightCards"
@@ -271,10 +271,9 @@ const SOURCES = [
                   </div>
                 </component>
               </div>
-              <div class="flex-1 min-w-0">
               <button
                 type="button"
-                class="w-full text-left px-3 pt-3 pb-1 sm:px-4 hover:bg-gray-50/80 transition-colors"
+                class="flex-1 min-w-0 text-left px-3 pt-3 pb-1 sm:px-4 hover:bg-gray-50/80 transition-colors"
                 :aria-expanded="expandedId === deck.id"
                 @click="toggleExpand(deck.id)"
               >
@@ -289,8 +288,10 @@ const SOURCES = [
                   Win rate {{ formatPct(deck.winRate) }} · play share {{ formatPct(deck.playShare) }} · {{ deck.games }} games
                 </p>
               </button>
+              </div>
+              <!-- Full width under the key cards, so phones get the whole row for the numbers. -->
               <div v-if="costOf(deck)" class="px-3 sm:px-4 pb-3">
-                <dl class="mt-1 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-xs">
+                <dl class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1.5 text-xs">
                   <div>
                     <dt class="text-gray-500 uppercase tracking-wide text-[10px]">True F2P cost</dt>
                     <dd class="tabular-nums">
@@ -347,8 +348,6 @@ const SOURCES = [
                 <p v-if="costOf(deck)!.free.notInPacks.length" class="mt-1 text-[11px] text-gray-400">
                   Not in any booster, not counted: {{ costOf(deck)!.free.notInPacks.map(r => `${r.name} ×${r.need}`).join(', ') }}
                 </p>
-              </div>
-              </div>
               </div>
 
               <div
