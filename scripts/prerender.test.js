@@ -508,7 +508,7 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).toContain('Each one also shows its free-to-play cost after free cards.')
     expect(t).toContain('Current meta')
     expect(t).toContain('Cheapest to build')
-    expect(t).toMatch(/F2P: about \d+ weeks · Best pack: /)
+    expect(t).toMatch(/F2P: about \d+ weeks · Best pack — /)
     expect(t).toMatch(/about [\d,]+ packs · 9 in 10 need at most [\d,]+/)
     expect(t).toContain('Play share')
     expect(t).toContain('Win rate')

@@ -80,19 +80,6 @@ export function sortMetaDecks<T extends { playShare: number | null; winRate: num
 }
 
 /**
- * Optional computed description. The page uses Marketing's static copy in
- * siteMeta.json (current meta first, F2P cost second, ≤ 160 characters), so
- * this returns null unless a future computed line also fits.
- */
-export function metaDecksDescription(
-  _summary: MetaDeckSummary | null,
-  _now: Date,
-  _free: readonly FreeCardEntry[] = FREE_CARDS.freeCards,
-): string | null {
-  return null
-}
-
-/**
  * The simulated cost of every deck at `now`, with and without the live free
  * cards (shop cards always free), keyed by simulation key. The build stores it
  * in meta-decks-summary.json (costCache), so the page never runs the Monte
@@ -118,10 +105,10 @@ export function precomputeCosts(
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)))
 }
 
-export function metaDecksMeta(summary: MetaDeckSummary | null, now: Date): PageMeta {
+export function metaDecksMeta(summary: MetaDeckSummary | null, _now: Date): PageMeta {
   return {
     ...META_DECKS_META,
     title: metaDecksTitle(summary?.fetchedAt),
-    description: metaDecksDescription(summary, now) ?? META_DECKS_META.description,
+    description: META_DECKS_META.description,
   }
 }

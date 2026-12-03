@@ -230,6 +230,7 @@ describe('palmeta visitor consent', () => {
     expect(page).toContain('a.u')
     expect(page).toContain('deletes the visitor id')
     expect(page).toContain('An anonymous count of tracked cards is always sent. This count sends no card names or IDs and no visitor id.')
+    expect(page).toContain('An anonymous count of clicks and sort choices on Meta Decks is sent the same way.')
     expect(page).not.toContain('After you accept, an anonymous count')
     expect(page).toContain('removes those _ga cookies')
     expect(page).toContain('G-881GKMN0JQ')
