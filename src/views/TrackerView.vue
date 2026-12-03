@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, triggerRef, watch, type Directive } from 'vue'
-import { RouterLink } from 'vue-router'
 import { useCardDb } from '../composables/useCardDb'
 import { holdCardTrackedFlush, releaseCardTrackedFlush, setTrackedSource, useTracker } from '../composables/useTracker'
 import CardDetail from '../components/CardDetail.vue'
-import AuthButton from '../components/AuthButton.vue'
+import SiteHeader from '../components/SiteHeader.vue'
+import TrackerIntro from '../components/TrackerIntro.vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import PackOdds from '../components/PackOdds.vue'
 import BestPackPanel from '../components/BestPackPanel.vue'
@@ -554,25 +554,13 @@ onUnmounted(() => {
 <template>
   <div class="min-h-screen bg-gray-50" :class="{ 'select-none': gestureState !== 'idle' }">
 
-    <!-- Header (identical to Pack Odds) -->
-    <header class="bg-white border-b border-gray-200 shadow-sm">
-      <div class="max-w-6xl mx-auto px-4 py-4">
-        <div class="flex items-start justify-between gap-4">
-          <h1 class="text-xl font-bold text-gray-900">
-            Pokémon TCG Pocket Odds<span class="hidden sm:inline"> — Pack Odds Calculator</span>
-          </h1>
-          <nav class="flex items-center gap-1 text-sm font-medium shrink-0">
-            <RouterLink to="/tracker" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white">Tracker</RouterLink>
-            <RouterLink to="/meta-decks" class="px-3 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">Meta Decks</RouterLink>
-            <RouterLink to="/" class="px-3 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">Pack Odds</RouterLink>
-            <AuthButton />
-          </nav>
-        </div>
-        <p class="text-sm text-gray-500 mt-0.5">Track which cards you've already pulled.</p>
-      </div>
-    </header>
+    <SiteHeader active="tracker" subtitle="Track which cards you've already pulled." />
 
     <main class="max-w-6xl mx-auto px-4 py-6">
+      <!-- Page H1 and crawlable intro. Built-in data only, so it is the same in
+           the prerendered HTML and before/after cards.json loads. -->
+      <TrackerIntro class="mb-6" />
+
       <div v-if="loading" class="flex items-center justify-center h-40 text-gray-400 text-sm">
         Loading cards…
       </div>

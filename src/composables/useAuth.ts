@@ -22,10 +22,13 @@ export function useAuth(): AuthState {
   const user = ref<User | null>(null)
   const authLoading = ref(true)
 
-  onAuthStateChanged(auth, (u) => {
-    user.value = u
-    authLoading.value = false
-  })
+  // Not during the build-time prerender: no auth there, the button stays hidden as on first paint.
+  if (!import.meta.env.SSR) {
+    onAuthStateChanged(auth, (u) => {
+      user.value = u
+      authLoading.value = false
+    })
+  }
 
   async function signIn() {
     try { await signInWithPopup(auth, googleProvider) } catch (e) { console.error('Sign-in failed', e) }

@@ -2,19 +2,29 @@
 // GitHub Pages answers with HTTP 200 and page-specific <head> tags instead of
 // the 404.html SPA redirect.
 //
+// Home, /tracker, /meta-decks and card pages also get real body HTML inside #app: main() renders the
+// same Vue components the app uses (src/entry-server.ts through Vite's
+// ssrLoadModule + vue/server-renderer), so text and numbers can't drift from
+// what the app shows. Card pages inline their card as JSON so the client's
+// first render already shows it (/meta-decks: main.ts fetches its list first); main.ts then mounts over the static HTML
+// (a replace, not hydration) with an identical first frame. See main.ts.
+//
 //   dist/index.html             home page tags rewritten in place
 //   dist/<route>/index.html     one per static view and per card (without the
 //                               homepage WebApplication JSON-LD)
 //   dist/<route>.html           same content; GitHub Pages serves this for the
 //                               extensionless URL (/meta-decks) with a 200,
 //                               where the directory alone would 301 to /meta-decks/
+//   dist/<old-slug>.html,       redirect page for each renamed card URL in
+//   dist/<old-slug>/index.html  scripts/slugRedirects.js (not in the sitemap)
 //
 // Unknown routes still fall through to dist/404.html (copied from public/).
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
-import { cardMeta, HOME_META, pageUrl, STATIC_PAGES, uniqueCards } from './seoMeta.js'
+import { cardMeta, HOME_META, pageUrl, SITE_URL, STATIC_PAGES, uniqueCards } from './seoMeta.js'
+import { redirectHtml, redirectsFor, SLUG_REDIRECTS } from './slugRedirects.js'
 
 export function escapeHtml(value) {
   return value
@@ -79,16 +89,104 @@ export function stripStructuredData(html) {
   return html.replace(STRUCTURED_DATA, '')
 }
 
+const BUILD_TIME_META = /[ \t]*<meta\s+name="build-time"\s+content="(\d+)"\s*\/?>\r?\n?/
+
+/**
+ * The build's __BUILD_TIME__ from the <meta name="build-time"> tag vite.config.ts
+ * adds to the built index.html, and the HTML without that tag.
+ */
+export function takeBuildTime(html) {
+  const match = html.match(BUILD_TIME_META)
+  return { buildTime: match ? match[1] : null, html: html.replace(BUILD_TIME_META, '') }
+}
+
+/** Site base path, '/pokemon-tcg/'. */
+const BASE_PATH = `${new URL(SITE_URL).pathname.replace(/\/$/, '')}/`
+
+/**
+ * <link rel="preload"> for meta-decks-summary.json, with the same ?v= the
+ * client's fetch uses (useMetaDecks.ts), so the request starts while the
+ * module script loads and the fetch reuses it. crossorigin matches fetch()'s
+ * default CORS mode; without it the preload would not be reused.
+ */
+export function metaDecksPreload(buildTime) {
+  return `<link rel="preload" as="fetch" crossorigin href="${BASE_PATH}meta-decks-summary.json?v=${buildTime}" />`
+}
+
+function addToHead(html, tag) {
+  return replaceOnce(html, /[ \t]*<\/head>/, `    ${tag}\n  </head>`, '</head>')
+}
+
 /** Every route that gets a prerendered file, home first. */
 export function routesFor(cards) {
   return [HOME_META, ...STATIC_PAGES, ...uniqueCards(cards).map(cardMeta)]
 }
 
-export function prerender({ distDir, cards }) {
-  const template = readFileSync(join(distDir, 'index.html'), 'utf8')
+const APP_ROOT = /<div id="app"><\/div>/
+
+/**
+ * Put rendered app HTML inside the empty #app root, and an optional inline
+ * script (the prerendered card) right after it — before the deferred module
+ * script runs.
+ */
+export function injectBody(html, { app = '', script = '' } = {}) {
+  return replaceOnce(html, APP_ROOT, `<div id="app">${app}</div>${script}`, '<div id="app"></div>')
+}
+
+/** Static views with prerendered bodies (the privacy page stays an empty shell). */
+export const BODY_STATIC_PATHS = ['/tracker', '/meta-decks']
+
+/**
+ * Render home, /tracker, /meta-decks and every card page with
+ * `render(path, card, { metaDecks })` (entry-server's render).
+ * Card pages get `cardScript(card)`. /meta-decks is rendered from `metaDecks`
+ * (public/meta-decks-summary.json, which the client fetches before mounting;
+ * not inlined, so the list isn't sent twice). Without `metaDecks`, /meta-decks
+ * keeps an empty #app. Returns Map<path, { app, script? }>.
+ */
+export async function renderBodies(cards, { render, cardScript, metaDecks = null }) {
+  const bodies = new Map()
+  bodies.set(HOME_META.path, { app: await render(HOME_META.path, null) })
+  bodies.set('/tracker', { app: await render('/tracker', null) })
+  if (metaDecks) {
+    bodies.set('/meta-decks', { app: await render('/meta-decks', null, { metaDecks }) })
+  }
+  for (const card of uniqueCards(cards)) {
+    const { path } = cardMeta(card)
+    bodies.set(path, { app: await render(path, card), script: cardScript(card) })
+  }
+  return bodies
+}
+
+/** dist file behind an absolute site URL: …/pokemon-tcg/images/cards/A1/35.webp → dist/images/cards/A1/35.webp. */
+function distFileFor(distDir, url) {
+  if (!url.startsWith(`${SITE_URL}/`)) throw new Error(`prerender: image ${url} is not on ${SITE_URL}`)
+  return join(distDir, ...url.slice(SITE_URL.length + 1).split('/'))
+}
+
+/**
+ * @param bodies    optional Map<path, { app, script? }> of prerendered body HTML
+ *                  (renderBodies). Routes without an entry keep the empty #app.
+ * @param redirects old card slugs to redirect ({ from, id }, slugRedirects.js)
+ */
+export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn }) {
+  const { buildTime, html: template } = takeBuildTime(readFileSync(join(distDir, 'index.html'), 'utf8'))
+  // Without the build's ?v= the preload URL wouldn't match the fetch and the
+  // file would be downloaded twice, so skip it.
+  if (!buildTime) warn('⚠ no <meta name="build-time"> in index.html — /meta-decks gets no preload link')
   const written = []
-  for (const route of routesFor(cards)) {
-    const html = applyMeta(template, route)
+  const missingImages = []
+  for (const listed of routesFor(cards)) {
+    // og:image must be a file the site serves: drop it (and twitter:image)
+    // rather than point crawlers at a 404 when a card's art wasn't downloaded.
+    let route = listed
+    if (route.image && !existsSync(distFileFor(distDir, route.image))) {
+      missingImages.push(route.path)
+      route = { ...route, image: undefined }
+    }
+    const body = bodies.get(route.path)
+    let html = body ? injectBody(applyMeta(template, route), body) : applyMeta(template, route)
+    if (route.path === '/meta-decks' && buildTime) html = addToHead(html, metaDecksPreload(buildTime))
     if (route.path === '/') {
       writeFileSync(join(distDir, 'index.html'), html)
       written.push('index.html')
@@ -102,18 +200,78 @@ export function prerender({ distDir, cards }) {
     writeFileSync(join(distDir, `${name}.html`), page)
     written.push(`${name}/index.html`)
   }
+  if (missingImages.length > 0) {
+    const sample = missingImages.slice(0, 5).join(', ')
+    warn(`⚠ ${missingImages.length} page(s) without og:image, image file missing in dist: ${sample}${missingImages.length > 5 ? ', …' : ''}`)
+  }
+  // Written after the live pages and only for slugs no live page uses
+  // (redirectsFor), so a stub can never replace a real page.
+  for (const redirect of redirectsFor(cards, redirects, { warn })) {
+    const html = redirectHtml(redirect)
+    mkdirSync(join(distDir, redirect.from), { recursive: true })
+    writeFileSync(join(distDir, redirect.from, 'index.html'), html)
+    writeFileSync(join(distDir, `${redirect.from}.html`), html)
+    written.push(`${redirect.from}/index.html`)
+  }
   return written
 }
 
-function main() {
+/**
+ * Load src/entry-server.ts through Vite (same config, plugins and base path as
+ * the client build), in production mode so templates compile like the bundle
+ * (no comments, no dev-only code).
+ */
+export async function loadRenderer(root) {
+  // Vue's compiler and runtime pick prod/dev at load time; restore afterwards
+  // so a test process sharing this worker isn't switched to production.
+  const previousEnv = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+  try {
+    const { createServer } = await import('vite')
+    const server = await createServer({
+      root,
+      mode: 'production',
+      logLevel: 'error',
+      appType: 'custom',
+      server: { middlewareMode: true, hmr: false, ws: false },
+    })
+    const mod = await server.ssrLoadModule('/src/entry-server.ts')
+    return {
+      render: mod.render,
+      cardScript: mod.prerenderedCardScript,
+      close: () => server.close(),
+    }
+  } finally {
+    if (previousEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = previousEnv
+  }
+}
+
+async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const distDir = resolve(root, 'dist')
   const cardsPath = [join(distDir, 'cards.json'), resolve(root, 'public/cards.json')].find(existsSync)
   if (!cardsPath) throw new Error('prerender: cards.json not found in dist/ or public/')
   const cards = JSON.parse(readFileSync(cardsPath, 'utf8'))
-  const written = prerender({ distDir, cards })
-  console.log(`✓ Prerendered ${written.length} pages → dist/`)
+  const summaryPath = [join(distDir, 'meta-decks-summary.json'), resolve(root, 'public/meta-decks-summary.json')].find(existsSync)
+  const metaDecks = summaryPath ? JSON.parse(readFileSync(summaryPath, 'utf8')) : null
+  if (!metaDecks) console.warn('⚠ meta-decks-summary.json not found — /meta-decks keeps an empty body')
+  const started = Date.now()
+  const renderer = await loadRenderer(root)
+  let bodies
+  try {
+    bodies = await renderBodies(cards, { ...renderer, metaDecks })
+  } finally {
+    await renderer.close()
+  }
+  const written = prerender({ distDir, cards, bodies })
+  console.log(`✓ Prerendered ${written.length} pages (${bodies.size} with body HTML) → dist/ in ${((Date.now() - started) / 1000).toFixed(1)}s`)
 }
 
 const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-if (isDirectRun) main()
+if (isDirectRun) {
+  main().catch(err => {
+    console.error(err)
+    process.exit(1)
+  })
+}

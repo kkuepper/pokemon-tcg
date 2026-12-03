@@ -1,31 +1,32 @@
 <script setup lang="ts">
-import { ref, watch, watchEffect } from 'vue'
+import { computed, inject, ref, watch, watchEffect } from 'vue'
 import posthog from 'posthog-js'
 import { useRoute, useRouter } from 'vue-router'
 import { isMissionReward, type Card } from './types/card'
 import { useCardDb } from './composables/useCardDb'
 import { useTracker } from './composables/useTracker'
-import { cardToSlug } from './utils/slug'
+import { cardToSlug, slugToId } from './utils/slug'
 import { applyPageMeta, metaForAppRoute } from './utils/pageMeta'
+import { INITIAL_CARD_KEY, initialCardForSlug } from './utils/initialCard'
+import { HOME_LINKS, PACK_RATES } from './utils/oddsData'
 import CardSearch from './components/CardSearch.vue'
 import CardDetail from './components/CardDetail.vue'
 import PackOdds from './components/PackOdds.vue'
 import MultiPackSimulator from './components/MultiPackSimulator.vue'
 import CompleteTheSet from './components/CompleteTheSet.vue'
-import AuthButton from './components/AuthButton.vue'
+import SiteHeader from './components/SiteHeader.vue'
 import SiteFooter from './components/SiteFooter.vue'
+import OddsHome from './components/OddsHome.vue'
 
 const route = useRoute()
 const router = useRouter()
-const selectedCard = ref<Card | null>(null)
+// On a prerendered card page the card is known before cards.json loads (see
+// utils/initialCard.ts), so the first render already shows its odds.
+const selectedCard = ref<Card | null>(initialCardForSlug(route.params.slug, inject(INITIAL_CARD_KEY, null)))
 const targetPct = ref(50)
 const { cards, loading, search, setFilter, packFilter, rarityFilter, setNames } = useCardDb()
 const { isOwned, toggle } = useTracker()
-
-function slugToId(slug: string): string {
-  const parts = slug.split('-')
-  return parts.slice(-2).join('-')
-}
+const showRightColumn = computed(() => !!selectedCard.value || !!setFilter.value)
 
 // Resolve card from URL once DB is loaded (handles direct URL load)
 watch(
@@ -76,6 +77,7 @@ function onCardSelect(card: Card) {
 // cards.json loads (or if it fails) selectedCard is null: leave them alone
 // instead of switching to the homepage tags. Only a slug-less route gets HOME_META.
 watchEffect(() => {
+  if (typeof document === 'undefined') return // build-time prerender writes the head itself
   const meta = metaForAppRoute({ slug: route.params.slug, selectedCard: selectedCard.value })
   if (meta) applyPageMeta(meta)
 })
@@ -83,42 +85,17 @@ watchEffect(() => {
 
 <template>
   <div class="min-h-screen bg-gray-50">
-    <!-- Header -->
-    <header class="bg-white border-b border-gray-200 shadow-sm">
-      <div class="max-w-6xl mx-auto px-4 py-4 flex items-start justify-between gap-4">
-        <div>
-          <h1 class="text-xl font-bold text-gray-900">
-            <RouterLink to="/" class="hover:text-blue-600 transition-colors">
-              Pokémon TCG Pocket Odds — Pack Odds Calculator
-            </RouterLink>
-          </h1>
-          <p class="text-sm text-gray-500 mt-0.5">
-            Pack odds and pull rates for every card: find out how likely you are to pull a specific card from a booster pack.
-          </p>
-        </div>
-        <nav class="flex items-center gap-1 text-sm font-medium shrink-0 mt-1">
-          <RouterLink
-            to="/tracker"
-            class="px-3 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
-          >Tracker</RouterLink>
-          <RouterLink
-            to="/meta-decks"
-            class="px-3 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
-          >Meta Decks</RouterLink>
-          <RouterLink
-            to="/"
-            class="px-3 py-1.5 rounded-lg bg-blue-600 text-white"
-          >Pack Odds</RouterLink>
-          <AuthButton />
-        </nav>
-      </div>
-    </header>
+    <SiteHeader
+      active="odds"
+      subtitle="Pack odds and pull rates for every card: find out how likely you are to pull a specific card from a booster pack."
+    />
 
     <main class="max-w-6xl mx-auto px-4 py-6">
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
 
-        <!-- Left column: Search (sticky on large screens) -->
-        <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:sticky lg:top-6">
+        <!-- Left column: Search (sticky on large screens). Below the answer on
+             small screens, so the first screen on a phone shows odds. -->
+        <div id="find-a-card" class="order-2 lg:order-none scroll-mt-4 bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:sticky lg:top-6">
           <h2 class="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">Find a Card</h2>
           <CardSearch
             :selected-id="selectedCard?.id"
@@ -126,24 +103,26 @@ watchEffect(() => {
           />
         </div>
 
-        <!-- Middle column: Card detail + Pack odds -->
-        <div class="space-y-4">
+        <!-- Middle column: Card detail + Pack odds, or the per-rarity odds page.
+             First on small screens. Takes the right column's space when that is empty. -->
+        <div class="order-1 lg:order-none space-y-4" :class="{ 'lg:col-span-2': !showRightColumn }">
           <template v-if="selectedCard">
             <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
               <h2 class="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">Selected Card</h2>
-              <CardDetail :card="selectedCard" :collected="isOwned(selectedCard.id)" @toggle-collected="toggleFromPanel(selectedCard)" />
+              <CardDetail :card="selectedCard" :heading-level="1" :collected="isOwned(selectedCard.id)" @toggle-collected="toggleFromPanel(selectedCard)" />
             </div>
             <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
               <PackOdds :card="selectedCard" />
             </div>
+            <p class="text-sm">
+              <RouterLink to="/" class="text-blue-700 hover:underline">← Pull rates by rarity for every set</RouterLink>
+            </p>
           </template>
-          <div v-else class="hidden lg:flex items-center justify-center h-40 rounded-xl border border-dashed border-gray-200 text-gray-400 text-sm">
-            ← Select a card to see its odds
-          </div>
+          <OddsHome v-else :rates="PACK_RATES" :links="HOME_LINKS" />
         </div>
 
         <!-- Right column: Multi-pack simulator + Complete the Set -->
-        <div v-if="selectedCard || setFilter" class="space-y-4">
+        <div v-if="showRightColumn" class="order-3 lg:order-none space-y-4">
           <div v-if="selectedCard" class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
             <MultiPackSimulator
               :per-pack-rate="selectedCard.perPackRate"

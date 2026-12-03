@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "prebuild": "node scripts/buildCardDb.js && node scripts/downloadCardImages.js && node scripts/buildMetaDecks.js",
-    "dev": "node scripts/buildCardDb.js && node scripts/downloadCardImages.js && node scripts/buildMetaDecks.js && vite",
+    "prebuild": "node scripts/buildCardDb.js && node scripts/downloadCardImages.js && node scripts/buildMetaDecks.js && node scripts/metaDeckSummary.js",
+    "dev": "node scripts/buildCardDb.js && node scripts/downloadCardImages.js && node scripts/buildMetaDecks.js && node scripts/metaDeckSummary.js && vite",
     "build": "vue-tsc -b && vite build && node scripts/prerender.js",
     "preview": "vite preview",
     "test": "vitest run",
@@ -15,7 +15,7 @@
   "dependencies": {
     "firebase": "^12.14.0",
     "fuse.js": "^7.3.0",
-    "pokemon-tcg-pocket-database": "^2.11.0",
+    "pokemon-tcg-pocket-database": "^2.14.0",
     "posthog-js": "^1.375.0",
     "vue": "^3.5.13",
     "vue-router": "^4.6.4"

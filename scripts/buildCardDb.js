@@ -6,7 +6,10 @@ import { readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { ESTIMATED_PULL_RATES, ESTIMATED_POOL_SPLITS } from './estimatedPullRates.js'
-import { cardToSlug, HOME_META, pageUrl, STATIC_PAGES, uniqueCards } from './seoMeta.js'
+import { buildPackRates, mergePullRates } from './packRates.js'
+import { buildHomeLinks } from './homeLinks.js'
+import { buildSetSummary } from './setSummary.js'
+import { buildSitemap, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
@@ -20,7 +23,6 @@ function loadJson(filename) {
 // simulated upstream C1 table) without writing public/cards.json.
 export function buildCardEntries(cards, pullRates, setsData) {
   cards = cards.map(c => ({ ...c, packs: Array.isArray(c.packs) ? [...c.packs] : c.packs }))
-  pullRates = structuredClone(pullRates)
 
 // The tracker renders cards in output order, so sort each set by card number
 // (upstream shipped B4b shuffled). Sets keep their upstream order, which the
@@ -31,15 +33,15 @@ cards.sort((a, b) => setOrder.get(a.set) - setOrder.get(b.set) || a.number - b.n
 
 // Upstream ships a new set's card list before its pull rates. Fill the gap from
 // scripts/estimatedPullRates.js so the set still appears; upstream always wins.
-const estimatedSets = new Set()
-for (const [set, rates] of Object.entries(ESTIMATED_PULL_RATES)) {
+// mergePullRates also renumbers every pack's slots 1..n (upstream keys B2a and
+// B2b from 0), so slot '4' below is always the 4th card.
+for (const set of Object.keys(ESTIMATED_PULL_RATES)) {
   if (pullRates[set]) {
     console.log(`ℹ upstream now ships pull rates for ${set} — drop it from scripts/estimatedPullRates.js`)
-    continue
   }
-  pullRates[set] = rates
-  estimatedSets.add(set)
 }
+let estimatedSets
+;({ pullRates, estimatedSets } = mergePullRates(pullRates, ESTIMATED_PULL_RATES))
 
 // Build set name and packs lookup
 const setNames = {}
@@ -186,6 +188,15 @@ function atLeastOnce(perSlotProbs) {
   return 1 - notProb
 }
 
+// Five cards, the first three plain commons: every set except the Deluxe packs.
+function isStandardShape(regularPack) {
+  const slots = regularPack.slots
+  return (
+    Object.keys(slots).length === 5 &&
+    ['1', '2', '3'].every(k => Object.keys(slots[k] ?? {}).join() === 'C' && slots[k].C === 100)
+  )
+}
+
 function round8(n) {
   return Math.round(n * 1e8) / 1e8
 }
@@ -289,6 +300,19 @@ for (const card of cards) {
       ? perCardProb(slotRate(regularPack.slots, '5', pk), packPoolSz)
       : 0
 
+    // Deluxe sets (A4b, B4b) don't have the usual C/C/C + two hit slots
+    // shape: the hit slot is card 3 and card 4 is an ex slot. slot4Rate /
+    // slot5Rate can't describe that, so list every regular-pack slot the
+    // card's pool appears in instead (keys are 1-based card positions).
+    let slotRates = null
+    if (regularPack && !isStandardShape(regularPack)) {
+      slotRates = {}
+      for (const slotKey of Object.keys(regularPack.slots)) {
+        const pct = slotRate(regularPack.slots, slotKey, pk)
+        if (pct > 0) slotRates[slotKey] = round8(perCardProb(pct, packPoolSz))
+      }
+    }
+
     output.push({
       id: `${set}-${String(number).padStart(3, '0')}`,
       name,
@@ -302,6 +326,7 @@ for (const card of cards) {
       slot5Rate: round8(slot5Rate),
       perPackRate: round8(perPackRate),
       rarePackContrib: round8(rareAppr * rarePackRate),
+      ...(slotRates ? { slotRates } : {}),
       ...(estimatedSets.has(set) ? { ratesEstimated: true } : {}),
     })
   }
@@ -310,17 +335,18 @@ for (const card of cards) {
 // Manual overrides for cards where the upstream pull rate data uses a shared
 // rarity pool but individual cards occupy distinct slot sub-pools.
 //
-// B2b (Mega Shine) Mew IM cards:
+// B2b (Mega Shine) Mew IM cards (slot numbers are 1-based, after normalizePullRates;
+// upstream keys this set 0..5):
 //   B2b-085 appears only in regular slots (4th/5th card) across all pack types; pool = 1.
-//   B2b-086 appears ONLY as the 6th card (slot 5) of Regular Pack +1; pool = 1, no Rare Pack.
+//   B2b-086 appears ONLY as the 6th card of Regular Pack +1; pool = 1, no Rare Pack.
 //
 // Rates below are recomputed from raw pull rate data with pool = 1:
-//   B2b-085 Regular Pack:    P(slots 3+4) = 1-(1-0.00222)(1-0.00889) = 0.011090
-//   B2b-085 Regular Pack +1: same slots 3+4 only, P = 0.011090
+//   B2b-085 Regular Pack:    P(slots 4+5) = 1-(1-0.00222)(1-0.00889) = 0.011090
+//   B2b-085 Regular Pack +1: same slots 4+5 only, P = 0.011090
 //   B2b-085 Rare Pack:       1-(1-0.05555)^5 = 0.248570
-//   B2b-086 Regular Pack +1: slot 5 only, P = 0.064
+//   B2b-086 Regular Pack +1: slot 6 only, P = 0.064
 const CARD_OVERRIDES = {
-  'B2b-085': { perPackRate: 0.01120800, slot4Rate: 0.00889, slot5Rate: 0, rarePackContrib: 0.00012429, poolSize: 1 },
+  'B2b-085': { perPackRate: 0.01120800, slot4Rate: 0.00222, slot5Rate: 0.00889, rarePackContrib: 0.00012429, poolSize: 1 },
   'B2b-086': { perPackRate: 0.00335230, slot4Rate: 0, slot5Rate: 0, rarePackContrib: 0, poolSize: 1 },
 }
 for (const card of output) {
@@ -346,17 +372,27 @@ function main() {
   writeFileSync(resolve(root, 'public/cards.json'), JSON.stringify(output))
   console.log(`✓ Built ${output.length} card entries → public/cards.json`)
 
-// Sitemap — homepage, the static views, then one URL per unique card id
-const cardUrls = uniqueCards(output).map(card => pageUrl(`/${cardToSlug(card)}`))
-const urlEntries = [
-  { loc: pageUrl(HOME_META.path), changefreq: 'weekly', priority: '1.0' },
-  ...STATIC_PAGES.map(page => ({ loc: pageUrl(page.path), changefreq: 'weekly', priority: '0.6' })),
-  ...cardUrls.map(loc => ({ loc, changefreq: 'monthly', priority: '0.8' })),
-].map(({ loc, changefreq, priority }) =>
-  `  <url>\n    <loc>${loc}</loc>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
-).join('\n')
+  // Per-rarity rate tables and the home page's card links. Both are bundled
+  // into the app (src/data/*.json) so the home page renders them on first
+  // paint, without waiting for cards.json, and the prerender reads the same files.
+  const merged = mergePullRates(pullRates, ESTIMATED_PULL_RATES)
+  const packRates = buildPackRates(merged.pullRates, setsData, {
+    estimatedSets: merged.estimatedSets,
+    setCodes: [...new Set(output.filter(c => c.obtainable !== 'mission').map(c => c.set))],
+  })
+  mkdirSync(resolve(root, 'src/data'), { recursive: true })
+  writeFileSync(resolve(root, 'src/data/packRates.json'), JSON.stringify(packRates, null, 1) + '\n')
+  console.log(`✓ Built rarity tables for ${packRates.sets.length} sets (default ${packRates.defaultSet}) → src/data/packRates.json`)
+  const homeLinks = buildHomeLinks(output, packRates)
+  writeFileSync(resolve(root, 'src/data/homeLinks.json'), JSON.stringify(homeLinks, null, 1) + '\n')
+  const setSummary = buildSetSummary(output, packRates)
+  writeFileSync(resolve(root, 'src/data/setSummary.json'), JSON.stringify(setSummary, null, 1) + '\n')
+  console.log(`✓ Summarized ${setSummary.length} sets → src/data/setSummary.json`)
+  console.log(`✓ Picked ${homeLinks.popular.length} popular + ${homeLinks.sets.reduce((n, s) => n + s.cards.length, 0)} per-set card links → src/data/homeLinks.json`)
 
-const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlEntries}\n</urlset>\n`
+// Sitemap — homepage, the static views, then one URL per unique card id
+const sitemap = buildSitemap(output)
+const cardUrls = uniqueCards(output)
 writeFileSync(resolve(root, 'public/sitemap.xml'), sitemap)
 console.log(`✓ Built ${cardUrls.length} card URLs + ${STATIC_PAGES.length + 1} pages → public/sitemap.xml`)
 }

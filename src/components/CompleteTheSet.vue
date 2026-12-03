@@ -8,7 +8,7 @@ const DIAMOND_RARITIES = new Set(['C', 'U', 'R', 'RR'])
 
 const props = defineProps<{ set: string; setName: string; targetPct: number }>()
 
-const { cards } = useCardDb()
+const { cards, loading } = useCardDb()
 
 // All unique cards in the set. For cards that appear in multiple packs,
 // use the highest perPackRate so the calculation reflects opening whichever
@@ -51,20 +51,20 @@ const packsForAll = computed(() =>
             <svg width="10" height="10" viewBox="0 0 10 10" fill="#94a3b8" aria-hidden="true"><polygon points="5,0 10,5 5,10 0,5"/></svg>
             Diamond cards
           </p>
-          <p class="text-xs text-gray-400">{{ diamondCards.length }} cards (C · U · R · RR)</p>
+          <p class="text-xs text-gray-400">{{ loading ? '…' : diamondCards.length }} cards (C · U · R · RR)</p>
         </div>
         <span class="text-2xl font-bold text-blue-700 tabular-nums">
-          {{ packsForDiamonds === Infinity ? '∞' : formatPacks(packsForDiamonds) }}
+          {{ loading ? '…' : packsForDiamonds === Infinity ? '∞' : formatPacks(packsForDiamonds) }}
         </span>
       </div>
 
       <div class="rounded-xl border border-gray-200 px-4 py-3 flex items-center justify-between">
         <div>
           <p class="text-sm font-medium text-gray-700">All cards</p>
-          <p class="text-xs text-gray-400">{{ setCards.length }} cards</p>
+          <p class="text-xs text-gray-400">{{ loading ? '…' : setCards.length }} cards</p>
         </div>
         <span class="text-2xl font-bold text-blue-700 tabular-nums">
-          {{ packsForAll === Infinity ? '∞' : formatPacks(packsForAll) }}
+          {{ loading ? '…' : packsForAll === Infinity ? '∞' : formatPacks(packsForAll) }}
         </span>
       </div>
     </div>

@@ -25,8 +25,9 @@ const REPORTED_KEY = 'ptcgp-tracked-reported'
 const PENDING_KEY = 'ptcgp-tracked-pending'
 const SAVE_DEBOUNCE_MS = 300
 
+// localStorage is absent during the build-time prerender (Node): start empty there.
 const ownedIds = shallowRef<Set<string>>(
-  new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as string[])
+  new Set(typeof localStorage === 'undefined' ? [] : JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as string[])
 )
 const syncLoading = ref(false)
 let _uid: string | null = null

@@ -34,7 +34,9 @@ export function useCardDb(): CardDb {
 
   const base = import.meta.env.BASE_URL
 
-  fetch(`${base}cards.json?v=${__BUILD_TIME__}`)
+  // The build-time prerender renders the "still loading" state the browser
+  // shows on first paint, so it never fetches.
+  if (!import.meta.env.SSR) fetch(`${base}cards.json?v=${__BUILD_TIME__}`)
     .then(r => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
       return r.json() as Promise<Card[]>

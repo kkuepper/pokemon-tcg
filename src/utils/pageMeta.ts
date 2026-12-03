@@ -1,6 +1,7 @@
-// Client-side copy of the page titles/descriptions that scripts/prerender.js
-// bakes into the static HTML (source: scripts/seoMeta.js). Keep both in sync —
-// scripts/prerender.test.js fails when they drift.
+// Client-side page meta. Titles and descriptions come from src/siteMeta.json,
+// the same file scripts/seoMeta.js uses for the prerendered HTML and sitemap.
+// cardMeta mirrors scripts/seoMeta.js; scripts/prerender.test.js checks both agree.
+import siteMeta from '../siteMeta.json'
 import { isMissionReward, RARITY_LABELS, type Card } from '../types/card'
 import { cardToSlug } from './slug'
 import { cardImagePath } from './cardImage'
@@ -15,33 +16,10 @@ export interface PageMeta {
   image?: string
 }
 
-export const HOME_META: PageMeta = {
-  path: '/',
-  title: 'Pokémon TCG Pocket Odds — Pack Odds & Pull Rate Calculator',
-  description:
-    'Pokémon TCG Pocket odds for every card: exact pack odds and pull rates for all sets, packs and rarities, plus how many packs you need to open.',
-}
-
-export const META_DECKS_META: PageMeta = {
-  path: '/meta-decks',
-  title: 'Pokémon TCG Pocket Meta Decks — Win Rates & Matchups',
-  description:
-    'The current Pokémon TCG Pocket meta decks from recent Limitless Play tournaments, with win rates, matchups and the cards each deck runs.',
-}
-
-export const TRACKER_META: PageMeta = {
-  path: '/tracker',
-  title: 'Pokémon TCG Pocket Collection Tracker — Track Your Cards',
-  description:
-    'Track which Pokémon TCG Pocket cards you have pulled, see your set completion, and find the best pack to open for the cards you are still missing.',
-}
-
-export const PRIVACY_META: PageMeta = {
-  path: '/privacy',
-  title: 'Privacy — Pokémon TCG Pocket Tracker & Odds Calculator',
-  description:
-    'Privacy information for the Pokémon TCG Pocket tracker and odds calculator: which analytics are collected and how your tracked cards are stored.',
-}
+export const HOME_META: PageMeta = siteMeta.home
+export const META_DECKS_META: PageMeta = siteMeta.metaDecks
+export const TRACKER_META: PageMeta = siteMeta.tracker
+export const PRIVACY_META: PageMeta = siteMeta.privacy
 
 function formatPct(rate: number): string {
   const pct = rate * 100
@@ -109,7 +87,10 @@ function setMeta(doc: Document, attr: 'name' | 'property', key: string, content:
  * after client-side navigation. og:image / twitter:image are removed on pages
  * without an image so a card thumbnail does not linger after leaving a card.
  */
-export function applyPageMeta(meta: PageMeta, doc: Document = document) {
+export function applyPageMeta(meta: PageMeta, docArg?: Document) {
+  // No document during the build-time prerender; prerender.js writes the head there.
+  const doc = docArg ?? (typeof document === 'undefined' ? null : document)
+  if (!doc) return
   const url = pageUrl(meta.path)
   const image = meta.image ?? null
   doc.title = meta.title

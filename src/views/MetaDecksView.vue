@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from 'vue'
+import { computed, inject, onMounted, ref, watchEffect } from 'vue'
 import { RouterLink } from 'vue-router'
-import AuthButton from '../components/AuthButton.vue'
+import SiteHeader from '../components/SiteHeader.vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import { useMetaDecks } from '../composables/useMetaDecks'
 import { applyPageMeta, META_DECKS_META } from '../utils/pageMeta'
-import type { MetaCardRef, MetaDeck, MetaDeckOtherCard } from '../types/metaDeck'
+import { INITIAL_META_DECKS_KEY } from '../utils/initialCard'
+import type { MetaDeck, MetaDeckKeyCard, MetaDeckOtherCard } from '../types/metaDeck'
 
-const { payload, loading, loadError } = useMetaDecks()
+// On a prerendered /meta-decks the deck list is inlined in the HTML (see
+// utils/initialCard.ts), so the first render matches the static page.
+const { payload, loading, loadError, fullDecks, fullError, loadFull } = useMetaDecks(inject(INITIAL_META_DECKS_KEY, null))
 const expandedId = ref<string | null>(null)
 
 const decks = computed(() => payload.value?.decks ?? [])
@@ -24,26 +27,35 @@ function formatPct(rate: number | null, digits = 1): string {
   return `${(rate * 100).toFixed(digits).replace(/\.0$/, '')}%`
 }
 
+// Fixed locale and time zone: the prerendered HTML and the browser must
+// print the same date, or the static-to-live swap would change the text.
 function formatFetched(iso: string | undefined): string {
   if (!iso) return ''
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
+      timeZone: 'UTC',
     })
   } catch {
     return iso
   }
 }
 
-function cardImageUrl(card: MetaCardRef | MetaDeckOtherCard): string | null {
+function cardImageUrl(card: MetaDeckKeyCard | MetaDeckOtherCard): string | null {
   if (card.imageSet == null || card.imageNum == null) return null
   return `${import.meta.env.BASE_URL}images/cards/${card.imageSet}/${card.imageNum}.webp`
 }
 
+/** Full stats for an expanded deck (matchups, other cards); null until meta-decks.json has loaded. */
+function fullDeck(id: string): MetaDeck | null {
+  return fullDecks.value?.get(id) ?? null
+}
+
 function toggleExpand(id: string) {
   expandedId.value = expandedId.value === id ? null : id
+  if (expandedId.value) void loadFull()
 }
 
 function formatMatchupLine(rows: MetaDeck['matchups']['favorable']) {
@@ -52,6 +64,9 @@ function formatMatchupLine(rows: MetaDeck['matchups']['favorable']) {
     .join(' · ')
 }
 
+// Fetch the expanded-view details in the background so opening a deck is instant.
+onMounted(() => { void loadFull() })
+
 watchEffect(() => {
   applyPageMeta(META_DECKS_META)
 })
@@ -59,39 +74,15 @@ watchEffect(() => {
 
 <template>
   <div class="min-h-screen bg-gray-50">
-    <header class="bg-white border-b border-gray-200 shadow-sm">
-      <div class="max-w-6xl mx-auto px-4 py-4 flex items-start justify-between gap-4">
-        <div>
-          <h1 class="text-xl font-bold text-gray-900">
-            <RouterLink to="/" class="hover:text-blue-600 transition-colors">
-              Pokémon TCG Pocket Odds — Pack Odds Calculator
-            </RouterLink>
-          </h1>
-          <p class="text-sm text-gray-500 mt-0.5">
-            Competitive deck stats from Limitless Play tournaments.
-          </p>
-        </div>
-        <nav class="flex flex-wrap items-center justify-end gap-1 text-sm font-medium shrink-0 mt-1">
-          <RouterLink
-            to="/tracker"
-            class="px-3 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
-          >Tracker</RouterLink>
-          <RouterLink
-            to="/meta-decks"
-            class="px-3 py-1.5 rounded-lg bg-blue-600 text-white"
-          >Meta Decks</RouterLink>
-          <RouterLink
-            to="/"
-            class="px-3 py-1.5 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
-          >Pack Odds</RouterLink>
-          <AuthButton />
-        </nav>
-      </div>
-    </header>
+    <SiteHeader active="meta" subtitle="Competitive deck stats from Limitless Play tournaments." />
 
     <main class="max-w-6xl mx-auto px-4 py-6 space-y-4">
       <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-        <h2 class="text-lg font-semibold text-gray-900">Meta Decks</h2>
+        <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Pokémon TCG Pocket Meta Decks</h1>
+        <p class="text-sm text-gray-600 mt-1">
+          The best decks in the current Pokémon TCG Pocket meta, ranked by win rate, with play share,
+          consistency, matchups and the cards each deck runs. Tap a key card for its pack odds.
+        </p>
         <p class="text-sm text-gray-600 mt-1">
           Last {{ windowDays }} days of public
           <a
@@ -142,44 +133,48 @@ watchEffect(() => {
 
       <template v-else>
         <section class="space-y-2">
-          <h3 class="text-sm font-semibold text-gray-700 px-1">Ranked by win rate</h3>
+          <h2 class="text-sm font-semibold text-gray-700 px-1">Best decks, ranked by win rate</h2>
           <div class="space-y-2">
             <article
               v-for="deck in rankedDecks"
               :key="deck.id"
               class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden"
             >
+              <div class="flex items-stretch">
+              <!-- Key cards link to their odds pages; the rest of the row expands the deck. -->
+              <div class="flex gap-1.5 shrink-0 pl-3 sm:pl-4 py-3 items-center">
+                <component
+                  :is="card.path ? RouterLink : 'div'"
+                  v-for="(card, i) in deck.highlightCards"
+                  :key="`${deck.id}-${i}`"
+                  v-bind="card.path ? { to: card.path, title: `${card.name} pack odds` } : {}"
+                  class="block w-12 sm:w-14 rounded-md overflow-hidden border border-gray-200 bg-gray-100 shadow-sm"
+                  :class="card.path ? 'hover:ring-2 hover:ring-blue-400' : ''"
+                >
+                  <img
+                    v-if="cardImageUrl(card)"
+                    :src="cardImageUrl(card)!"
+                    :alt="card.name"
+                    class="w-full aspect-[367/512] object-cover"
+                    loading="lazy"
+                  />
+                  <div
+                    v-else
+                    class="aspect-[367/512] flex items-center justify-center text-[8px] text-gray-400 px-0.5 text-center leading-tight"
+                  >
+                    {{ card.name }}
+                  </div>
+                </component>
+              </div>
               <button
                 type="button"
-                class="w-full text-left px-3 py-3 sm:px-4 flex gap-3 sm:gap-4 items-center hover:bg-gray-50/80 transition-colors"
+                class="flex-1 min-w-0 text-left px-3 py-3 sm:px-4 flex gap-3 sm:gap-4 items-center hover:bg-gray-50/80 transition-colors"
                 :aria-expanded="expandedId === deck.id"
                 @click="toggleExpand(deck.id)"
               >
-                <div class="flex gap-1.5 shrink-0">
-                  <div
-                    v-for="(card, i) in deck.highlightCards.slice(0, 3)"
-                    :key="`${deck.id}-${i}`"
-                    class="w-12 sm:w-14 rounded-md overflow-hidden border border-gray-200 bg-gray-100 shadow-sm"
-                  >
-                    <img
-                      v-if="cardImageUrl(card)"
-                      :src="cardImageUrl(card)!"
-                      :alt="card.name"
-                      class="w-full aspect-[367/512] object-cover"
-                      loading="lazy"
-                    />
-                    <div
-                      v-else
-                      class="aspect-[367/512] flex items-center justify-center text-[8px] text-gray-400 px-0.5 text-center leading-tight"
-                    >
-                      {{ card.name }}
-                    </div>
-                  </div>
-                </div>
-
                 <div class="flex-1 min-w-0">
                   <div class="flex items-start justify-between gap-2">
-                    <h4 class="font-semibold text-gray-900 truncate">{{ deck.name }}</h4>
+                    <h3 class="font-semibold text-gray-900 truncate">{{ deck.name }}</h3>
                     <span
                       class="text-gray-400 shrink-0 text-xs"
                       aria-hidden="true"
@@ -207,33 +202,36 @@ watchEffect(() => {
                   </dl>
                 </div>
               </button>
+              </div>
 
               <div
                 v-if="expandedId === deck.id"
                 class="border-t border-gray-100 px-4 py-4 space-y-4 bg-gray-50/50"
               >
+                <p v-if="!fullDeck(deck.id)" class="text-xs text-gray-400">{{ fullError ?? 'Loading deck details…' }}</p>
+                <template v-else>
                 <p class="text-xs text-gray-500">
                   Brick risk proxy {{ deck.brickRiskScore ?? '—' }}<span v-if="deck.brickRiskScore != null">/100</span>
                   <span v-if="deck.consistencyScore != null"> · {{ deck.consistencySample }} pilots</span>
                 </p>
 
-                <div v-if="deck.matchups.hasData">
-                  <h5 class="text-xs font-semibold text-gray-700 mb-1">Matchup bias</h5>
-                  <p v-if="deck.matchups.favorable.length" class="text-xs text-gray-700">
-                    <span class="text-green-700 font-medium">Favors </span>{{ formatMatchupLine(deck.matchups.favorable) }}
+                <div v-if="fullDeck(deck.id)!.matchups.hasData">
+                  <h4 class="text-xs font-semibold text-gray-700 mb-1">Matchup bias</h4>
+                  <p v-if="fullDeck(deck.id)!.matchups.favorable.length" class="text-xs text-gray-700">
+                    <span class="text-green-700 font-medium">Favors </span>{{ formatMatchupLine(fullDeck(deck.id)!.matchups.favorable) }}
                   </p>
-                  <p v-if="deck.matchups.unfavorable.length" class="text-xs text-gray-700 mt-1">
-                    <span class="text-red-700 font-medium">Struggles </span>{{ formatMatchupLine(deck.matchups.unfavorable) }}
+                  <p v-if="fullDeck(deck.id)!.matchups.unfavorable.length" class="text-xs text-gray-700 mt-1">
+                    <span class="text-red-700 font-medium">Struggles </span>{{ formatMatchupLine(fullDeck(deck.id)!.matchups.unfavorable) }}
                   </p>
                 </div>
                 <p v-else class="text-xs text-gray-400">Not enough paired games for matchup bias (5+ per pairing).</p>
 
-                <div v-if="deck.otherCards.length">
-                  <h5 class="text-xs font-semibold text-gray-700 mb-2">Other cards in lists</h5>
+                <div v-if="fullDeck(deck.id)!.otherCards.length">
+                  <h4 class="text-xs font-semibold text-gray-700 mb-2">Other cards in lists</h4>
                   <p class="text-[10px] text-gray-400 mb-2">% of lists that included the card · average copies when present.</p>
                   <ul class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                     <li
-                      v-for="card in deck.otherCards.slice(0, 16)"
+                      v-for="card in fullDeck(deck.id)!.otherCards.slice(0, 16)"
                       :key="`${deck.id}-${card.name}-${card.category}`"
                       class="flex gap-2 items-center bg-white rounded-lg border border-gray-200 p-1.5"
                     >
@@ -259,41 +257,46 @@ watchEffect(() => {
                     </li>
                   </ul>
                 </div>
+                </template>
               </div>
             </article>
           </div>
         </section>
 
         <section v-if="lowSampleDecks.length" class="space-y-2 pt-4">
-          <h3 class="text-sm font-semibold text-gray-500 px-1">
+          <h2 class="text-sm font-semibold text-gray-500 px-1">
             Insufficient sample (&lt;{{ rankMinGames }} games or &lt;{{ rankMinEntries }} lists)
-          </h3>
+          </h2>
           <div class="space-y-2 opacity-90">
             <article
               v-for="deck in lowSampleDecks"
               :key="deck.id"
               class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden"
             >
+              <div class="flex items-stretch">
+              <div class="flex gap-1 shrink-0 pl-3 py-2 items-center">
+                <component
+                  :is="card.path ? RouterLink : 'div'"
+                  v-for="(card, i) in deck.highlightCards"
+                  :key="`${deck.id}-low-${i}`"
+                  v-bind="card.path ? { to: card.path, title: `${card.name} pack odds` } : {}"
+                  class="block w-10 rounded overflow-hidden border border-gray-200"
+                >
+                  <img
+                    v-if="cardImageUrl(card)"
+                    :src="cardImageUrl(card)!"
+                    :alt="card.name"
+                    class="w-full aspect-[367/512] object-cover"
+                    loading="lazy"
+                  />
+                </component>
+              </div>
               <button
                 type="button"
-                class="w-full text-left px-3 py-2 flex gap-3 items-center hover:bg-gray-50/80"
+                class="flex-1 min-w-0 text-left px-3 py-2 flex gap-3 items-center hover:bg-gray-50/80"
+                :aria-expanded="expandedId === deck.id"
                 @click="toggleExpand(deck.id)"
               >
-                <div class="flex gap-1 shrink-0">
-                  <div
-                    v-for="(card, i) in deck.highlightCards.slice(0, 3)"
-                    :key="`${deck.id}-low-${i}`"
-                    class="w-10 rounded overflow-hidden border border-gray-200"
-                  >
-                    <img
-                      v-if="cardImageUrl(card)"
-                      :src="cardImageUrl(card)!"
-                      :alt="card.name"
-                      class="w-full aspect-[367/512] object-cover"
-                      loading="lazy"
-                    />
-                  </div>
-                </div>
                 <div class="flex-1 min-w-0 text-sm">
                   <p class="font-medium text-gray-800 truncate">{{ deck.name }}</p>
                   <p class="text-xs text-gray-500 tabular-nums">
@@ -301,23 +304,27 @@ watchEffect(() => {
                   </p>
                 </div>
               </button>
+              </div>
               <div
                 v-if="expandedId === deck.id"
                 class="border-t border-gray-100 px-4 py-3 text-xs text-gray-600 bg-gray-50/50 space-y-2"
               >
-                <div v-if="deck.matchups.hasData">
-                  <p v-if="deck.matchups.favorable.length">
-                    <span class="text-green-700 font-medium">Favors </span>{{ formatMatchupLine(deck.matchups.favorable) }}
+                <p v-if="!fullDeck(deck.id)" class="text-gray-400">{{ fullError ?? 'Loading deck details…' }}</p>
+                <template v-else>
+                <div v-if="fullDeck(deck.id)!.matchups.hasData">
+                  <p v-if="fullDeck(deck.id)!.matchups.favorable.length">
+                    <span class="text-green-700 font-medium">Favors </span>{{ formatMatchupLine(fullDeck(deck.id)!.matchups.favorable) }}
                   </p>
-                  <p v-if="deck.matchups.unfavorable.length" class="mt-1">
-                    <span class="text-red-700 font-medium">Struggles </span>{{ formatMatchupLine(deck.matchups.unfavorable) }}
+                  <p v-if="fullDeck(deck.id)!.matchups.unfavorable.length" class="mt-1">
+                    <span class="text-red-700 font-medium">Struggles </span>{{ formatMatchupLine(fullDeck(deck.id)!.matchups.unfavorable) }}
                   </p>
                 </div>
-                <ul v-if="deck.otherCards.length" class="grid grid-cols-2 gap-1 text-[10px]">
-                  <li v-for="card in deck.otherCards.slice(0, 8)" :key="card.name">
+                <ul v-if="fullDeck(deck.id)!.otherCards.length" class="grid grid-cols-2 gap-1 text-[10px]">
+                  <li v-for="card in fullDeck(deck.id)!.otherCards.slice(0, 8)" :key="card.name">
                     {{ card.name }} ({{ Math.round(card.listRate * 100) }}%)
                   </li>
                 </ul>
+                </template>
               </div>
             </article>
           </div>

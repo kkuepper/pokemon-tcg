@@ -678,6 +678,38 @@ describe('useTracker — card_tracked', () => {
     ])
   })
 
+  it('a single panel tap (CardDetail button → toggle(id, panel)) sends card_tracked and card_tracked_panel', async () => {
+    const palmeta = vi.fn()
+    grantConsent(palmeta)
+    const { toggle, isOwned } = await freshTracker()
+
+    toggle('b4a-088', 'panel')
+    expect(isOwned('b4a-088')).toBe(true)
+    await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS)
+    expect(sentEvents(palmeta)).toEqual([
+      { name: 'card_tracked', count: 1 },
+      { name: 'card_tracked_panel', count: 1 },
+    ])
+  })
+
+  it('does not count a panel re-add of a card that was already counted (any source)', async () => {
+    const palmeta = vi.fn()
+    grantConsent(palmeta)
+    const { toggle, setOwned } = await freshTracker()
+
+    setOwned('b4a-088', true, 'tracker')
+    await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS)
+    expect(sentEvents(palmeta)).toEqual([
+      { name: 'card_tracked', count: 1 },
+      { name: 'card_tracked_tracker', count: 1 },
+    ])
+    palmeta.mockClear()
+    toggle('b4a-088', 'panel') // off
+    toggle('b4a-088', 'panel') // on again
+    await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS)
+    expect(palmeta).not.toHaveBeenCalled()
+  })
+
   it('keeps a panel card when a multi-card drag retags the taps around it', async () => {
     const palmeta = vi.fn()
     grantConsent(palmeta)

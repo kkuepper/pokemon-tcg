@@ -12,4 +12,12 @@ export const router = createRouter({
     { path: '/meta-decks', component: MetaDecksView },
     { path: '/:slug?', component: App },
   ],
+  // Opening a card (search, home page links) shows its odds from the top;
+  // back/forward restores the old position, #find-a-card jumps to the search.
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.hash) return { el: to.hash }
+    if (to.path !== from.path) return { top: 0 }
+    return false
+  },
 })

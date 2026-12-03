@@ -25,6 +25,9 @@
           An anonymous count of tracked cards is always sent. This count sends no card names or IDs and no visitor id.
         </p>
         <p>
+          An anonymous count of card odds views is sent the same way. It sends no card names or IDs and no visitor id.
+        </p>
+        <p>
           Before you accept, this tab stores an analytics session marker named a.s. It lives in sessionStorage, so it stays in this tab, and it is not sent.
         </p>
         <p>

@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import AuthButton from './AuthButton.vue'
+
+// Shared header for the odds, tracker and meta-decks views. The site name is
+// not a heading: each page's own content carries its single H1.
+defineProps<{ active: 'odds' | 'tracker' | 'meta'; subtitle?: string }>()
+
+const TABS = [
+  { key: 'tracker', to: '/tracker', label: 'Tracker' },
+  { key: 'meta', to: '/meta-decks', label: 'Meta Decks' },
+  { key: 'odds', to: '/', label: 'Pack Odds' },
+] as const
+</script>
+
+<template>
+  <header class="bg-white border-b border-gray-200 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 sm:py-4 flex flex-wrap sm:flex-nowrap items-start justify-between gap-x-4 gap-y-2">
+      <div class="order-1 sm:mr-auto">
+        <p class="text-lg sm:text-xl font-bold text-gray-900">
+          <RouterLink to="/" class="hover:text-blue-600 transition-colors">
+            Pokémon TCG Pocket Odds
+          </RouterLink>
+        </p>
+        <p v-if="subtitle" class="hidden sm:block text-sm text-gray-500 mt-0.5">{{ subtitle }}</p>
+      </div>
+      <nav class="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-1 text-sm font-medium sm:mt-1">
+        <RouterLink
+          v-for="tab in TABS"
+          :key="tab.key"
+          :to="tab.to"
+          class="px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors"
+          :class="tab.key === active ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
+        >{{ tab.label }}</RouterLink>
+      </nav>
+      <!-- Fixed-size slot: the button only appears once Firebase auth has
+           resolved (never in the prerendered HTML), so reserving its space
+           keeps the header from shifting. Beside the site name on phones. -->
+      <div class="order-2 sm:order-3 h-8 min-w-[5.5rem] flex justify-end sm:mt-1">
+        <AuthButton />
+      </div>
+    </div>
+  </header>
+</template>

@@ -1,6 +1,12 @@
 // Shared SEO data for the build scripts (sitemap in buildCardDb.js, static
-// pages in prerender.js). The in-app copy of these strings lives in
-// src/utils/pageMeta.ts; scripts/prerender.test.js checks that both agree.
+// pages in prerender.js). Page titles and descriptions live in one place,
+// src/siteMeta.json, which src/utils/pageMeta.ts reads too. index.html carries
+// a copy of the home tags for the dev server; scripts/prerender.test.js checks
+// that it still matches.
+
+import { readFileSync } from 'fs'
+
+const SITE_META = JSON.parse(readFileSync(new URL('../src/siteMeta.json', import.meta.url), 'utf8'))
 
 export const SITE_URL = 'https://kkuepper.github.io/pokemon-tcg'
 
@@ -15,34 +21,10 @@ export function pageUrl(path) {
   return path === '/' ? `${SITE_URL}/` : `${SITE_URL}${path}`
 }
 
-export const HOME_META = {
-  path: '/',
-  title: 'Pokémon TCG Pocket Odds — Pack Odds & Pull Rate Calculator',
-  description:
-    'Pokémon TCG Pocket odds for every card: exact pack odds and pull rates for all sets, packs and rarities, plus how many packs you need to open.',
-}
+export const HOME_META = SITE_META.home
 
 /** Routes with their own view in src/router.ts (not the home/card route). */
-export const STATIC_PAGES = [
-  {
-    path: '/meta-decks',
-    title: 'Pokémon TCG Pocket Meta Decks — Win Rates & Matchups',
-    description:
-      'The current Pokémon TCG Pocket meta decks from recent Limitless Play tournaments, with win rates, matchups and the cards each deck runs.',
-  },
-  {
-    path: '/tracker',
-    title: 'Pokémon TCG Pocket Collection Tracker — Track Your Cards',
-    description:
-      'Track which Pokémon TCG Pocket cards you have pulled, see your set completion, and find the best pack to open for the cards you are still missing.',
-  },
-  {
-    path: '/privacy',
-    title: 'Privacy — Pokémon TCG Pocket Tracker & Odds Calculator',
-    description:
-      'Privacy information for the Pokémon TCG Pocket tracker and odds calculator: which analytics are collected and how your tracked cards are stored.',
-  },
-]
+export const STATIC_PAGES = [SITE_META.metaDecks, SITE_META.tracker, SITE_META.privacy]
 
 function formatPct(rate) {
   const pct = rate * 100
@@ -95,4 +77,19 @@ export function uniqueCards(cards) {
     seen.add(card.id)
     return true
   })
+}
+
+/** Sitemap priority per static view; the tracker and meta-decks pages are search landing pages. */
+const STATIC_PRIORITY = { '/tracker': '0.8', '/meta-decks': '0.8' }
+
+/** public/sitemap.xml: home, the static views, then one URL per unique card id. */
+export function buildSitemap(cards) {
+  const entries = [
+    { loc: pageUrl(HOME_META.path), changefreq: 'weekly', priority: '1.0' },
+    ...STATIC_PAGES.map(page => ({ loc: pageUrl(page.path), changefreq: 'weekly', priority: STATIC_PRIORITY[page.path] ?? '0.3' })),
+    ...uniqueCards(cards).map(card => ({ loc: pageUrl(`/${cardToSlug(card)}`), changefreq: 'monthly', priority: '0.8' })),
+  ].map(({ loc, changefreq, priority }) =>
+    `  <url>\n    <loc>${loc}</loc>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
+  ).join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`
 }

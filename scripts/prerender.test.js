@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { applyMeta, escapeHtml, prerender, routesFor } from './prerender.js'
+import { applyMeta, escapeHtml, injectBody, loadRenderer, prerender, renderBodies, routesFor, takeBuildTime } from './prerender.js'
 import * as seo from './seoMeta.js'
 import * as app from '../src/utils/pageMeta.ts'
 import { RARITY_LABELS } from '../src/types/card.ts'
+import { prerenderedCardScript } from '../src/utils/initialCard.ts'
 
 const TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -25,6 +26,7 @@ const TEMPLATE = `<!doctype html>
     { "@context": "https://schema.org", "@type": "WebApplication", "name": "Home" }
     </script>
     <script type="module" src="/pokemon-tcg/assets/index-abc.js"></script>
+    <meta name="build-time" content="1764000000000">
   </head>
   <body><div id="app"></div></body>
 </html>
@@ -42,6 +44,19 @@ const CARDS = [
   { id: 'A1-281', name: 'Pikachu ex', set: 'A1', setName: 'Genetic Apex', pack: 'Pikachu', rarity: 'SAR', perPackRate: 0.0005 },
   { id: 'C1-101', name: 'Mission Mew', set: 'C1', setName: 'Dual Fusion', pack: '', rarity: 'AR', perPackRate: 0, obtainable: 'mission' },
 ]
+
+/** The self-hosted art prerender checks for before writing og:image (dist/images/cards/<set>/<n>.webp). */
+function writeCardImages(dist, cards) {
+  for (const card of cards) {
+    const [set, num] = card.id.split('-')
+    mkdirSync(join(dist, 'images', 'cards', set), { recursive: true })
+    writeFileSync(join(dist, 'images', 'cards', set, `${parseInt(num, 10)}.webp`), '')
+  }
+}
+
+function byIdFirst(cards, id) {
+  return cards.find((c) => c.id === id)
+}
 
 function tag(html, re) {
   const m = html.match(re)
@@ -71,6 +86,7 @@ describe('prerender', () => {
   beforeEach(() => {
     dist = mkdtempSync(join(tmpdir(), 'prerender-'))
     writeFileSync(join(dist, 'index.html'), TEMPLATE)
+    writeCardImages(dist, CARDS)
   })
   afterEach(() => rmSync(dist, { recursive: true, force: true }))
 
@@ -87,10 +103,38 @@ describe('prerender', () => {
     expect(head.twitterTitle).toBe(head.title)
     expect(head.twitterDescription).toBe(head.description)
     expect(head.jsonLd).toBe(true)
-    for (const text of [head.title, head.description, head.ogTitle, head.ogDescription]) {
-      expect(text.toLowerCase()).toContain('pokémon tcg pocket odds')
-      expect(text.toLowerCase()).toContain('pack odds')
+    expect(head.title.toLowerCase()).toContain('pack odds')
+    expect(head.title.toLowerCase()).toContain('pull rates')
+    expect(head.title).toContain('Tracker')
+    for (const text of [head.description, head.ogDescription]) {
+      expect(text.toLowerCase()).toContain('pull rates')
+      expect(text.toLowerCase()).toContain('god pack')
+      expect(text.toLowerCase()).toContain('tracker')
     }
+  })
+
+  it('home and meta-decks titles fit the search result, descriptions are 140-160 chars', () => {
+    for (const page of [seo.HOME_META, ...seo.STATIC_PAGES]) {
+      expect(page.title.length, page.title).toBeLessThanOrEqual(65)
+    }
+    expect(seo.HOME_META.description.length).toBeGreaterThanOrEqual(140)
+    expect(seo.HOME_META.description.length).toBeLessThanOrEqual(160)
+    const meta = seo.STATIC_PAGES.find((p) => p.path === '/meta-decks')
+    expect(meta.title).toBe('Pokémon TCG Pocket Meta Decks: Win Rates, Key Cards & Pull Odds')
+    expect(meta.description.length).toBeGreaterThanOrEqual(140)
+    expect(meta.description.length).toBeLessThanOrEqual(160)
+    for (const words of ['meta decks', 'win rate', 'key card', 'pull odds']) {
+      expect(meta.description.toLowerCase()).toContain(words)
+    }
+  })
+
+  it('home description facts come from the data: every set has a 0.05% god pack', () => {
+    const rates = JSON.parse(readFileSync(new URL('../src/data/packRates.json', import.meta.url), 'utf8'))
+    const godPack = new Set(rates.sets.map((s) => s.packTypes.find((p) => p.name === 'Rare Pack')?.appearanceRate))
+    expect([...godPack]).toEqual([0.05])
+    expect(seo.HOME_META.description).toContain('0.05% god pack')
+    // slot 4 and 5 exist in every non-Deluxe set
+    expect(rates.sets.filter((s) => s.packTypes[0].cards === 5).every((s) => s.packTypes[0].slots.length === 5)).toBe(true)
   })
 
   it('writes one file per static page with its own tags', () => {
@@ -175,6 +219,23 @@ describe('prerender', () => {
     expect(new Set(heads.map((h) => h.title)).size).toBe(files.length)
   })
 
+  it('omits og:image / twitter:image and warns when the card art is missing from dist', () => {
+    rmSync(join(dist, 'images', 'cards', 'A1', '25.webp'))
+    const warnings = []
+    prerender({ distDir: dist, cards: CARDS, redirects: [], warn: (m) => warnings.push(m) })
+    const charizard = headOf(readFileSync(join(dist, 'charizard-ex-a1-025', 'index.html'), 'utf8'))
+    expect(charizard.ogImage).toBeNull()
+    expect(charizard.twitterImage).toBeNull()
+    expect(charizard.title).toBe('Charizard ex (A1-025) — Pack Odds')
+    expect(readFileSync(join(dist, 'charizard-ex-a1-025.html'), 'utf8')).not.toContain('og:image')
+    // other cards keep theirs
+    expect(headOf(readFileSync(join(dist, 'pikachu-ex-a1-253', 'index.html'), 'utf8')).ogImage).toBe(
+      'https://kkuepper.github.io/pokemon-tcg/images/cards/A1/253.webp',
+    )
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toMatch(/^⚠ 1 page\(s\) without og:image.*\/charizard-ex-a1-025$/)
+  })
+
   it('removes a stale og:image when the page has none', () => {
     const cardHtml = applyMeta(TEMPLATE, seo.cardMeta(CARDS[0]))
     expect(headOf(cardHtml).ogImage).not.toBeNull()
@@ -186,9 +247,35 @@ describe('prerender', () => {
 
   it('keeps the rest of the template (scripts, body) intact', () => {
     prerender({ distDir: dist, cards: CARDS })
-    const html = readFileSync(join(dist, 'tracker', 'index.html'), 'utf8')
+    const html = readFileSync(join(dist, 'privacy', 'index.html'), 'utf8')
     expect(html).toContain('<script type="module" src="/pokemon-tcg/assets/index-abc.js"></script>')
     expect(html).toContain('<div id="app"></div>')
+  })
+
+  it('preloads meta-decks-summary.json on /meta-decks only, with the client\'s ?v= and base path', () => {
+    const warnings = []
+    prerender({ distDir: dist, cards: CARDS, redirects: [], warn: (m) => warnings.push(m) })
+    const preload = '<link rel="preload" as="fetch" crossorigin href="/pokemon-tcg/meta-decks-summary.json?v=1764000000000" />'
+    for (const file of ['meta-decks/index.html', 'meta-decks.html']) {
+      const html = readFileSync(join(dist, file), 'utf8')
+      expect(html.split(preload)).toHaveLength(2)
+      expect(html).toMatch(new RegExp(`${preload.replace(/[.?]/g, '\\$&')}\n  </head>`))
+    }
+    for (const file of ['index.html', 'tracker/index.html', 'privacy/index.html', 'charizard-ex-a1-025/index.html']) {
+      const html = readFileSync(join(dist, file), 'utf8')
+      expect(html, file).not.toContain('rel="preload"')
+      expect(html, file).not.toContain('build-time')
+    }
+    expect(readFileSync(join(dist, 'meta-decks', 'index.html'), 'utf8')).not.toContain('build-time')
+    expect(warnings).toEqual([])
+  })
+
+  it('skips the preload with a warning when the build time is missing', () => {
+    writeFileSync(join(dist, 'index.html'), takeBuildTime(TEMPLATE).html)
+    const warnings = []
+    prerender({ distDir: dist, cards: CARDS, redirects: [], warn: (m) => warnings.push(m) })
+    expect(readFileSync(join(dist, 'meta-decks', 'index.html'), 'utf8')).not.toContain('rel="preload"')
+    expect(warnings).toEqual([expect.stringContaining('build-time')])
   })
 
   it('fails loudly when the template is missing a tag', () => {
@@ -210,6 +297,12 @@ describe('build-time and client-side meta agree', () => {
   it('uses the same text for card pages', () => {
     expect(seo.RARITY_LABELS).toEqual(RARITY_LABELS)
     for (const card of CARDS) expect(app.cardMeta(card)).toEqual(seo.cardMeta(card))
+  })
+
+  it('favicon uses the base path and exists', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="%BASE_URL%pokeball.svg" />')
+    expect(existsSync(new URL('../public/pokeball.svg', import.meta.url))).toBe(true)
   })
 
   it('home page index.html source matches the home meta', () => {
@@ -235,9 +328,205 @@ describe('real cards.json', () => {
     expect(seo.uniqueCards(cards).length).toBeGreaterThan(1000)
   })
 
+  it('uses the self-hosted card art as og:image / twitter:image for every card page', () => {
+    // Files aren't checked here: public/images/cards is downloaded by the
+    // prebuild, which runs after npm test in CI. prerender() checks dist
+    // instead and drops og:image for a missing file (tested above).
+    for (const card of seo.uniqueCards(cards)) {
+      const [set, num] = card.id.split('-')
+      const expected = `https://kkuepper.github.io/pokemon-tcg/images/cards/${set}/${parseInt(num, 10)}.webp`
+      expect(seo.cardMeta(card).image).toBe(expected)
+    }
+    const html = applyMeta(TEMPLATE, seo.cardMeta(byIdFirst(cards, 'A1-035')))
+    expect(headOf(html).ogImage).toBe('https://kkuepper.github.io/pokemon-tcg/images/cards/A1/35.webp')
+    expect(headOf(html).twitterImage).toBe(headOf(html).ogImage)
+  })
+
   it('names the rarity of every card in its description', () => {
     for (const card of seo.uniqueCards(cards)) {
       expect(seo.cardMeta(card).description).toContain(`(${card.id}, ${RARITY_LABELS[card.rarity]})`)
     }
+  })
+})
+
+describe('prerendered body HTML', () => {
+  let dist
+  beforeEach(() => {
+    dist = mkdtempSync(join(tmpdir(), 'prerender-body-'))
+    writeFileSync(join(dist, 'index.html'), TEMPLATE)
+    writeCardImages(dist, CARDS)
+  })
+  afterEach(() => rmSync(dist, { recursive: true, force: true }))
+
+  it('injectBody fills the empty #app root once and adds the script after it', () => {
+    const html = injectBody(TEMPLATE, { app: '<h1>Hi</h1>', script: '<script>x=1</script>' })
+    expect(html).toContain('<div id="app"><h1>Hi</h1></div><script>x=1</script>')
+    expect(() => injectBody(html, { app: 'again' })).toThrow(/id="app"/)
+  })
+
+  it('renderBodies renders home and every unique card, with the card script on card pages', async () => {
+    const calls = []
+    const bodies = await renderBodies(CARDS, {
+      render: async (path, card) => { calls.push([path, card?.id ?? null]); return `<p>${path}</p>` },
+      cardScript: (card) => `<script>${card.id}</script>`,
+    })
+    expect(calls[0]).toEqual(['/', null])
+    expect(calls).toContainEqual(['/charizard-ex-a1-025', 'A1-025'])
+    expect(calls.filter(([p]) => p === '/charizard-ex-a1-025')).toHaveLength(1)
+    expect(bodies.get('/')).toEqual({ app: '<p>/</p>' })
+    // first cards.json entry per id, the one App.vue resolves
+    expect(bodies.get('/charizard-ex-a1-025').script).toBe('<script>A1-025</script>')
+    // home + /tracker + cards; /meta-decks only with a deck list; privacy never
+    expect(bodies.size).toBe(routesFor(CARDS).length - seo.STATIC_PAGES.length + 1)
+    expect(bodies.get('/tracker')).toEqual({ app: '<p>/tracker</p>' })
+    expect(bodies.has('/meta-decks')).toBe(false)
+    expect(bodies.has('/privacy')).toBe(false)
+  })
+
+  it('renderBodies renders /meta-decks from the deck list without inlining it', async () => {
+    const metaDecks = { decks: [{ id: 'x', name: 'X ex', highlightCards: [] }] }
+    const calls = []
+    const bodies = await renderBodies(CARDS, {
+      render: async (path, card, opts) => { calls.push([path, opts?.metaDecks ?? null]); return 'html' },
+      cardScript: () => '',
+      metaDecks,
+    })
+    expect(calls).toContainEqual(['/meta-decks', metaDecks])
+    expect(bodies.get('/meta-decks')).toEqual({ app: 'html' })
+  })
+
+  it('prerender writes bodies into home, tracker and card pages and leaves privacy empty', async () => {
+    const bodies = await renderBodies(CARDS, {
+      render: async (path) => `<main data-path="${path}"></main>`,
+      cardScript: prerenderedCardScript,
+    })
+    prerender({ distDir: dist, cards: CARDS, bodies })
+    const home = readFileSync(join(dist, 'index.html'), 'utf8')
+    expect(home).toContain('<div id="app"><main data-path="/"></main></div>')
+    expect(home).not.toContain('__PRERENDERED_CARD__')
+    expect(headOf(home).jsonLd).toBe(true)
+    const card = readFileSync(join(dist, 'charizard-ex-a1-025', 'index.html'), 'utf8')
+    expect(card).toContain('<div id="app"><main data-path="/charizard-ex-a1-025"></main></div><script>window.__PRERENDERED_CARD__=')
+    expect(card).toContain('"perPackRate":0.00333')
+    expect(headOf(card).jsonLd).toBe(false)
+    expect(readFileSync(join(dist, 'charizard-ex-a1-025.html'), 'utf8')).toBe(card)
+    expect(readFileSync(join(dist, 'tracker', 'index.html'), 'utf8')).toContain('<div id="app"><main data-path="/tracker"></main></div>')
+    expect(readFileSync(join(dist, 'privacy', 'index.html'), 'utf8')).toContain('<div id="app"></div>')
+  })
+})
+
+// Same Vite SSR pipeline as the build (base path /pokemon-tcg/, production templates).
+describe('entry-server render (real components)', { timeout: 30000 }, () => {
+  let renderer
+  const render = (...args) => renderer.render(...args)
+  beforeAll(async () => {
+    renderer = await loadRenderer(new URL('..', import.meta.url).pathname)
+  }, 30000)
+  afterAll(() => renderer?.close())
+  const cards = JSON.parse(readFileSync(new URL('../public/cards.json', import.meta.url), 'utf8'))
+  const byId = (id) => seo.uniqueCards(cards).find((c) => c.id === id)
+  const text = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+  const h1s = (html) => [...html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1].trim())
+
+  it('home: one H1, intro, default-set table with upstream numbers, crawlable card links', async () => {
+    const html = await render('/')
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Pack Odds &amp; Pull Rates'])
+    const t = text(html)
+    expect(t).toContain('cards 1–3 are Commons and cards 4 and 5 are the rare slots')
+    expect(t).toContain('1 in 2,000 packs (0.05%)')
+    expect(t).toMatch(/Pull rates by rarity: \S/)
+    expect(html).toContain('<caption')
+    expect(t).toContain('Crown Rare')
+    expect(t).toContain('0.04%')
+    expect(html).toContain('href="/pokemon-tcg/charizard-a1-035"')
+    expect(html).toContain('<details')
+    const links = new Set([...html.matchAll(/href="\/pokemon-tcg\/([a-z0-9-]+-[a-z0-9]+-\d{3})"/g)].map((m) => m[1]))
+    expect(links.size).toBeGreaterThanOrEqual(30)
+    expect(links.size).toBeLessThanOrEqual(60)
+    // the hint that only showed on desktop is gone
+    expect(html).not.toContain('Select a card to see its odds')
+  })
+
+  it('card page: H1 card name, set/pack, rarity, per-pack odds, slot breakdown, image, link home', async () => {
+    const card = byId('A1-035')
+    const html = await render('/charizard-a1-035', card)
+    expect(h1s(html)).toEqual(['Charizard'])
+    const t = text(html)
+    expect(t).toContain('Genetic Apex · Charizard pack')
+    expect(t).toContain('Rare')
+    expect(t).toContain('Per-Pack Probability')
+    expect(t).toContain('Slot 4')
+    expect(t).toContain('Slot 5')
+    expect(t).toContain('1.780%') // formatPct(card.perPackRate)
+    expect(html).toMatch(/<img src="\/pokemon-tcg\/images\/cards\/A1\/35\.webp" alt="Charizard"/)
+    expect(html).toContain('href="/pokemon-tcg/"')
+    expect(t).not.toContain('Attack Name') // placeholder art stays out of the static HTML
+    expect(t).not.toContain('Pull rates by rarity:') // no home table on card pages
+  })
+
+  it('Deluxe card page lists its card positions instead of slot 4 / 5', async () => {
+    const card = seo.uniqueCards(cards).find((c) => c.set === 'A4b' && c.rarity === 'AR')
+    const html = await render(`/${seo.cardToSlug(card)}`, card)
+    const t = text(html)
+    expect(t).toContain('Card 3')
+    expect(t).not.toContain('Slot 6')
+    expect(t).not.toContain('via +1 bonus pack')
+  })
+
+  it('/tracker: one H1, intro, every set with its card count, and the loading state the browser starts in', async () => {
+    const html = await render('/tracker')
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Collection Tracker'])
+    const t = text(html)
+    const summary = JSON.parse(readFileSync(new URL('../src/data/setSummary.json', import.meta.url), 'utf8'))
+    expect(t).toContain(`all ${summary.length} Pokémon TCG Pocket booster sets`)
+    for (const set of summary) {
+      expect(html).toContain(`href="/pokemon-tcg/tracker#set-${set.code}"`)
+      expect(t).toContain(`(${set.code}) · ${set.cards} cards`)
+    }
+    expect(t).toContain('Loading cards…')
+    expect(html).toContain('href="/pokemon-tcg/"')
+    expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/tracker"[^>]*class="[^"]*bg-blue-600/)
+  })
+
+  it('/meta-decks: one H1, intro, ranked decks with win rate / play share, key cards linking to card pages', async () => {
+    const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
+    const html = await render('/meta-decks', null, { metaDecks: summary })
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Meta Decks'])
+    const t = text(html)
+    expect(t).toContain('The best decks in the current Pokémon TCG Pocket meta, ranked by win rate')
+    expect(t).toContain(`${summary.tournamentCount} tournaments`)
+    const top = summary.decks.find((d) => d.meetsSampleGate)
+    expect(t).toContain(top.name)
+    expect(t).toContain(`${(top.winRate * 100).toFixed(1).replace(/\.0$/, '')}%`)
+    const linked = top.highlightCards.find((c) => c.path)
+    expect(html).toContain(`href="/pokemon-tcg${linked.path}"`)
+    expect(t).not.toContain('Loading meta deck data')
+    // UTC, en-US: the browser prints the same date
+    expect(t).toMatch(/Updated [A-Z][a-z]{2} \d{1,2}, \d{4}/)
+  })
+
+  it('without the card (unknown slug) it renders the home view, still with a single H1', async () => {
+    const html = await render('/charizard-a1-035', null)
+    expect(h1s(html)).toHaveLength(1)
+  })
+})
+
+describe('sitemap', () => {
+  it('lists home, /tracker, /meta-decks and every card page', () => {
+    const xml = seo.buildSitemap(CARDS)
+    for (const path of ['/', '/tracker', '/meta-decks', '/privacy', '/charizard-ex-a1-025', '/mission-mew-c1-100']) {
+      expect(xml).toContain(`<loc>${seo.pageUrl(path)}</loc>`)
+    }
+    expect(xml.match(/<loc>/g)).toHaveLength(routesFor(CARDS).length)
+    expect(xml).toMatch(/tracker<\/loc>\n    <changefreq>weekly<\/changefreq>\n    <priority>0\.8</)
+    expect(xml).toMatch(/meta-decks<\/loc>\n    <changefreq>weekly<\/changefreq>\n    <priority>0\.8</)
+  })
+
+  it('the committed public/sitemap.xml is up to date with cards.json', () => {
+    const cards = JSON.parse(readFileSync(new URL('../public/cards.json', import.meta.url), 'utf8'))
+    const xml = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8')
+    expect(xml).toBe(seo.buildSitemap(cards))
+    expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/tracker</loc>')
+    expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/meta-decks</loc>')
   })
 })

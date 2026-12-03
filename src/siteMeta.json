@@ -1,0 +1,22 @@
+{
+  "home": {
+    "path": "/",
+    "title": "Pokémon TCG Pocket Pack Odds & Pull Rates + Card Tracker",
+    "description": "Pokémon TCG Pocket pull rates for every set: slot 4 and 5 odds by rarity, the 0.05% god pack chance, exact odds for every card, plus a free card tracker."
+  },
+  "metaDecks": {
+    "path": "/meta-decks",
+    "title": "Pokémon TCG Pocket Meta Decks: Win Rates, Key Cards & Pull Odds",
+    "description": "Pokémon TCG Pocket meta decks ranked by win rate, with play share, matchups and full card lists, plus the pull odds and packs to open for every key card."
+  },
+  "tracker": {
+    "path": "/tracker",
+    "title": "Pokémon TCG Pocket Collection Tracker — Track Your Cards",
+    "description": "Track which Pokémon TCG Pocket cards you have pulled, see your set completion, and find the best pack to open for the cards you are still missing."
+  },
+  "privacy": {
+    "path": "/privacy",
+    "title": "Privacy — Pokémon TCG Pocket Tracker & Odds Calculator",
+    "description": "Privacy information for the Pokémon TCG Pocket tracker and odds calculator: which analytics are collected and how your tracked cards are stored."
+  }
+}
