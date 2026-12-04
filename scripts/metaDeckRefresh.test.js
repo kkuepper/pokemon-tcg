@@ -1,0 +1,236 @@
+// Hermetic: fetch is mocked, nothing reaches the Limitless API. The real card
+// database and public/cards.json are read (read-only); every output goes to a
+// temp directory.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join, resolve } from 'path'
+import { fileURLToPath } from 'url'
+import { createFetchJson, parseRetryAfter } from './limitlessFetch.js'
+import { MAX_PAGE_DROP, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
+import { runBuildMetaDecks } from './buildMetaDecks.js'
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const NOW = new Date('2026-12-03T12:00:00Z')
+const API = 'https://limitless.test/api'
+
+const LIST = {
+  pokemon: [
+    { count: 2, set: 'B2b', number: '7', name: 'Charmander' },
+    { count: 2, set: 'B2b', number: '8', name: 'Charmeleon' },
+    { count: 2, set: 'A4a', number: '10', name: 'Entei ex' },
+    { count: 2, set: 'B1a', number: '14', name: 'Mega Charizard Y ex' },
+  ],
+  trainer: [
+    { count: 2, set: 'P-A', number: '5', name: 'Poké Ball' },
+    { count: 2, set: 'P-A', number: '7', name: "Professor's Research" },
+    { count: 2, set: 'B1', number: '217', name: 'Flame Patch' },
+    { count: 2, set: 'B1', number: '223', name: 'May' },
+    { count: 2, set: 'A3a', number: '64', name: 'Repel' },
+    { count: 2, set: 'B4', number: '153', name: 'Wally' },
+  ],
+}
+const DECK = { id: 'fire-a1', name: 'Fire ex' }
+const TOURNAMENTS = Array.from({ length: 13 }, (_, i) => ({
+  id: `t${i + 1}`,
+  date: new Date(NOW.getTime() - (i + 1) * 3600_000).toISOString(),
+  format: 'STANDARD',
+}))
+const standingsFor = (id) => [
+  { player: `${id}-a`, deck: DECK, decklist: LIST, record: { wins: 3, losses: 2, ties: 0 } },
+  { player: `${id}-b`, deck: DECK, decklist: LIST, record: { wins: 2, losses: 3, ties: 0 } },
+]
+const pairingsFor = (id) => [{ player1: `${id}-a`, player2: `${id}-b`, winner: `${id}-a` }]
+
+const json = (body, status = 200, headers = {}) =>
+  new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, statusText: status === 200 ? 'OK' : 'Err', headers })
+
+/**
+ * Fake Limitless: `override(path, n)` may return a Response for the n-th
+ * request to `path` (from 1); otherwise the healthy answer.
+ */
+function fakeLimitless(override = () => null) {
+  const hits = new Map()
+  const calls = []
+  const impl = vi.fn(async (url) => {
+    const path = String(url).slice(API.length)
+    const n = (hits.get(path) ?? 0) + 1
+    hits.set(path, n)
+    calls.push(path)
+    const o = override(path, n)
+    if (o) return o
+    if (path.startsWith('/tournaments?')) return json(path.includes('page=1') ? TOURNAMENTS : [])
+    const m = path.match(/^\/tournaments\/([^/]+)\/(standings|pairings)$/)
+    if (m) return json(m[2] === 'standings' ? standingsFor(m[1]) : pairingsFor(m[1]))
+    return json({ message: 'not found' }, 404)
+  })
+  return { impl, calls }
+}
+
+function makeFetchJson(impl, sleeps = []) {
+  return createFetchJson({
+    api: API,
+    fetchImpl: impl,
+    sleep: async (ms) => void sleeps.push(ms),
+    delayMs: 0,
+    random: () => 0,
+    log: () => {},
+  })
+}
+
+let dir
+let paths
+const PREVIOUS = {
+  out: JSON.stringify({ decks: [{ id: 'old', name: 'Old deck', slug: 'old-deck' }], fetchedAt: '2026-11-26T00:00:00Z' }),
+  index: JSON.stringify({ decks: [{ slug: 'old-deck', id: 'old' }] }) + '\n',
+  page: JSON.stringify({ slug: 'old-deck', name: 'Old deck' }),
+  sitemap: '<urlset><url><loc>old</loc></url></urlset>',
+}
+
+function snapshot() {
+  const files = {}
+  for (const f of readdirSync(paths.deckPagesDir)) files[`deck-pages/${f}`] = readFileSync(join(paths.deckPagesDir, f), 'utf8')
+  files['meta-decks.json'] = readFileSync(paths.out, 'utf8')
+  files['sitemap.xml'] = readFileSync(paths.sitemap, 'utf8')
+  return files
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'meta-refresh-'))
+  const real = refreshPaths(ROOT)
+  paths = {
+    ...real,
+    out: join(dir, 'meta-decks.json'),
+    deckPagesDir: join(dir, 'deck-pages'),
+    sitemap: join(dir, 'sitemap.xml'),
+  }
+  mkdirSync(paths.deckPagesDir)
+  writeFileSync(paths.out, PREVIOUS.out)
+  writeFileSync(join(paths.deckPagesDir, 'index.json'), PREVIOUS.index)
+  writeFileSync(join(paths.deckPagesDir, 'old-deck.json'), PREVIOUS.page)
+  writeFileSync(paths.sitemap, PREVIOUS.sitemap)
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+describe('refreshMetaDecks keeps the previous files unless the refresh is complete', () => {
+  it('12 of 13 tournaments answering 502: nothing written or deleted, clear reason', async () => {
+    const before = snapshot()
+    const sleeps = []
+    const { impl, calls } = fakeLimitless((path) => (path.startsWith('/tournaments/t1/') || path.startsWith('/tournaments?') ? null : json('bad gateway', 502)))
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl, sleeps), paths, now: NOW, log: () => {} })
+    expect(result.ok).toBe(false)
+    expect(result.reason).toMatch(/tournament t2 \(2 of 13\).*502.*gave up after 4 attempts/)
+    expect(snapshot()).toEqual(before)
+    // Retried with growing backoff, then stopped: no requests for t3…t13.
+    expect(sleeps).toEqual([2000, 4000, 8000])
+    expect(calls.filter((p) => p.startsWith('/tournaments/t3/'))).toEqual([])
+  })
+
+  it('a malformed tournament (invalid JSON) fails the run instead of being skipped', async () => {
+    const before = snapshot()
+    const { impl } = fakeLimitless((path) => (path === '/tournaments/t7/pairings' ? json('{"oops": [', 200) : null))
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/tournament t7 \(7 of 13\).*malformed JSON/) })
+    expect(snapshot()).toEqual(before)
+    // Not retried: a broken 200 body is a data problem.
+    expect(impl.mock.calls.filter(([u]) => String(u).endsWith('/t7/pairings'))).toHaveLength(1)
+  })
+
+  it('non-array standings or pairings fail the run too', async () => {
+    const before = snapshot()
+    for (const [bad, what] of [['/tournaments/t4/standings', 'standings'], ['/tournaments/t9/pairings', 'pairings']]) {
+      const { impl } = fakeLimitless((path) => (path === bad ? json({ error: 'nope' }) : null))
+      const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+      expect(result.ok).toBe(false)
+      expect(result.reason).toContain(`${what} are not an array`)
+    }
+    expect(snapshot()).toEqual(before)
+  })
+
+  it('a failed tournament list fails the run', async () => {
+    const before = snapshot()
+    const { impl } = fakeLimitless((path) => (path.startsWith('/tournaments?') ? json('down', 503) : null))
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+    expect(result.ok).toBe(false)
+    expect(result.reason).toMatch(/503/)
+    expect(snapshot()).toEqual(before)
+  })
+
+  it(`a clean fetch whose page count drops by more than ${MAX_PAGE_DROP * 100}% keeps the previous files`, async () => {
+    const many = { decks: Array.from({ length: 5 }, (_, i) => ({ slug: `d${i}`, id: `d${i}` })) }
+    writeFileSync(join(paths.deckPagesDir, 'index.json'), JSON.stringify(many))
+    const before = snapshot()
+    const { impl } = fakeLimitless()
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/drop from 5 to 1/) })
+    expect(snapshot()).toEqual(before)
+  })
+
+  it('a 429 with Retry-After is waited out, then the refresh completes and replaces the files', async () => {
+    const sleeps = []
+    const { impl } = fakeLimitless((path, n) =>
+      path === '/tournaments/t5/standings' && n === 1 ? json('slow down', 429, { 'Retry-After': '7' }) : null,
+    )
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl, sleeps), paths, now: NOW, log: () => {} })
+    expect(result).toEqual({ ok: true, decks: 1, pages: 1, tournaments: 13 })
+    expect(sleeps).toEqual([7000])
+    const files = snapshot()
+    // The old archetype is gone, the new one is in, everything consistent.
+    expect(Object.keys(files).sort()).toEqual(['deck-pages/fire-ex.json', 'deck-pages/index.json', 'meta-decks.json', 'sitemap.xml'])
+    const payload = JSON.parse(files['meta-decks.json'])
+    expect(payload.tournamentCount).toBe(13)
+    expect(payload.decks[0]).toMatchObject({ id: 'fire-a1', slug: 'fire-ex', games: 130 })
+    expect(payload.error).toBeUndefined()
+    expect(JSON.parse(files['deck-pages/index.json']).decks.map((d) => d.slug)).toEqual(['fire-ex'])
+    expect(files['sitemap.xml']).toContain('/meta-decks/fire-ex</loc>')
+  })
+})
+
+describe('buildMetaDecks CLI', () => {
+  it('exits 1 with a clear message when tournaments fail, and leaves the files alone', async () => {
+    const before = snapshot()
+    const { impl } = fakeLimitless((path) => (path.startsWith('/tournaments/t1/') || path.startsWith('/tournaments?') ? null : json('bad gateway', 502)))
+    const errors = []
+    const code = await runBuildMetaDecks({ env: {}, paths, now: NOW, fetchJson: makeFetchJson(impl), log: () => {}, error: (m) => errors.push(m) })
+    expect(code).toBe(1)
+    expect(errors.join('\n')).toMatch(/Meta deck refresh failed: fetch failed — tournament t2 \(2 of 13\).*502/)
+    expect(errors.join('\n')).toContain('Kept public/meta-decks.json, public/deck-pages/ and public/sitemap.xml unchanged')
+    expect(snapshot()).toEqual(before)
+  })
+
+  it('exits 0 on a complete refresh, and LIMITLESS_OFFLINE=1 skips the fetch', async () => {
+    const { impl } = fakeLimitless()
+    expect(await runBuildMetaDecks({ env: {}, paths, now: NOW, fetchJson: makeFetchJson(impl), log: () => {}, error: () => {} })).toBe(0)
+    const offline = vi.fn()
+    expect(await runBuildMetaDecks({ env: { LIMITLESS_OFFLINE: '1' }, paths, fetchJson: offline, log: () => {} })).toBe(0)
+    expect(offline).not.toHaveBeenCalled()
+  })
+})
+
+describe('createFetchJson', () => {
+  it('times out a hanging request and retries it', async () => {
+    let n = 0
+    const impl = (url, { signal }) => {
+      n += 1
+      if (n === 1) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      return Promise.resolve(json([1, 2]))
+    }
+    const fetchJson = createFetchJson({ api: API, fetchImpl: impl, sleep: async () => {}, delayMs: 0, timeoutMs: 20, log: () => {} })
+    await expect(fetchJson('/x')).resolves.toEqual([1, 2])
+    expect(n).toBe(2)
+  })
+
+  it('does not retry other 4xx answers', async () => {
+    const impl = vi.fn(async () => json('no', 404))
+    const fetchJson = createFetchJson({ api: API, fetchImpl: impl, sleep: async () => {}, delayMs: 0, log: () => {} })
+    await expect(fetchJson('/x')).rejects.toThrow(/404/)
+    expect(impl).toHaveBeenCalledTimes(1)
+  })
+
+  it('parses Retry-After seconds and HTTP dates', () => {
+    expect(parseRetryAfter('7')).toBe(7000)
+    expect(parseRetryAfter('Thu, 03 Dec 2026 12:00:30 GMT', Date.parse('2026-12-03T12:00:00Z'))).toBe(30_000)
+    expect(parseRetryAfter(null)).toBeNull()
+    expect(parseRetryAfter('soon')).toBeNull()
+  })
+})
