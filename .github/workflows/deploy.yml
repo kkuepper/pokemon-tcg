@@ -70,7 +70,39 @@ jobs:
       - name: Test
         run: npm test
 
+      # The meta deck refresh (Limitless API) runs on its own so that only it is
+      # retried, never the type-check or Vite build. It needs public/cards.json
+      # from the floated card database, hence the card DB step first. The
+      # refresh is all or nothing: on failure the committed meta-decks.json,
+      # deck-pages/ and sitemap.xml are left untouched (scripts/buildMetaDecks.js
+      # documents LIMITLESS_MIN_TOURNAMENTS and LIMITLESS_REFRESH_BUDGET_MS).
+      - name: Build card database
+        run: node scripts/buildCardDb.js
+
+      # Weekly cron: hard-fail, so the scheduled refresh never silently ships
+      # stale meta data. Push / manual runs: retry once, then deploy with the
+      # committed meta data and a warning, so a Limitless blip doesn't block
+      # code or card database deploys.
+      - name: Refresh meta decks from Limitless
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if node scripts/buildMetaDecks.js; then exit 0; fi
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            echo "::error::Limitless meta deck refresh failed on the scheduled run; not deploying stale meta data."
+            exit 1
+          fi
+          echo "::warning::Limitless meta deck refresh failed; retrying once in 60 s."
+          sleep 60
+          if node scripts/buildMetaDecks.js; then exit 0; fi
+          echo "::warning::Limitless meta deck refresh failed twice; deploying with the committed meta deck data (LIMITLESS_OFFLINE=1)."
+          echo "⚠️ Meta decks not refreshed (Limitless unavailable); deployed the committed data." >> "$GITHUB_STEP_SUMMARY"
+
+      # The meta decks were refreshed (or deliberately kept) above, so the
+      # prebuild must not fetch them again.
       - name: Build
+        env:
+          LIMITLESS_OFFLINE: '1'
         run: npm run build
 
       - uses: actions/configure-pages@v4
