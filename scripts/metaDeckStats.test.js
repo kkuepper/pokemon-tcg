@@ -188,6 +188,9 @@ describe('icon highlight scoring', () => {
     expect(highlights).toContain('Greninja ex')
     expect(highlights).not.toContain('Greninja')
     expect(highlights.every((n) => n.includes(' ex') || n.toLowerCase().includes('mega'))).toBe(true)
+    // Key cards carry how often and how many copies lists run (deck cost needs it).
+    const greninjaEx = result.decks[0].highlightCards.find((c) => c.name === 'Greninja ex')
+    expect(greninjaEx).toMatchObject({ listRate: 1, avgCount: 2 })
   })
 
   it('prefers Mega Greninja ex over Greninja ex for greninja-mega icon', () => {

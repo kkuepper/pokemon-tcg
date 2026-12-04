@@ -186,7 +186,7 @@ export function aggregateMetaDecks(standings, pairings, meta, cardIndex = null) 
       computeConsistency(d.playerRates)
 
     const matchups = buildMatchupBias(matchupMatrix.get(d.id), idToName)
-    const highlightCards = pickHighlightCards(d, cardIndex)
+    const highlightCards = pickHighlightCards(d, cardIndex).map((c) => withListStats(c, d, cardIndex))
     const highlightKeys = new Set(highlightCards.map((c) => cardKey(c.name, c.cardId)))
     const otherCards = buildOtherCards(d, highlightKeys, cardIndex)
 
@@ -265,6 +265,27 @@ function accumulateDecklist(entry, decklist) {
       card.totalCopies += Number(row.count) || 1
     }
   }
+}
+
+/**
+ * A key card with how often lists run it (listRate) and how many copies when
+ * they do (avgCount), summed over the printings that resolve to the same card
+ * or carry the same name. The deck cost (scripts/metaDeckSummary.js) needs
+ * the copy count; key cards are not repeated in otherCards.
+ * @param {{ name: string, cardId?: string }} ref @param {DeckAgg} entry @param {CardIndex | null} cardIndex
+ */
+function withListStats(ref, entry, cardIndex) {
+  let lists = 0
+  let copies = 0
+  for (const c of entry.cards.values()) {
+    if (c.category !== 'pokemon') continue
+    const same = c.name === ref.name || (ref.cardId && resolveLimitlessCard(c, cardIndex)?.cardId === ref.cardId)
+    if (!same) continue
+    lists += c.listCount
+    copies += c.totalCopies
+  }
+  if (lists === 0 || entry.deckCount === 0) return ref
+  return { ...ref, listRate: Math.min(1, lists / entry.deckCount), avgCount: copies / lists }
 }
 
 /** @param {DeckAgg} entry @param {CardIndex | null} cardIndex */

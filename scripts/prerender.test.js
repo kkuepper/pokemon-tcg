@@ -120,12 +120,21 @@ describe('prerender', () => {
     expect(seo.HOME_META.description.length).toBeGreaterThanOrEqual(140)
     expect(seo.HOME_META.description.length).toBeLessThanOrEqual(160)
     const meta = seo.STATIC_PAGES.find((p) => p.path === '/meta-decks')
-    expect(meta.title).toBe('Pokémon TCG Pocket Meta Decks: Win Rates, Key Cards & Pull Odds')
-    expect(meta.description.length).toBeGreaterThanOrEqual(140)
+    // The full working title ("… (Free Cards Included)", 75 chars) is over the 65 limit.
+    expect(meta.title).toBe('Pokémon TCG Pocket Meta Decks: Best Decks & F2P Cost')
+    expect(meta.title.length).toBeLessThanOrEqual(65)
+    // Marketing copy: current meta first, F2P cost second. 136 chars, so only the cap is checked.
     expect(meta.description.length).toBeLessThanOrEqual(160)
-    for (const words of ['meta decks', 'win rate', 'key card', 'pull odds']) {
+    for (const words of ['meta', 'play share', 'win rate', 'limitless', 'cost']) {
       expect(meta.description.toLowerCase()).toContain(words)
     }
+  })
+
+  it('routesFor replaces a static page meta by path (the computed /meta-decks description)', () => {
+    const meta = { ...seo.STATIC_PAGES.find((p) => p.path === '/meta-decks'), description: 'Computed.' }
+    const routes = routesFor([], { '/meta-decks': meta })
+    expect(routes.find((r) => r.path === '/meta-decks').description).toBe('Computed.')
+    expect(routes).toHaveLength(1 + seo.STATIC_PAGES.length)
   })
 
   it('home description facts come from the data: every set has a 0.05% god pack', () => {
@@ -488,12 +497,34 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/tracker"[^>]*class="[^"]*bg-blue-600/)
   })
 
-  it('/meta-decks: one H1, intro, ranked decks with win rate / play share, key cards linking to card pages', async () => {
+  it('/meta-decks: one H1, intro, ranked decks with true cost, free cards, win rate as a side note, key cards linking to card pages', async () => {
     const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
-    const html = await render('/meta-decks', null, { metaDecks: summary })
-    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Meta Decks'])
+    const html = await render('/meta-decks', null, { metaDecks: summary, now: Date.parse('2026-12-02T12:00:00Z') })
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket meta decks'])
+    expect(html).not.toContain('Pack Odds Calculator')
     const t = text(html)
-    expect(t).toContain('The best decks in the current Pokémon TCG Pocket meta, ranked by win rate')
+    expect(t).toContain('The decks winning right now, from the last 7 days of')
+    expect(t).toContain('Limitless Play')
+    expect(t).toContain('Each one also shows its free-to-play cost after free cards.')
+    expect(t).toContain('Current meta')
+    expect(t).toContain('Cheapest to build')
+    expect(t).toMatch(/F2P: about \d+ weeks · Best pack — /)
+    expect(t).toMatch(/about [\d,]+ packs · 9 in 10 need at most [\d,]+/)
+    expect(t).toContain('Play share')
+    expect(t).toContain('Win rate')
+    expect(t).toContain('estimated pull rates')
+    expect(t).toMatch(/Try free: rental until Dec 15/)
+    expect(t).toMatch(/Limitless Play/)
+    expect(t).toContain('How we count')
+    expect(t).toMatch(/Free now: .*Rare Candy ×1.* \(solo battles, until Jan 27\)/)
+    expect(t).toMatch(/Poké Ball[^(]*\(shop\)/)
+    // No collection in the static page: the tracker prompt, not a missing-only cost.
+    expect(t).toContain('Track your cards for a missing-only cost')
+    expect(html).toContain('href="https://tcgpocketmeta.com/tier-list"')
+    expect(html).toContain('href="https://pokebase.app/pokemon-tcg-pocket/decks"')
+    // Silver Ocean rentals start Dec 16 01:00 UTC; deck missions never unlock rentals.
+    expect(t).not.toContain('Lugia ex Deck')
+    expect(t.toLowerCase()).not.toContain('unlock')
     expect(t).toContain(`${summary.tournamentCount} tournaments`)
     const top = summary.decks.find((d) => d.meetsSampleGate)
     expect(t).toContain(top.name)

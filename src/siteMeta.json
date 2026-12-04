@@ -6,8 +6,8 @@
   },
   "metaDecks": {
     "path": "/meta-decks",
-    "title": "Pokémon TCG Pocket Meta Decks: Win Rates, Key Cards & Pull Odds",
-    "description": "Pokémon TCG Pocket meta decks ranked by win rate, with play share, matchups and full card lists, plus the pull odds and packs to open for every key card."
+    "title": "Pokémon TCG Pocket Meta Decks: Best Decks & F2P Cost",
+    "description": "The current Pokémon TCG Pocket meta, ranked by play share and win rate from Limitless, plus what each deck costs a free player to build."
   },
   "tracker": {
     "path": "/tracker",

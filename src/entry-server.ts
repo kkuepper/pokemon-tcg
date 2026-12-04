@@ -16,9 +16,11 @@ import TrackerView from './views/TrackerView.vue'
 import MetaDecksView from './views/MetaDecksView.vue'
 import type { Card } from './types/card'
 import type { MetaDeckSummary } from './types/metaDeck'
-import { INITIAL_CARD_KEY, INITIAL_META_DECKS_KEY } from './utils/initialCard'
+import { INITIAL_CARD_KEY, INITIAL_META_DECKS_KEY, INITIAL_NOW_KEY } from './utils/initialCard'
 
 export { prerenderedCardScript } from './utils/initialCard'
+/** /meta-decks title and description for the build date (scripts/prerender.js writes them into the head). */
+export { metaDecksMeta } from './utils/metaDecksMeta'
 
 // Same paths as router.ts so RouterLinks resolve identically. The privacy
 // page isn't prerendered, so it renders nothing here.
@@ -28,13 +30,15 @@ const Empty = defineComponent({ render: () => null })
  * @param card       card pages: the card App.vue shows on its first render
  * @param metaDecks  /meta-decks: the deck list summary the page is built with
  *                   (the client fetches the same file before mounting, see main.ts)
+ * @param now        /meta-decks: build time (ms) deciding which free cards and
+ *                   rentals are live; defaults to this module's __BUILD_TIME__
  * /tracker renders its loading state (cards.json not loaded, nothing owned)
  * below its intro, exactly as the browser's first render does.
  */
 export async function render(
   path: string,
   card: Card | null = null,
-  { metaDecks = null }: { metaDecks?: MetaDeckSummary | null } = {},
+  { metaDecks = null, now = null }: { metaDecks?: MetaDeckSummary | null; now?: number | null } = {},
 ): Promise<string> {
   const router = createRouter({
     history: createMemoryHistory(import.meta.env.BASE_URL),
@@ -49,6 +53,7 @@ export async function render(
   app.use(router)
   app.provide(INITIAL_CARD_KEY, card)
   app.provide(INITIAL_META_DECKS_KEY, metaDecks)
+  app.provide(INITIAL_NOW_KEY, now)
   await router.push(path)
   await router.isReady()
   return renderToString(app)
