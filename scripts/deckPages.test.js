@@ -4,6 +4,7 @@ import jsQR from 'jsqr'
 import { decodePayload, encodePayload } from '../src/vendor/tcgp-deck-qr/payload.js'
 import { createQrMatrix, entityFromImage } from '../src/vendor/tcgp-deck-qr/qr.js'
 import { buildCardResolver, buildDeckPages, decklistCounts, dragonEnergyByEntity, variantDeckCode } from './deckPages.js'
+import { MATCHUP_MIN_GAMES, wilsonLowerBound } from './deckVariants.js'
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const DB = json('../node_modules/pokemon-tcg-pocket-database/dist/cards.json')
@@ -208,6 +209,37 @@ describe('buildDeckPages', () => {
     expect(page.buildList.reduce((n, [, c]) => n + c, 0)).toBe(20)
     expect(Object.keys(page.costTable.cards).length).toBe(page.buildList.length)
     expect(page.cards['pk:360'] ?? page.cards[page.variants[0].list[0][0]]).toBeTruthy()
+  })
+})
+
+describe('committed deck pages follow the review rules', () => {
+  const dir = new URL('../public/deck-pages/', import.meta.url)
+  const pages = readdirSync(dir).filter((f) => f !== 'index.json').map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')))
+  const meta = JSON.parse(readFileSync(new URL('../public/meta-decks.json', import.meta.url), 'utf8'))
+
+  it('win rate = wins ÷ games (ties included), Wilson on the same, header = /meta-decks', () => {
+    for (const page of pages) {
+      expect(meta.decks.find((d) => d.id === page.id)?.winRate, page.slug).toBeCloseTo(page.wins / page.games, 10)
+      for (const v of page.variants) {
+        expect(v.games).toBe(v.wins + v.losses + v.ties)
+        expect(v.winRate, page.slug).toBeCloseTo(v.wins / v.games, 10)
+        expect(v.wilson, page.slug).toBeCloseTo(wilsonLowerBound(v.wins, v.games), 4)
+      }
+      for (const m of page.matchups.rows) expect(m.winRate).toBeCloseTo(m.wins / m.games, 10)
+    }
+  })
+
+  it('at most 2 Energy types; best / worst matchups have 10+ games', () => {
+    for (const page of pages) {
+      for (const v of page.variants) expect((v.energy ?? []).length, page.slug).toBeLessThanOrEqual(2)
+      for (const id of [page.matchups.bestId, page.matchups.worstId].filter(Boolean)) {
+        expect(page.matchups.rows.find((r) => r.opponentId === id).games).toBeGreaterThanOrEqual(MATCHUP_MIN_GAMES)
+      }
+    }
+  })
+
+  it('unique slugs', () => {
+    expect(new Set(pages.map((p) => p.slug)).size).toBe(pages.length)
   })
 })
 
