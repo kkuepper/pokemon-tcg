@@ -7,7 +7,9 @@
 //     loaded (after retries, see limitlessFetch.js) and were well-formed;
 //   - the tournament list itself looks complete: at least MIN_TOURNAMENTS
 //     eligible tournaments in the sample window (see below);
-//   - at least one deck and one deck page came out;
+//   - at least one deck and one deck page came out, and the snapshot passes
+//     validateSnapshot() (scripts/metaSnapshot.js), the same checks a
+//     restored live snapshot gets;
 //   - it all finished within the time budget (REFRESH_BUDGET_MS, 10 minutes,
 //     overridable with LIMITLESS_REFRESH_BUDGET_MS in buildMetaDecks.js),
 //     counted from the first Limitless request. Past the budget the run stops
@@ -24,7 +26,7 @@
 // Otherwise nothing is written or deleted and the result says why; the CLI
 // (buildMetaDecks.js) prints it and exits non-zero.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { resolve } from 'path'
 import {
   aggregateMetaDecks,
@@ -36,7 +38,7 @@ import {
 } from './metaDeckStats.js'
 import { buildCardResolver, buildDeckPages, dragonEnergyByEntity } from './deckPages.js'
 import { loadFingerprints } from './metaDeckSummary.js'
-import { buildSitemap } from './seoMeta.js'
+import { validateSnapshot, writeSnapshot } from './metaSnapshot.js'
 
 export const GAME = 'POCKET'
 /** Fewest eligible tournaments in the window before the list counts as truncated. */
@@ -242,13 +244,10 @@ export async function refreshMetaDecks({
     const slug = slugs.get(deck.id)
     if (slug) deck.slug = slug
   }
-  mkdirSync(paths.deckPagesDir, { recursive: true })
-  const keep = new Set(['index.json', ...[...pages.keys()].map((s) => `${s}.json`)])
-  for (const [slug, page] of pages) writeFileSync(resolve(paths.deckPagesDir, `${slug}.json`), JSON.stringify(page))
-  writeFileSync(resolve(paths.deckPagesDir, 'index.json'), JSON.stringify(index, null, 1) + '\n')
-  for (const f of readdirSync(paths.deckPagesDir)) if (f.endsWith('.json') && !keep.has(f)) unlinkSync(resolve(paths.deckPagesDir, f))
-  writeFileSync(paths.sitemap, buildSitemap(siteCards, index))
-  writeFileSync(paths.out, JSON.stringify(payload))
+  // Same checks as a restored live snapshot (scripts/metaSnapshot.js).
+  const problems = validateSnapshot({ payload, index, pages })
+  if (problems.length > 0) return fail(`the built deck data is inconsistent — ${problems.slice(0, 5).join('; ')}`)
+  writeSnapshot(paths, { payload, index, pages, siteCards })
 
   const s = index.stats
   log(
