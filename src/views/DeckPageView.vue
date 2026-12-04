@@ -126,6 +126,12 @@ watch(slug, () => openVariants.clear())
 const matchupBest = computed(() => page.value?.matchups.bestId ?? null)
 const matchupWorst = computed(() => page.value?.matchups.worstId ?? null)
 const matchupRows = computed(() => splitMatchups(page.value?.matchups.rows ?? []))
+const bestRow = computed(() => page.value?.matchups.rows.find((m) => m.opponentId === matchupBest.value) ?? null)
+const worstRow = computed(() => page.value?.matchups.rows.find((m) => m.opponentId === matchupWorst.value) ?? null)
+const bestWorst = computed(() => [
+  ...(bestRow.value ? [{ kind: 'best' as const, row: bestRow.value }] : []),
+  ...(worstRow.value && worstRow.value !== bestRow.value ? [{ kind: 'worst' as const, row: worstRow.value }] : []),
+])
 const showAllMatchups = ref(false)
 watch(slug, () => (showAllMatchups.value = false))
 const visibleMatchups = computed(() =>
@@ -212,9 +218,12 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
           </dl>
         </section>
 
-        <div v-if="best" class="grid gap-4 lg:grid-cols-3 items-start">
+        <!-- Desktop: list, tracker and variants on the left; the deck code and
+             matchups stay pinned on the right. Mobile: list, code, matchups,
+             tracker, variants. -->
+        <div class="grid gap-4 items-start lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr]">
           <!-- Recommended list -->
-          <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:col-span-2">
+          <section v-if="best" class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:col-span-2 lg:col-start-1 lg:row-start-1">
             <h2 class="text-base font-semibold text-gray-900">Recommended list</h2>
             <p class="text-xs text-gray-500 mt-0.5 tabular-nums">
               <template v-if="best.enoughData">
@@ -263,14 +272,19 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
             </ul>
           </section>
 
-          <div class="space-y-4">
+          <aside
+            class="space-y-4 lg:col-start-3 lg:row-start-1 lg:row-span-3 lg:sticky lg:top-4 lg:flex lg:flex-col lg:space-y-0 lg:gap-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
+            aria-label="Deck code and matchups"
+            data-testid="deck-aside"
+          >
             <!-- Deck code -->
-            <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+            <section v-if="best" class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm shrink-0">
               <h2 class="text-base font-semibold text-gray-900">Deck code</h2>
               <template v-if="best.qr">
-                <div class="mt-3">
+                <div class="mt-3 lg:mt-2">
                   <DeckQr
                     :key="page.slug"
+                    compact
                     :payload="best.qr"
                     :label="`Deck code QR for ${page.name}`"
                     :file-name="qrFileName(page.slug, 0)"
@@ -278,10 +292,10 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
                     @save="onQrSave"
                   />
                 </div>
-                <p class="mt-3 text-sm text-gray-700">
-                  <strong>How to scan:</strong> in the game, tap Build New &gt; Scan Code and point the camera at this code. It also accepts a screenshot, so you can save the image and scan it on the same phone.
+                <p class="mt-3 lg:mt-2 text-sm lg:text-xs text-gray-700">
+                  <strong>How to scan:</strong> point the game’s camera at this code, or save the image and scan the screenshot on the same phone.
                 </p>
-                <p class="mt-1.5 text-xs text-gray-500">
+                <p class="mt-1.5 lg:mt-1 text-xs text-gray-500">
                   Energy: <strong class="text-gray-700">{{ energyLabel(best.energy) }}</strong>. Limitless lists don’t record Energy, so we picked it from the deck’s Pokémon types. Check it after scanning.
                 </p>
               </template>
@@ -289,172 +303,191 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
                 <template v-if="best.qrIssue === 'cards'">No deck code for this list: {{ (best.qrMissing ?? []).join(', ') }} can’t be encoded yet. Build it from the card list instead.</template>
                 <template v-else>No deck code for this list: we can’t tell which Energy it uses. Build it from the card list instead.</template>
               </p>
-              <p class="mt-2 text-[11px] text-gray-500">
+              <p class="mt-2 text-[11px] text-gray-500 lg:hidden">
                 Deck codes made with <a :href="QR_REPO" target="_blank" rel="noopener" class="underline hover:text-gray-700">tcgp-deck-qr</a> by Kevin Gutowski (MIT). Unofficial format.
               </p>
             </section>
 
-            <!-- Tracker -->
-            <section v-if="tracker" class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm" data-testid="deck-tracker">
-              <h2 class="text-base font-semibold text-gray-900">Your collection</h2>
-              <p v-if="tracker.canBuild" class="mt-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-900">
-                You can build this now.
+            <!-- Matchups -->
+            <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:min-h-0 lg:flex lg:flex-col" data-testid="matchup-card">
+              <h2 class="text-base font-semibold text-gray-900">Matchups</h2>
+              <p class="text-xs text-gray-500 mt-0.5">
+                Wins ÷ games; a tie isn’t a win. Best and worst: 95% lower bound, {{ page.matchupMinGames }}+ games.
               </p>
-              <template v-else>
-                <p class="mt-1 text-sm text-gray-700">You’re missing:</p>
-                <ul class="mt-1 text-sm text-gray-800 space-y-0.5">
-                  <li v-for="r in tracker.missing" :key="r.key">{{ r.name }} ×{{ r.need }}</li>
-                </ul>
-                <div v-if="tracker.cost.sets.length" class="mt-3 text-sm text-gray-700">
-                  <p class="font-medium">Packs to open (missing cards only):</p>
-                  <ul class="mt-1 space-y-0.5 tabular-nums">
-                    <li v-for="s in tracker.cost.sets" :key="s.set">
-                      {{ s.boosters.slice().sort((a, b) => b.packs - a.packs)[0]?.label ?? s.name }}: {{ aboutPacks(s.packs) }} packs
-                      <span v-if="s.estimated" class="text-amber-700 text-xs">(estimated pull rates)</span>
-                    </li>
-                  </ul>
-                  <p class="mt-1 text-xs text-gray-500">Median packs, then buying what’s still missing with the pack points they earn. Total {{ aboutPacks(tracker.cost.packs) }} packs.</p>
+              <dl v-if="bestRow || worstRow" class="mt-2 grid grid-cols-2 gap-2 text-xs shrink-0">
+                <div v-for="t in bestWorst" :key="t.kind" class="min-w-0 rounded-lg border px-2 py-1.5" :class="t.kind === 'best' ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'">
+                  <dt class="text-[10px] font-semibold uppercase tracking-wide" :class="t.kind === 'best' ? 'text-emerald-800' : 'text-red-800'">{{ t.kind === 'best' ? 'Best vs' : 'Worst vs' }}</dt>
+                  <dd class="mt-0.5">
+                    <RouterLink
+                      :to="deckPagePath(t.row.opponentSlug)"
+                      class="block font-medium text-gray-900 underline decoration-gray-300 hover:text-blue-700 hover:decoration-blue-400 leading-snug break-words"
+                      @click="trackMetaDeckCount(META_DECK_MATCHUP_CLICK)"
+                    >{{ t.row.opponentName }}</RouterLink>
+                    <span class="text-gray-700 tabular-nums"><strong class="text-gray-900">{{ formatRate(matchWinRate(t.row)) }}</strong> · {{ t.row.games }} games</span>
+                  </dd>
                 </div>
-              </template>
-              <p class="mt-2 text-xs text-gray-500">Assumes you have enough copies of cards you’ve tracked.</p>
-              <p v-if="tracker.unchecked.length" class="mt-2 text-xs text-gray-500">
-                Not checked (promo cards the tracker can’t record): {{ tracker.unchecked.map(r => `${r.name} ×${r.need}`).join(', ') }}
-              </p>
-              <p class="mt-2 text-xs"><RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800">Update your tracker</RouterLink></p>
-            </section>
-          </div>
-        </div>
-
-        <!-- Matchups -->
-        <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-          <h2 class="text-base font-semibold text-gray-900">Matchups</h2>
-          <p class="text-xs text-gray-500 mt-0.5">
-            Win rate = wins ÷ games against the other popular decks (a tie is a game not won). Best and worst go by the 95% confidence
-            bounds, so a big sample counts for more than a lucky streak; only rows with {{ page.matchupMinGames }}+ games qualify.
-          </p>
-          <table v-if="visibleMatchups.length" class="mt-2 w-full text-sm tabular-nums" data-testid="matchups">
-            <caption class="sr-only">{{ page.name }} win rate against each popular deck, with record and games played</caption>
-            <thead class="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_var(--color-gray-200)]">
-              <tr class="text-left text-[11px] uppercase tracking-wide text-gray-500">
-                <th scope="col" class="py-1.5 pr-2 font-medium">Opponent</th>
-                <th scope="col" class="py-1.5 px-2 font-medium text-right">Win rate</th>
-                <th scope="col" class="hidden sm:table-cell py-1.5 px-2 font-medium text-right">W-L-T</th>
-                <th scope="col" class="py-1.5 pl-2 font-medium text-right">Games</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="m in visibleMatchups"
-                :key="m.opponentId"
-                class="border-b border-gray-100 last:border-0"
-                :class="[
-                  !m.enoughData ? 'text-gray-500' : 'text-gray-800',
-                  m.opponentId === matchupBest ? 'bg-emerald-50' : '',
-                  m.opponentId === matchupWorst ? 'bg-red-50' : '',
-                ]"
+              </dl>
+              <div
+                v-if="visibleMatchups.length"
+                class="matchup-scroll mt-2 max-h-64 lg:max-h-56 min-h-24 overflow-y-auto overscroll-contain rounded-lg border border-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                tabindex="0"
+                role="region"
+                :aria-label="`${page.name} matchups`"
               >
-                <th scope="row" class="py-1.5 pr-2 text-left font-normal break-words">
-                  <RouterLink
-                    :to="deckPagePath(m.opponentSlug)"
-                    class="underline decoration-gray-300 hover:text-blue-700 hover:decoration-blue-400"
-                    @click="trackMetaDeckCount(META_DECK_MATCHUP_CLICK)"
-                  >{{ m.opponentName }}</RouterLink>
-                  <span v-if="m.opponentId === matchupBest" class="ml-1.5 rounded bg-emerald-100 text-emerald-800 px-1 text-[10px] font-semibold uppercase">Best</span>
-                  <span v-if="m.opponentId === matchupWorst" class="ml-1.5 rounded bg-red-100 text-red-800 px-1 text-[10px] font-semibold uppercase">Worst</span>
-                  <span class="sm:hidden block text-[11px] text-gray-500">{{ record(m) }} (W-L-T)</span>
-                </th>
-                <td class="py-1.5 px-2 text-right font-semibold whitespace-nowrap align-top">{{ formatRate(matchWinRate(m)) }}</td>
-                <td class="hidden sm:table-cell py-1.5 px-2 text-right whitespace-nowrap align-top">{{ record(m) }}</td>
-                <td class="py-1.5 pl-2 text-right align-top">{{ m.games }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p v-if="page.matchups.rows.length && !matchupRows.shown.length && !showAllMatchups" class="mt-2 text-sm text-gray-600">
-            No matchup has {{ page.matchupMinGames }} games yet.
-          </p>
-          <button
-            v-if="matchupRows.more.length"
-            type="button"
-            class="mt-2 text-xs font-medium text-blue-700 hover:text-blue-900 underline"
-            :aria-expanded="showAllMatchups"
-            @click="showAllMatchups = !showAllMatchups"
-          >
-            {{ showAllMatchups ? 'Show fewer' : `Show more: ${matchupRows.more.length} ${matchupRows.more.length === 1 ? 'matchup' : 'matchups'} under ${page.matchupMinGames} games` }}
-          </button>
-          <p v-if="!page.matchups.rows.length" class="mt-2 text-sm text-gray-500">No paired games against the other popular decks yet.</p>
-        </section>
+                <table class="w-full text-sm tabular-nums" data-testid="matchups">
+                  <caption class="sr-only">{{ page.name }} win rate against each popular deck, with games played</caption>
+                  <thead class="sticky top-0 z-10 bg-gray-50 shadow-[0_1px_0_0_var(--color-gray-200)]">
+                    <tr class="text-left text-[11px] uppercase tracking-wide text-gray-600">
+                      <th scope="col" class="py-1.5 pl-2 pr-1 font-medium">Opponent</th>
+                      <th scope="col" class="py-1.5 px-1 font-medium text-right">Win</th>
+                      <th scope="col" class="py-1.5 pl-1 pr-2 font-medium text-right">Games</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="m in visibleMatchups"
+                      :key="m.opponentId"
+                      class="border-b border-gray-100 last:border-0"
+                      :class="[
+                        !m.enoughData ? 'text-gray-500' : 'text-gray-800',
+                        m.opponentId === matchupBest ? 'bg-emerald-50' : '',
+                        m.opponentId === matchupWorst ? 'bg-red-50' : '',
+                      ]"
+                    >
+                      <th scope="row" class="py-1 pl-2 pr-1 text-left font-normal leading-snug break-words">
+                        <RouterLink
+                          :to="deckPagePath(m.opponentSlug)"
+                          class="underline decoration-gray-300 hover:text-blue-700 hover:decoration-blue-400"
+                          @click="trackMetaDeckCount(META_DECK_MATCHUP_CLICK)"
+                        >{{ m.opponentName }}</RouterLink>
+                        <span v-if="m.opponentId === matchupBest" class="sr-only"> (best matchup)</span>
+                        <span v-if="m.opponentId === matchupWorst" class="sr-only"> (worst matchup)</span>
+                        <span v-if="!m.enoughData" class="sr-only"> (under {{ page.matchupMinGames }} games)</span>
+                      </th>
+                      <td class="py-1 px-1 text-right font-semibold whitespace-nowrap align-top">{{ formatRate(matchWinRate(m)) }}</td>
+                      <td class="py-1 pl-1 pr-2 text-right align-top">{{ m.games }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p v-if="page.matchups.rows.length && !matchupRows.shown.length && !showAllMatchups" class="mt-2 text-sm text-gray-600">
+                No matchup has {{ page.matchupMinGames }} games yet.
+              </p>
+              <button
+                v-if="matchupRows.more.length"
+                type="button"
+                class="mt-2 self-start text-left text-xs font-medium text-blue-700 hover:text-blue-900 underline shrink-0"
+                :aria-expanded="showAllMatchups"
+                @click="showAllMatchups = !showAllMatchups"
+              >
+                {{ showAllMatchups ? 'Show fewer' : `Show more: ${matchupRows.more.length} ${matchupRows.more.length === 1 ? 'matchup' : 'matchups'} under ${page.matchupMinGames} games` }}
+              </button>
+              <p v-if="!page.matchups.rows.length" class="mt-2 text-sm text-gray-500">No paired games against the other popular decks yet.</p>
+            </section>
+          </aside>
 
-        <!-- Variants -->
-        <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-          <h2 class="text-base font-semibold text-gray-900">Variants</h2>
-          <p class="text-xs text-gray-500 mt-0.5">
-            {{ page.clusteredLists }} lists grouped into {{ page.variantCount }} variants. Every list in a variant is at most {{ page.variantMaxDistance }} card swaps
-            ({{ page.variantMaxDistance * 2 }} copies changed) from the list shown. Ranked by the 95% lower bound of their win rate; under {{ page.variantMinGames }} games is too little data.
-            Changes are against the recommended list.
-          </p>
-          <p v-if="!others.length" class="mt-2 text-sm text-gray-500">No other variant has been played more than once.</p>
-          <ul class="mt-2 space-y-2">
-            <li v-for="(v, i) in others" :key="i">
-              <details class="group rounded-lg border border-gray-200" @toggle="onVariantToggle(i + 1, $event)">
-                <summary class="cursor-pointer select-none px-3 py-2 list-none">
-                  <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-gray-500 tabular-nums">
-                    <span class="font-semibold text-gray-900 text-sm">Variant {{ i + 2 }}</span>
-                    <span>{{ v.games }} games · {{ record(v) }} · {{ formatRate(matchWinRate(v)) }} win</span>
-                    <span v-if="v.enoughData">· lower bound {{ formatRate(v.wilson) }}</span>
-                    <span v-else class="rounded bg-gray-100 border border-gray-200 px-1 text-[10px] text-gray-600">too little data</span>
-                    <span>· {{ v.lists }} {{ v.lists === 1 ? 'list' : 'lists' }}</span>
-                    <span class="ml-auto text-blue-700 group-open:hidden">Show list</span>
-                    <span class="ml-auto text-blue-700 hidden group-open:inline">Hide</span>
+          <!-- Tracker -->
+          <section v-if="tracker" class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:col-span-2 lg:col-start-1" data-testid="deck-tracker">
+            <h2 class="text-base font-semibold text-gray-900">Your collection</h2>
+            <p v-if="tracker.canBuild" class="mt-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-900">
+              You can build this now.
+            </p>
+            <template v-else>
+              <p class="mt-1 text-sm text-gray-700">You’re missing:</p>
+              <ul class="mt-1 text-sm text-gray-800 space-y-0.5">
+                <li v-for="r in tracker.missing" :key="r.key">{{ r.name }} ×{{ r.need }}</li>
+              </ul>
+              <div v-if="tracker.cost.sets.length" class="mt-3 text-sm text-gray-700">
+                <p class="font-medium">Packs to open (missing cards only):</p>
+                <ul class="mt-1 space-y-0.5 tabular-nums">
+                  <li v-for="s in tracker.cost.sets" :key="s.set">
+                    {{ s.boosters.slice().sort((a, b) => b.packs - a.packs)[0]?.label ?? s.name }}: {{ aboutPacks(s.packs) }} packs
+                    <span v-if="s.estimated" class="text-amber-700 text-xs">(estimated pull rates)</span>
+                  </li>
+                </ul>
+                <p class="mt-1 text-xs text-gray-500">Median packs, then buying what’s still missing with the pack points they earn. Total {{ aboutPacks(tracker.cost.packs) }} packs.</p>
+              </div>
+            </template>
+            <p class="mt-2 text-xs text-gray-500">Assumes you have enough copies of cards you’ve tracked.</p>
+            <p v-if="tracker.unchecked.length" class="mt-2 text-xs text-gray-500">
+              Not checked (promo cards the tracker can’t record): {{ tracker.unchecked.map(r => `${r.name} ×${r.need}`).join(', ') }}
+            </p>
+            <p class="mt-2 text-xs"><RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800">Update your tracker</RouterLink></p>
+          </section>
+
+          <!-- Variants -->
+          <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:col-span-2 lg:col-start-1 min-w-0">
+            <h2 class="text-base font-semibold text-gray-900">Variants</h2>
+            <p class="text-xs text-gray-500 mt-0.5">
+              {{ page.clusteredLists }} lists grouped into {{ page.variantCount }} variants. Every list in a variant is at most {{ page.variantMaxDistance }} card swaps
+              ({{ page.variantMaxDistance * 2 }} copies changed) from the list shown. Ranked by the 95% lower bound of their win rate; under {{ page.variantMinGames }} games is too little data.
+              Changes are against the recommended list.
+            </p>
+            <p v-if="!others.length" class="mt-2 text-sm text-gray-500">No other variant has been played more than once.</p>
+            <ul class="mt-2 space-y-2">
+              <li v-for="(v, i) in others" :key="i">
+                <details class="group rounded-lg border border-gray-200" @toggle="onVariantToggle(i + 1, $event)">
+                  <summary class="cursor-pointer select-none px-3 py-2 list-none">
+                    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-gray-500 tabular-nums">
+                      <span class="font-semibold text-gray-900 text-sm">Variant {{ i + 2 }}</span>
+                      <span>{{ v.games }} games · {{ record(v) }} · {{ formatRate(matchWinRate(v)) }} win</span>
+                      <span v-if="v.enoughData">· lower bound {{ formatRate(v.wilson) }}</span>
+                      <span v-else class="rounded bg-gray-100 border border-gray-200 px-1 text-[10px] text-gray-600">too little data</span>
+                      <span>· {{ v.lists }} {{ v.lists === 1 ? 'list' : 'lists' }}</span>
+                      <span class="ml-auto text-blue-700 group-open:hidden">Show list</span>
+                      <span class="ml-auto text-blue-700 hidden group-open:inline">Hide</span>
+                    </div>
+                    <p class="mt-1 text-sm text-gray-800 leading-snug">
+                      <template v-for="(part, j) in formatDiff(v.diff, cards)" :key="j">
+                        <span v-if="!part.removed" class="whitespace-nowrap">{{ part.text }}</span>
+                        <span v-else class="whitespace-nowrap text-xs text-gray-500"><span class="sr-only">removed: </span><s>{{ part.text }}</s></span>{{ ' ' }}
+                      </template>
+                    </p>
+                  </summary>
+                  <div v-if="openVariants.has(i + 1)" class="border-t border-gray-100 px-3 py-3 grid gap-4 sm:grid-cols-[1fr_auto]">
+                    <ul class="text-sm text-gray-800 columns-2 gap-4">
+                      <li v-for="[k, n] in v.list" :key="k" class="break-inside-avoid">
+                        <RouterLink v-if="card(k).path" :to="card(k).path!" class="hover:text-blue-700 underline decoration-gray-300">{{ n }} {{ label(k) }}</RouterLink>
+                        <span v-else>{{ n }} {{ label(k) }}</span>
+                      </li>
+                    </ul>
+                    <div class="sm:w-56">
+                      <DeckQr
+                        v-if="v.qr"
+                        :key="`${page.slug}-${i + 1}`"
+                        :payload="v.qr"
+                        :label="`Deck code QR for ${page.name}, variant ${i + 2}`"
+                        :file-name="qrFileName(page.slug, i + 1)"
+                        @visible="onQrVisible"
+                        @save="onQrSave"
+                      />
+                      <p v-else class="text-xs text-gray-500">No deck code for this variant (card list only).</p>
+                      <p v-if="v.qr" class="mt-1 text-[11px] text-gray-500 text-center">Energy: {{ energyLabel(v.energy) }}</p>
+                    </div>
                   </div>
-                  <p class="mt-1 text-sm text-gray-800 leading-snug">
-                    <template v-for="(part, j) in formatDiff(v.diff, cards)" :key="j">
-                      <span v-if="!part.removed" class="whitespace-nowrap">{{ part.text }}</span>
-                      <span v-else class="whitespace-nowrap text-xs text-gray-500"><span class="sr-only">removed: </span><s>{{ part.text }}</s></span>{{ ' ' }}
-                    </template>
-                  </p>
-                </summary>
-                <div v-if="openVariants.has(i + 1)" class="border-t border-gray-100 px-3 py-3 grid gap-4 sm:grid-cols-[1fr_auto]">
-                  <ul class="text-sm text-gray-800 columns-2 gap-4">
-                    <li v-for="[k, n] in v.list" :key="k" class="break-inside-avoid">
-                      <RouterLink v-if="card(k).path" :to="card(k).path!" class="hover:text-blue-700 underline decoration-gray-300">{{ n }} {{ label(k) }}</RouterLink>
-                      <span v-else>{{ n }} {{ label(k) }}</span>
-                    </li>
-                  </ul>
-                  <div class="sm:w-56">
-                    <DeckQr
-                      v-if="v.qr"
-                      :key="`${page.slug}-${i + 1}`"
-                      :payload="v.qr"
-                      :label="`Deck code QR for ${page.name}, variant ${i + 2}`"
-                      :file-name="qrFileName(page.slug, i + 1)"
-                      @visible="onQrVisible"
-                      @save="onQrSave"
-                    />
-                    <p v-else class="text-xs text-gray-500">No deck code for this variant (card list only).</p>
-                    <p v-if="v.qr" class="mt-1 text-[11px] text-gray-500 text-center">Energy: {{ energyLabel(v.energy) }}</p>
-                  </div>
-                </div>
-              </details>
-            </li>
-          </ul>
-          <p v-if="page.hiddenVariants.count" class="mt-2 text-xs text-gray-500">
-            Plus {{ page.hiddenVariants.count }} one-off {{ page.hiddenVariants.count === 1 ? 'list' : 'lists' }} not shown.
-          </p>
-          <details class="mt-3 text-xs text-gray-600">
-            <summary class="cursor-pointer select-none text-blue-700 font-medium">How variants are found</summary>
-            <div class="mt-2 space-y-1.5">
-              <p>Every 20-card tournament list of this archetype is a set of cards and copies. Printings of the same card (alternate and full arts, reprints) count as one card; cards with the same name but different attacks stay apart.</p>
-              <p>Two lists are as far apart as the number of card swaps that turn one into the other: one Sabrina in place of one Poké Ball is 1 swap (2 copies changed); −2 Poké Ball +1 Sabrina +1 Rocky Helmet is 2 swaps. Starting from the most-played exact list, every list within {{ page.variantMaxDistance }} swaps of it joins its variant; then the most-played list left starts the next one.</p>
-              <p>Win rate is wins ÷ games over the players’ full tournament records, where a tie counts as a game but not a win (the same as on the meta decks page). Variants with at least {{ page.variantMinGames }} games are ranked by the Wilson 95% lower bound of that rate, so a big sample at 55% beats a handful of games at 70%. The top one is the recommended list.</p>
-            </div>
-          </details>
-        </section>
+                </details>
+              </li>
+            </ul>
+            <p v-if="page.hiddenVariants.count" class="mt-2 text-xs text-gray-500">
+              Plus {{ page.hiddenVariants.count }} one-off {{ page.hiddenVariants.count === 1 ? 'list' : 'lists' }} not shown.
+            </p>
+            <details class="mt-3 text-xs text-gray-600">
+              <summary class="cursor-pointer select-none text-blue-700 font-medium">How variants are found</summary>
+              <div class="mt-2 space-y-1.5">
+                <p>Every 20-card tournament list of this archetype is a set of cards and copies. Printings of the same card (alternate and full arts, reprints) count as one card; cards with the same name but different attacks stay apart.</p>
+                <p>Two lists are as far apart as the number of card swaps that turn one into the other: one Sabrina in place of one Poké Ball is 1 swap (2 copies changed); −2 Poké Ball +1 Sabrina +1 Rocky Helmet is 2 swaps. Starting from the most-played exact list, every list within {{ page.variantMaxDistance }} swaps of it joins its variant; then the most-played list left starts the next one.</p>
+                <p>Win rate is wins ÷ games over the players’ full tournament records, where a tie counts as a game but not a win (the same as on the meta decks page). Variants with at least {{ page.variantMinGames }} games are ranked by the Wilson 95% lower bound of that rate, so a big sample at 55% beats a handful of games at 70%. The top one is the recommended list.</p>
+              </div>
+            </details>
+          </section>
+        </div>
 
         <p class="text-xs text-center text-gray-500">
           Tournament data ©
           <a href="https://limitlesstcg.com/" target="_blank" rel="noopener" class="underline hover:text-gray-700" @click="trackMetaDeckCount(META_DECK_CLICK_LIMITLESS)">Limitless TCG</a>,
           updated {{ updated }}. Deck codes:
-          <a :href="QR_REPO" target="_blank" rel="noopener" class="underline hover:text-gray-700">tcgp-deck-qr</a> (MIT).
+          <a :href="QR_REPO" target="_blank" rel="noopener" class="underline hover:text-gray-700">tcgp-deck-qr</a> by Kevin Gutowski (MIT).
+          Unofficial format.
           Not affiliated with The Pokémon Company.
         </p>
       </template>
@@ -463,3 +496,14 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
     <SiteFooter />
   </div>
 </template>
+
+<style scoped>
+/* Scroll cue: a soft shadow at the bottom edge while more rows are below; it
+   is covered by a local-scrolling white band once the end is reached. */
+.matchup-scroll {
+  background:
+    linear-gradient(to top, #fff 40%, rgb(255 255 255 / 0)) bottom / 100% 1.75rem local no-repeat,
+    linear-gradient(to top, rgb(17 24 39 / 0.14), rgb(17 24 39 / 0)) bottom / 100% 0.75rem scroll no-repeat,
+    #fff;
+}
+</style>
