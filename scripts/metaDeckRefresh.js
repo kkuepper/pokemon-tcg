@@ -7,7 +7,11 @@
 //     loaded (after retries, see limitlessFetch.js) and were well-formed;
 //   - the tournament list itself looks complete: at least MIN_TOURNAMENTS
 //     eligible tournaments in the sample window (see below);
-//   - at least one deck and one deck page came out.
+//   - at least one deck and one deck page came out;
+//   - it all finished within the time budget (REFRESH_BUDGET_MS, 10 minutes,
+//     overridable with LIMITLESS_REFRESH_BUDGET_MS in buildMetaDecks.js),
+//     counted from the first Limitless request. Past the budget the run stops
+//     waiting, makes no further requests and fails without touching files.
 // The number of deck pages is NOT compared with the previous run: a quiet
 // week with fewer tournaments, or fewer archetypes passing the sample gate,
 // legitimately gives fewer pages and must replace the files.
@@ -37,6 +41,10 @@ import { buildSitemap } from './seoMeta.js'
 export const GAME = 'POCKET'
 /** Fewest eligible tournaments in the window before the list counts as truncated. */
 export const MIN_TOURNAMENTS = 3
+/** Wall-clock budget for the whole refresh, in milliseconds. */
+export const REFRESH_BUDGET_MS = 10 * 60_000
+
+class BudgetExceeded extends Error {}
 
 /** Default file locations under the repo root. */
 export function refreshPaths(root) {
@@ -101,7 +109,7 @@ export async function fetchTournamentDetails(fetchJson, tournaments) {
       s = await fetchJson(`/tournaments/${t.id}/standings`)
       p = await fetchJson(`/tournaments/${t.id}/pairings`)
     } catch (err) {
-      throw new Error(`${where}: ${err instanceof Error ? err.message : String(err)}`)
+      throw new Error(`${where}: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
     }
     if (!Array.isArray(s)) throw new Error(`${where}: standings are not an array`)
     if (!Array.isArray(p)) throw new Error(`${where}: pairings are not an array`)
@@ -118,6 +126,8 @@ export async function fetchTournamentDetails(fetchJson, tournaments) {
  *   now?: Date,
  *   maxListPages?: number,
  *   minTournaments?: number,   0 disables the "too few" check; zero tournaments always fails
+ *   budgetMs?: number,         wall-clock budget for the whole refresh
+ *   clock?: () => number,      ms timestamp source (tests)
  *   log?: (msg: string) => void,
  * }} opts
  * @returns {Promise<{ ok: true, decks: number, pages: number, tournaments: number } | { ok: false, reason: string }>}
@@ -128,15 +138,37 @@ export async function refreshMetaDecks({
   now = new Date(),
   maxListPages = 30,
   minTournaments = MIN_TOURNAMENTS,
+  budgetMs = REFRESH_BUDGET_MS,
+  clock = Date.now,
   log = console.log,
 }) {
   const fail = (reason) => ({ ok: false, reason })
+  const started = clock()
+  const overBudget = () => clock() - started > budgetMs
+  const budgetReason = () =>
+    `the refresh exceeded its time budget of ${budgetMs >= 1000 ? `${Math.round(budgetMs / 1000)} s` : `${budgetMs} ms`} (LIMITLESS_REFRESH_BUDGET_MS); stopped without changing any files`
+  const fetchFailed = (err) =>
+    err instanceof BudgetExceeded || err?.cause instanceof BudgetExceeded ? fail(budgetReason()) : fail(`fetch failed — ${err instanceof Error ? err.message : String(err)}`)
 
-  const fetchFailed = (err) => fail(`fetch failed — ${err instanceof Error ? err.message : String(err)}`)
+  // No new request once the budget is spent…
+  const budgetedFetchJson = (path) => (overBudget() ? Promise.reject(new BudgetExceeded()) : fetchJson(path))
+  // …and stop waiting on one that is still retrying or sleeping when it runs out.
+  const withinBudget = async (promise) => {
+    let timer
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new BudgetExceeded()), Math.max(0, budgetMs - (clock() - started)))
+      timer.unref?.()
+    })
+    try {
+      return await Promise.race([promise, timeout])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
 
   let list
   try {
-    list = await fetchTournamentList(fetchJson, { now, maxListPages })
+    list = await withinBudget(fetchTournamentList(budgetedFetchJson, { now, maxListPages }))
   } catch (err) {
     return fetchFailed(err)
   }
@@ -152,7 +184,7 @@ export async function refreshMetaDecks({
 
   let data
   try {
-    data = { ...list, ...(await fetchTournamentDetails(fetchJson, list.tournaments)) }
+    data = { ...list, ...(await withinBudget(fetchTournamentDetails(budgetedFetchJson, list.tournaments))) }
   } catch (err) {
     return fetchFailed(err)
   }
@@ -196,6 +228,7 @@ export async function refreshMetaDecks({
   }
   const { index, pages, slugs } = built
   if (pages.size === 0) return fail('no deck pages built')
+  if (overBudget()) return fail(budgetReason())
 
   // Complete and clean: replace the files.
   for (const deck of payload.decks) {

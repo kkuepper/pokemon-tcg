@@ -250,6 +250,61 @@ describe('refreshMetaDecks keeps the previous files unless the refresh is comple
   })
 })
 
+describe('refresh time budget', () => {
+  it('a request that hangs past the budget fails safely without changing files', async () => {
+    const before = snapshot()
+    const { impl } = fakeLimitless()
+    const healthy = makeFetchJson(impl)
+    const requested = []
+    // The list answers; the first standings request never settles.
+    const fetchJson = (path) => {
+      requested.push(path)
+      return path.startsWith('/tournaments?') ? healthy(path) : new Promise(() => {})
+    }
+    const t0 = Date.now()
+    const result = await refreshMetaDecks({ fetchJson, paths, now: NOW, budgetMs: 50, log: () => {} })
+    expect(Date.now() - t0).toBeLessThan(5_000)
+    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/exceeded its time budget of 50 ms.*without changing any files/) })
+    expect(snapshot()).toEqual(before)
+    expect(requested.filter((p) => p.includes('/standings'))).toEqual(['/tournaments/t1/standings'])
+  })
+
+  it('a slow but answering API stops making requests once the budget is spent', async () => {
+    const before = snapshot()
+    const { impl, calls } = fakeLimitless()
+    // Fake clock: every request takes a simulated minute; the budget is the default 10 minutes.
+    let fakeNow = 0
+    const healthy = makeFetchJson(impl)
+    const fetchJson = async (path) => {
+      fakeNow += 60_000
+      return healthy(path)
+    }
+    const result = await refreshMetaDecks({ fetchJson, paths, now: NOW, clock: () => fakeNow, log: () => {} })
+    expect(result.ok).toBe(false)
+    expect(result.reason).toMatch(/time budget of 600 s/)
+    expect(snapshot()).toEqual(before)
+    // 1 list page + 10 detail requests fit in 10 simulated minutes; then it stops (a full run is 2 + 26).
+    expect(calls.length).toBeLessThan(13)
+  })
+
+  it('LIMITLESS_REFRESH_BUDGET_MS sets the budget for the CLI', async () => {
+    const before = snapshot()
+    const errors = []
+    const fetchJson = (path) => (path.startsWith('/tournaments?') ? Promise.resolve(TOURNAMENTS) : new Promise(() => {}))
+    const code = await runBuildMetaDecks({
+      env: { LIMITLESS_REFRESH_BUDGET_MS: '30' },
+      paths,
+      now: NOW,
+      fetchJson,
+      log: () => {},
+      error: (m) => errors.push(m),
+    })
+    expect(code).toBe(1)
+    expect(errors.join('\n')).toMatch(/time budget/)
+    expect(snapshot()).toEqual(before)
+  })
+})
+
 describe('buildMetaDecks CLI', () => {
   it('exits 1 with a clear message when tournaments fail, and leaves the files alone', async () => {
     const before = snapshot()

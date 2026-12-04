@@ -14,11 +14,13 @@
 //   LIMITLESS_MIN_TOURNAMENTS (default 3): fewest eligible tournaments in the
 //     sample window before the list counts as truncated and the run fails.
 //     0 disables that check; zero tournaments in the window still fails.
+//   LIMITLESS_REFRESH_BUDGET_MS (default 600000 = 10 min): wall-clock budget
+//     for the whole refresh. Past it the run fails, keeps every file and exits 1.
 
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { createFetchJson } from './limitlessFetch.js'
-import { MIN_TOURNAMENTS, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
+import { MIN_TOURNAMENTS, REFRESH_BUDGET_MS, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -52,6 +54,7 @@ export async function runBuildMetaDecks({
       now,
       maxListPages: Number(env.LIMITLESS_MAX_LIST_PAGES || 30),
       minTournaments: envNumber(env.LIMITLESS_MIN_TOURNAMENTS, MIN_TOURNAMENTS, 'LIMITLESS_MIN_TOURNAMENTS'),
+      budgetMs: envNumber(env.LIMITLESS_REFRESH_BUDGET_MS, REFRESH_BUDGET_MS, 'LIMITLESS_REFRESH_BUDGET_MS'),
       log,
     })
     if (result.ok) return 0
@@ -68,6 +71,9 @@ export async function runBuildMetaDecks({
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   runBuildMetaDecks().then((code) => {
+    // On failure, exit right away: a request abandoned at the time budget may
+    // still have a retry sleep pending, and that must not hold the build up.
+    if (code !== 0) process.exit(code)
     process.exitCode = code
   })
 }
