@@ -87,12 +87,32 @@ export function qrFileName(slug: string, variant: number): string {
   return `${slug}${variant > 0 ? `-variant-${variant + 1}` : ''}-deck-code.png`
 }
 
-/** Snapshot date as the page prints it (UTC, en-US, same in the prerender and the browser). */
+/**
+ * Time zone of every date the deck pages print. Fixed (not the visitor's), so
+ * the prerender and the browser print the same day.
+ */
+export const SNAPSHOT_TIME_ZONE = 'America/Toronto'
+
+/** Snapshot date as the page prints it: "Dec 3, 2026" in Toronto time. */
 export function formatSnapshotDate(iso: string | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: SNAPSHOT_TIME_ZONE })
+}
+
+/** "Nov 26 – Dec 3, 2026" (year once when both ends share it), Toronto time. */
+export function formatSnapshotRange(startIso: string | undefined, endIso: string | undefined): string {
+  const end = formatSnapshotDate(endIso)
+  const start = formatSnapshotDate(startIso)
+  if (!start || !end) return start || end
+  const year = (s: string) => s.slice(-4)
+  return year(start) === year(end) ? `${start.slice(0, -6)} – ${end}` : `${start} – ${end}`
+}
+
+/** Matchup rows split into the ones shown by default (enough games) and the rest, behind "Show more". */
+export function splitMatchups<T extends { enoughData: boolean }>(rows: readonly T[]): { shown: T[]; more: T[] } {
+  return { shown: rows.filter(r => r.enoughData), more: rows.filter(r => !r.enoughData) }
 }
 
 export function deckPagePath(slug: string): string {

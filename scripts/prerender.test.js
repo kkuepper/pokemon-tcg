@@ -130,7 +130,9 @@ describe('prerender', () => {
     for (const file of [join(dist, 'meta-decks', page.slug, 'index.html'), join(dist, 'meta-decks', `${page.slug}.html`)]) {
       const html = readFileSync(file, 'utf8')
       const head = headOf(html)
-      expect(head.title).toBe(escapeHtml(`${page.name} Deck in Pokémon TCG Pocket: Best List, Matchups + Deck Code`))
+      expect(head.title).toBe(escapeHtml(meta.title))
+      expect(meta.title.length).toBeLessThanOrEqual(65)
+      expect(meta.title).toContain(page.name)
       expect(head.canonical).toBe(`https://kkuepper.github.io/pokemon-tcg/meta-decks/${page.slug}`)
       expect(head.description).toBe(escapeHtml(meta.description))
       expect(meta.description.length).toBeLessThanOrEqual(160)

@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'fs'
 import type { DeckPageData } from '../types/deckPage'
-import { cardLabel, formatDiff, qrFileName, showsTrackerSection, TRACKER_MIN_CARDS, trackerStatus } from './deckPage'
-import { deckPageDescription, deckPageMeta, deckPageTitle } from './deckPageMeta'
+import {
+  cardLabel,
+  formatDiff,
+  formatRate,
+  formatSnapshotDate,
+  formatSnapshotRange,
+  matchWinRate,
+  qrFileName,
+  showsTrackerSection,
+  splitMatchups,
+  TRACKER_MIN_CARDS,
+  trackerStatus,
+} from './deckPage'
+import { DECK_TITLE_MAX, deckNotFoundMeta, deckPageDescription, deckPageMeta, deckPageTitle } from './deckPageMeta'
 
 const dir = new URL('../../public/deck-pages/', import.meta.url)
 const PAGES: DeckPageData[] = readdirSync(dir)
@@ -87,18 +99,66 @@ describe('variant diff', () => {
 
 describe('deck page meta', () => {
   it('title shape, description ≤ 160 chars with the win rate', () => {
-    expect(deckPageTitle('Entei ex Charizard')).toBe('Entei ex Charizard Deck in Pokémon TCG Pocket: Best List, Matchups + Deck Code')
+    expect(deckPageTitle('Entei ex')).toBe('Entei ex Deck — Pokémon TCG Pocket Best List & Matchups')
+    expect(deckPageTitle('Entei ex Charizard')).toBe('Entei ex Charizard Deck — Pokémon TCG Pocket Best List & Matchups')
+    expect(deckPageTitle('Mega Charizard Y ex Entei ex')).toBe('Mega Charizard Y ex Entei ex Deck — TCG Pocket Best List')
+    expect(deckPageTitle('Mega Mewtwo X ex Mega Diancie ex')).toBe('Mega Mewtwo X ex Mega Diancie ex Deck — TCG Pocket Best List')
+    expect(deckPageTitle('X'.repeat(80)).length).toBeLessThanOrEqual(DECK_TITLE_MAX)
     for (const page of PAGES) {
+      const t = deckPageTitle(page.name)
+      expect(t.length, t).toBeLessThanOrEqual(DECK_TITLE_MAX)
+      expect(t).toContain(page.name)
       const d = deckPageDescription(page)
       expect(d.length).toBeLessThanOrEqual(160)
       expect(d).toContain(page.name)
-      expect(d).toMatch(/\d% win rate/)
+      expect(d).toMatch(/\d\.\d% win rate/)
+      expect(d).toContain(formatRate(page.wins / page.games))
     }
     expect(deckPageMeta(PAGE).path).toBe(`/meta-decks/${PAGE.slug}`)
     expect(deckPageMeta(PAGE).image).toMatch(/^https:\/\/kkuepper\.github\.io\/pokemon-tcg\/images\/cards\/.+\.webp$/)
   })
+  it('unknown slugs are noindex; deck pages are not', () => {
+    expect(deckNotFoundMeta('nope').noindex).toBe(true)
+    expect(deckPageMeta(PAGE).noindex).toBeUndefined()
+  })
   it('QR file names', () => {
     expect(qrFileName('entei-ex', 0)).toBe('entei-ex-deck-code.png')
     expect(qrFileName('entei-ex', 2)).toBe('entei-ex-variant-3-deck-code.png')
+  })
+})
+
+describe('one win-rate definition: wins ÷ games, ties included', () => {
+  it('matches /meta-decks for the same deck', () => {
+    const meta = JSON.parse(readFileSync(new URL('../../public/meta-decks.json', import.meta.url), 'utf8'))
+    for (const page of PAGES) {
+      const deck = meta.decks.find((d: { id: string }) => d.id === page.id)
+      if (!deck) continue
+      expect(formatRate(matchWinRate(page))).toBe(formatRate(deck.winRate))
+    }
+  })
+  it('164-160-10 is 49.1%', () => {
+    expect(formatRate(matchWinRate({ wins: 164, losses: 160, ties: 10 }))).toBe('49.1%')
+  })
+  it('one decimal everywhere', () => {
+    expect(formatRate(0.5)).toBe('50.0%')
+    expect(formatRate(0.12345)).toBe('12.3%')
+    expect(formatRate(null)).toBe('—')
+  })
+})
+
+describe('snapshot dates (Toronto time, same in prerender and browser)', () => {
+  it('a snapshot just after midnight UTC is still the previous day in Toronto', () => {
+    expect(formatSnapshotDate('2026-12-04T02:00:00Z')).toBe('Dec 3, 2026')
+  })
+  it('ranges print the year once', () => {
+    expect(formatSnapshotRange('2026-11-27T02:00:00Z', '2026-12-04T02:00:00Z')).toBe('Nov 26 – Dec 3, 2026')
+    expect(formatSnapshotRange('2026-12-28T12:00:00Z', '2027-01-04T12:00:00Z')).toBe('Dec 28, 2026 – Jan 4, 2027')
+  })
+})
+
+describe('matchup table', () => {
+  it('rows with enough games are shown, the rest go behind Show more', () => {
+    const rows = [{ id: 'a', enoughData: true }, { id: 'b', enoughData: false }, { id: 'c', enoughData: true }]
+    expect(splitMatchups(rows)).toEqual({ shown: [rows[0], rows[2]], more: [rows[1]] })
   })
 })

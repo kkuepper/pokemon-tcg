@@ -20,9 +20,11 @@ import {
   formatDiff,
   formatRate,
   formatSnapshotDate,
+  formatSnapshotRange,
   matchWinRate,
   qrFileName,
   showsTrackerSection,
+  splitMatchups,
   trackerStatus,
   type TrackerStatus,
 } from '../utils/deckPage'
@@ -123,9 +125,15 @@ watch(slug, () => openVariants.clear())
 
 const matchupBest = computed(() => page.value?.matchups.bestId ?? null)
 const matchupWorst = computed(() => page.value?.matchups.worstId ?? null)
+const matchupRows = computed(() => splitMatchups(page.value?.matchups.rows ?? []))
+const showAllMatchups = ref(false)
+watch(slug, () => (showAllMatchups.value = false))
+const visibleMatchups = computed(() =>
+  showAllMatchups.value ? [...matchupRows.value.shown, ...matchupRows.value.more] : matchupRows.value.shown,
+)
 
 const updated = computed(() => formatSnapshotDate(page.value?.fetchedAt))
-const windowStart = computed(() => formatSnapshotDate(page.value?.sampleWindowStart))
+const windowRange = computed(() => formatSnapshotRange(page.value?.sampleWindowStart, page.value?.fetchedAt))
 
 onMounted(() => {
   now.value = new Date()
@@ -180,7 +188,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
               <h1 class="text-xl sm:text-2xl font-bold text-gray-900 text-pretty">{{ page.name }} deck</h1>
               <p class="text-sm text-gray-600 mt-1">
                 Best list, deck code and matchups from {{ page.games.toLocaleString('en-US') }} games at
-                {{ page.tournamentCount }} Limitless online tournaments ({{ windowStart }} – {{ updated }}).
+                {{ page.tournamentCount }} Limitless online tournaments ({{ windowRange }}).
               </p>
             </div>
           </div>
@@ -210,7 +218,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
             <h2 class="text-base font-semibold text-gray-900">Recommended list</h2>
             <p class="text-xs text-gray-500 mt-0.5 tabular-nums">
               <template v-if="best.enoughData">
-                Best variant: {{ formatRate(best.winRate) }} win rate, {{ record(best) }} over {{ best.games }} games from {{ best.lists }} lists
+                Best variant: {{ formatRate(matchWinRate(best)) }} win rate, {{ record(best) }} over {{ best.games }} games from {{ best.lists }} lists
                 (95% lower bound {{ formatRate(best.wilson) }}).
               </template>
               <template v-else>
@@ -262,6 +270,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
               <template v-if="best.qr">
                 <div class="mt-3">
                   <DeckQr
+                    :key="page.slug"
                     :payload="best.qr"
                     :label="`Deck code QR for ${page.name}`"
                     :file-name="qrFileName(page.slug, 0)"
@@ -320,54 +329,68 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
         <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
           <h2 class="text-base font-semibold text-gray-900">Matchups</h2>
           <p class="text-xs text-gray-500 mt-0.5">
-            Match win rate against the other popular decks (ties shown, not counted). Rows under {{ page.matchupMinGames }} games are greyed out; best and worst only count rows with enough games.
+            Win rate = wins ÷ games against the other popular decks (a tie is a game not won). Best and worst go by the 95% confidence
+            bounds, so a big sample counts for more than a lucky streak; only rows with {{ page.matchupMinGames }}+ games qualify.
           </p>
-          <div v-if="page.matchups.rows.length" class="mt-2 overflow-x-auto">
-            <table class="w-full text-sm tabular-nums">
-              <thead>
-                <tr class="text-left text-[11px] uppercase tracking-wide text-gray-500 border-b border-gray-200">
-                  <th class="py-1.5 pr-2 font-medium">Opponent</th>
-                  <th class="py-1.5 px-2 font-medium text-right">Win rate</th>
-                  <th class="py-1.5 px-2 font-medium text-right">W-L-T</th>
-                  <th class="py-1.5 pl-2 font-medium text-right">Games</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="m in page.matchups.rows"
-                  :key="m.opponentId"
-                  class="border-b border-gray-100 last:border-0"
-                  :class="[
-                    !m.enoughData ? 'text-gray-400' : 'text-gray-800',
-                    m.opponentId === matchupBest ? 'bg-emerald-50' : '',
-                    m.opponentId === matchupWorst ? 'bg-red-50' : '',
-                  ]"
-                >
-                  <td class="py-1.5 pr-2">
-                    <RouterLink
-                      :to="deckPagePath(m.opponentSlug)"
-                      class="underline decoration-gray-300 hover:text-blue-700 hover:decoration-blue-400"
-                      @click="trackMetaDeckCount(META_DECK_MATCHUP_CLICK)"
-                    >{{ m.opponentName }}</RouterLink>
-                    <span v-if="m.opponentId === matchupBest" class="ml-1.5 rounded bg-emerald-100 text-emerald-800 px-1 text-[10px] font-semibold uppercase">Best</span>
-                    <span v-if="m.opponentId === matchupWorst" class="ml-1.5 rounded bg-red-100 text-red-800 px-1 text-[10px] font-semibold uppercase">Worst</span>
-                  </td>
-                  <td class="py-1.5 px-2 text-right font-semibold whitespace-nowrap">{{ formatRate(m.winRate) }}</td>
-                  <td class="py-1.5 px-2 text-right whitespace-nowrap">{{ record(m) }}</td>
-                  <td class="py-1.5 pl-2 text-right">{{ m.games }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-else class="mt-2 text-sm text-gray-500">No paired games against the other popular decks yet.</p>
+          <table v-if="visibleMatchups.length" class="mt-2 w-full text-sm tabular-nums" data-testid="matchups">
+            <caption class="sr-only">{{ page.name }} win rate against each popular deck, with record and games played</caption>
+            <thead class="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_var(--color-gray-200)]">
+              <tr class="text-left text-[11px] uppercase tracking-wide text-gray-500">
+                <th scope="col" class="py-1.5 pr-2 font-medium">Opponent</th>
+                <th scope="col" class="py-1.5 px-2 font-medium text-right">Win rate</th>
+                <th scope="col" class="hidden sm:table-cell py-1.5 px-2 font-medium text-right">W-L-T</th>
+                <th scope="col" class="py-1.5 pl-2 font-medium text-right">Games</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="m in visibleMatchups"
+                :key="m.opponentId"
+                class="border-b border-gray-100 last:border-0"
+                :class="[
+                  !m.enoughData ? 'text-gray-500' : 'text-gray-800',
+                  m.opponentId === matchupBest ? 'bg-emerald-50' : '',
+                  m.opponentId === matchupWorst ? 'bg-red-50' : '',
+                ]"
+              >
+                <th scope="row" class="py-1.5 pr-2 text-left font-normal break-words">
+                  <RouterLink
+                    :to="deckPagePath(m.opponentSlug)"
+                    class="underline decoration-gray-300 hover:text-blue-700 hover:decoration-blue-400"
+                    @click="trackMetaDeckCount(META_DECK_MATCHUP_CLICK)"
+                  >{{ m.opponentName }}</RouterLink>
+                  <span v-if="m.opponentId === matchupBest" class="ml-1.5 rounded bg-emerald-100 text-emerald-800 px-1 text-[10px] font-semibold uppercase">Best</span>
+                  <span v-if="m.opponentId === matchupWorst" class="ml-1.5 rounded bg-red-100 text-red-800 px-1 text-[10px] font-semibold uppercase">Worst</span>
+                  <span class="sm:hidden block text-[11px] text-gray-500">{{ record(m) }} (W-L-T)</span>
+                </th>
+                <td class="py-1.5 px-2 text-right font-semibold whitespace-nowrap align-top">{{ formatRate(matchWinRate(m)) }}</td>
+                <td class="hidden sm:table-cell py-1.5 px-2 text-right whitespace-nowrap align-top">{{ record(m) }}</td>
+                <td class="py-1.5 pl-2 text-right align-top">{{ m.games }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="page.matchups.rows.length && !matchupRows.shown.length && !showAllMatchups" class="mt-2 text-sm text-gray-600">
+            No matchup has {{ page.matchupMinGames }} games yet.
+          </p>
+          <button
+            v-if="matchupRows.more.length"
+            type="button"
+            class="mt-2 text-xs font-medium text-blue-700 hover:text-blue-900 underline"
+            :aria-expanded="showAllMatchups"
+            @click="showAllMatchups = !showAllMatchups"
+          >
+            {{ showAllMatchups ? 'Show fewer' : `Show more: ${matchupRows.more.length} ${matchupRows.more.length === 1 ? 'matchup' : 'matchups'} under ${page.matchupMinGames} games` }}
+          </button>
+          <p v-if="!page.matchups.rows.length" class="mt-2 text-sm text-gray-500">No paired games against the other popular decks yet.</p>
         </section>
 
         <!-- Variants -->
         <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
           <h2 class="text-base font-semibold text-gray-900">Variants</h2>
           <p class="text-xs text-gray-500 mt-0.5">
-            {{ page.clusteredLists }} lists grouped into {{ page.variantCount }} variants (lists at most {{ page.variantMaxDistance }} cards apart).
-            Ranked by the 95% lower bound of their win rate; under {{ page.variantMinGames }} games is too little data. Changes are against the recommended list.
+            {{ page.clusteredLists }} lists grouped into {{ page.variantCount }} variants. Every list in a variant is at most {{ page.variantMaxDistance }} card swaps
+            ({{ page.variantMaxDistance * 2 }} copies changed) from the list shown. Ranked by the 95% lower bound of their win rate; under {{ page.variantMinGames }} games is too little data.
+            Changes are against the recommended list.
           </p>
           <p v-if="!others.length" class="mt-2 text-sm text-gray-500">No other variant has been played more than once.</p>
           <ul class="mt-2 space-y-2">
@@ -376,7 +399,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
                 <summary class="cursor-pointer select-none px-3 py-2 list-none">
                   <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-gray-500 tabular-nums">
                     <span class="font-semibold text-gray-900 text-sm">Variant {{ i + 2 }}</span>
-                    <span>{{ v.games }} games · {{ record(v) }} · {{ formatRate(v.winRate) }} win</span>
+                    <span>{{ v.games }} games · {{ record(v) }} · {{ formatRate(matchWinRate(v)) }} win</span>
                     <span v-if="v.enoughData">· lower bound {{ formatRate(v.wilson) }}</span>
                     <span v-else class="rounded bg-gray-100 border border-gray-200 px-1 text-[10px] text-gray-600">too little data</span>
                     <span>· {{ v.lists }} {{ v.lists === 1 ? 'list' : 'lists' }}</span>
@@ -386,7 +409,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
                   <p class="mt-1 text-sm text-gray-800 leading-snug">
                     <template v-for="(part, j) in formatDiff(v.diff, cards)" :key="j">
                       <span v-if="!part.removed" class="whitespace-nowrap">{{ part.text }}</span>
-                      <s v-else class="whitespace-nowrap text-xs text-gray-500">{{ part.text }}</s>{{ ' ' }}
+                      <span v-else class="whitespace-nowrap text-xs text-gray-500"><span class="sr-only">removed: </span><s>{{ part.text }}</s></span>{{ ' ' }}
                     </template>
                   </p>
                 </summary>
@@ -400,6 +423,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
                   <div class="sm:w-56">
                     <DeckQr
                       v-if="v.qr"
+                      :key="`${page.slug}-${i + 1}`"
                       :payload="v.qr"
                       :label="`Deck code QR for ${page.name}, variant ${i + 2}`"
                       :file-name="qrFileName(page.slug, i + 1)"
@@ -420,17 +444,17 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
             <summary class="cursor-pointer select-none text-blue-700 font-medium">How variants are found</summary>
             <div class="mt-2 space-y-1.5">
               <p>Every 20-card tournament list of this archetype is a set of cards and copies. Printings of the same card (alternate and full arts, reprints) count as one card; cards with the same name but different attacks stay apart.</p>
-              <p>Two lists are as far apart as the number of cards you’d swap to turn one into the other (one Sabrina in place of one Poké Ball is 1). Starting from the most-played exact list, every list within {{ page.variantMaxDistance }} cards of it joins its variant; then the most-played list left starts the next one.</p>
-              <p>Win rate is wins ÷ (wins + losses) over the players’ full tournament records; ties don’t count either way. Variants with at least {{ page.variantMinGames }} games are ranked by the Wilson 95% lower bound of that rate, so a big sample at 55% beats a handful of games at 70%. The top one is the recommended list.</p>
+              <p>Two lists are as far apart as the number of card swaps that turn one into the other: one Sabrina in place of one Poké Ball is 1 swap (2 copies changed); −2 Poké Ball +1 Sabrina +1 Rocky Helmet is 2 swaps. Starting from the most-played exact list, every list within {{ page.variantMaxDistance }} swaps of it joins its variant; then the most-played list left starts the next one.</p>
+              <p>Win rate is wins ÷ games over the players’ full tournament records, where a tie counts as a game but not a win (the same as on the meta decks page). Variants with at least {{ page.variantMinGames }} games are ranked by the Wilson 95% lower bound of that rate, so a big sample at 55% beats a handful of games at 70%. The top one is the recommended list.</p>
             </div>
           </details>
         </section>
 
-        <p class="text-xs text-center text-gray-400">
+        <p class="text-xs text-center text-gray-500">
           Tournament data ©
-          <a href="https://limitlesstcg.com/" target="_blank" rel="noopener" class="underline hover:text-gray-600" @click="trackMetaDeckCount(META_DECK_CLICK_LIMITLESS)">Limitless TCG</a>,
+          <a href="https://limitlesstcg.com/" target="_blank" rel="noopener" class="underline hover:text-gray-700" @click="trackMetaDeckCount(META_DECK_CLICK_LIMITLESS)">Limitless TCG</a>,
           updated {{ updated }}. Deck codes:
-          <a :href="QR_REPO" target="_blank" rel="noopener" class="underline hover:text-gray-600">tcgp-deck-qr</a> (MIT).
+          <a :href="QR_REPO" target="_blank" rel="noopener" class="underline hover:text-gray-700">tcgp-deck-qr</a> (MIT).
           Not affiliated with The Pokémon Company.
         </p>
       </template>

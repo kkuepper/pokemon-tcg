@@ -14,6 +14,8 @@ export interface PageMeta {
   description: string
   /** Absolute thumbnail URL for og:image / twitter:image (card pages only). */
   image?: string
+  /** Keep the page out of search results (<meta name="robots" content="noindex">), e.g. an unknown deck slug. */
+  noindex?: boolean
 }
 
 export const HOME_META: PageMeta = siteMeta.home
@@ -103,5 +105,6 @@ export function applyPageMeta(meta: PageMeta, docArg?: Document) {
   setMeta(doc, 'name', 'twitter:title', meta.title)
   setMeta(doc, 'name', 'twitter:description', meta.description)
   setMeta(doc, 'name', 'twitter:image', image)
+  setMeta(doc, 'name', 'robots', meta.noindex ? 'noindex' : null)
   doc.querySelector('link[rel="canonical"]')?.setAttribute('href', url)
 }
