@@ -15,9 +15,15 @@ permissions:
   pages: write
   id-token: write
 
+# One group for every trigger, so two Pages deploys never run at once. Not
+# cancel-in-progress: a push must not cancel an in-flight weekly cron (that run
+# carries the fresh Limitless snapshot, which is deployed but not committed),
+# and a cron must not cancel a push deploy either. The later run queues
+# instead. (GitHub keeps at most one pending run per group: a newer pending
+# run replaces an older pending one, never the running one.)
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
