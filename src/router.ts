@@ -3,7 +3,6 @@ import App from './App.vue'
 import TrackerView from './views/TrackerView.vue'
 import PrivacyView from './views/PrivacyView.vue'
 import MetaDecksView from './views/MetaDecksView.vue'
-import DeckPageView from './views/DeckPageView.vue'
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -11,7 +10,11 @@ export const router = createRouter({
     { path: '/privacy', component: PrivacyView },
     { path: '/tracker', component: TrackerView },
     { path: '/meta-decks', component: MetaDecksView },
-    { path: '/meta-decks/:deckSlug', component: DeckPageView },
+    // Own chunk: the QR generator and deck-code encoder only load on deck pages.
+    // main.ts mounts after router.isReady(), which waits for this import, so a
+    // prerendered deck page still swaps in within one frame. The prerender
+    // (entry-server.ts) imports the view directly.
+    { path: '/meta-decks/:deckSlug', component: () => import('./views/DeckPageView.vue') },
     { path: '/:slug?', component: App },
   ],
   // Opening a card (search, home page links) shows its odds from the top;
