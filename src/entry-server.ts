@@ -14,11 +14,15 @@ import { RouterView, createMemoryHistory, createRouter } from 'vue-router'
 import App from './App.vue'
 import TrackerView from './views/TrackerView.vue'
 import MetaDecksView from './views/MetaDecksView.vue'
+import DeckPageView from './views/DeckPageView.vue'
 import type { Card } from './types/card'
 import type { MetaDeckSummary } from './types/metaDeck'
-import { INITIAL_CARD_KEY, INITIAL_META_DECKS_KEY, INITIAL_NOW_KEY } from './utils/initialCard'
+import type { DeckPageData } from './types/deckPage'
+import { INITIAL_CARD_KEY, INITIAL_DECK_PAGE_KEY, INITIAL_META_DECKS_KEY, INITIAL_NOW_KEY } from './utils/initialCard'
 
-export { prerenderedCardScript } from './utils/initialCard'
+export { prerenderedCardScript, prerenderedDeckScript } from './utils/initialCard'
+/** Deck page title, description and path (scripts/prerender.js writes them into the head). */
+export { deckPageMeta } from './utils/deckPageMeta'
 /** /meta-decks title and description for the build date (scripts/prerender.js writes them into the head). */
 export { metaDecksMeta } from './utils/metaDecksMeta'
 
@@ -32,13 +36,18 @@ const Empty = defineComponent({ render: () => null })
  *                   (the client fetches the same file before mounting, see main.ts)
  * @param now        /meta-decks: build time (ms) deciding which free cards and
  *                   rentals are live; defaults to this module's __BUILD_TIME__
+ * @param deckPage   /meta-decks/<slug>: that page's data (inlined for the client, see prerenderedDeckScript)
  * /tracker renders its loading state (cards.json not loaded, nothing owned)
  * below its intro, exactly as the browser's first render does.
  */
 export async function render(
   path: string,
   card: Card | null = null,
-  { metaDecks = null, now = null }: { metaDecks?: MetaDeckSummary | null; now?: number | null } = {},
+  {
+    metaDecks = null,
+    now = null,
+    deckPage = null,
+  }: { metaDecks?: MetaDeckSummary | null; now?: number | null; deckPage?: DeckPageData | null } = {},
 ): Promise<string> {
   const router = createRouter({
     history: createMemoryHistory(import.meta.env.BASE_URL),
@@ -46,6 +55,7 @@ export async function render(
       { path: '/privacy', component: Empty },
       { path: '/tracker', component: TrackerView },
       { path: '/meta-decks', component: MetaDecksView },
+      { path: '/meta-decks/:deckSlug', component: DeckPageView },
       { path: '/:slug?', component: App },
     ],
   })
@@ -54,6 +64,7 @@ export async function render(
   app.provide(INITIAL_CARD_KEY, card)
   app.provide(INITIAL_META_DECKS_KEY, metaDecks)
   app.provide(INITIAL_NOW_KEY, now)
+  app.provide(INITIAL_DECK_PAGE_KEY, deckPage)
   await router.push(path)
   await router.isReady()
   return renderToString(app)

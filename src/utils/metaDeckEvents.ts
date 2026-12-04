@@ -1,4 +1,4 @@
-// Count-only Palmeta events from /meta-decks. Same path as card_tracked:
+// Count-only Palmeta events from /meta-decks and the deck pages (/meta-decks/<slug>). Same path as card_tracked:
 // trackPalmetaEvent stores { name, count } and nothing else, no visitor id,
 // sent with or without cookie consent, never into the index.html queue stub.
 // If a.js is still missing, the count is retried briefly, then dropped.
@@ -9,12 +9,27 @@ export const META_DECK_CLICK_TRACKER = 'meta_deck_click_tracker'
 export const META_DECK_CLICK_CARD = 'meta_deck_click_card'
 export const META_DECK_CLICK_LIMITLESS = 'meta_deck_click_limitless'
 export const META_SORT_COST = 'meta_sort_cost'
+/** Deck page: a deck-code QR was on screen (once per page view). */
+export const META_DECK_QR_VIEW = 'meta_deck_qr_view'
+export const META_DECK_QR_SAVE = 'meta_deck_qr_save'
+export const META_DECK_VARIANT_OPEN = 'meta_deck_variant_open'
+export const META_DECK_MATCHUP_CLICK = 'meta_deck_matchup_click'
+/** Deck page tracker section shown with "You can build this now". */
+export const DECK_PAGE_TRACKER_BUILD = 'deck_page_tracker_build'
+/** Deck page tracker section shown with missing cards. */
+export const DECK_PAGE_TRACKER_MISSING = 'deck_page_tracker_missing'
 
 export const META_DECK_EVENT_NAMES = [
   META_DECK_CLICK_TRACKER,
   META_DECK_CLICK_CARD,
   META_DECK_CLICK_LIMITLESS,
   META_SORT_COST,
+  META_DECK_QR_VIEW,
+  META_DECK_QR_SAVE,
+  META_DECK_VARIANT_OPEN,
+  META_DECK_MATCHUP_CLICK,
+  DECK_PAGE_TRACKER_BUILD,
+  DECK_PAGE_TRACKER_MISSING,
 ] as const
 
 export type MetaDeckEventName = (typeof META_DECK_EVENT_NAMES)[number]

@@ -364,8 +364,8 @@ const SOURCES = [
               ended are listed as not counted. Free-card list checked {{ formatFetched(FREE_CARDS.checked) }}.
             </p>
             <p>
-              <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so owning
-              each distinct printing you own counts as one copy (capped at how many the deck runs).
+              <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so a card
+              tracked in any printing counts as all the copies the deck runs. Assumes you have enough copies of cards you've tracked.
             </p>
             <p>
               Sources:
@@ -509,6 +509,10 @@ const SOURCES = [
                 </p>
               </div>
 
+              <p v-if="deck.slug" class="px-3 sm:px-4 pb-3 -mt-1 text-xs">
+                <RouterLink :to="`/meta-decks/${deck.slug}`" class="font-medium text-blue-600 underline hover:text-blue-800">{{ deck.name }} deck: best list, QR code + matchups</RouterLink>
+              </p>
+
               <div
                 v-if="expandedId === deck.id"
                 class="border-t border-gray-100 px-4 py-4 space-y-4 bg-gray-50/50"
@@ -619,6 +623,9 @@ const SOURCES = [
                 </div>
               </button>
               </div>
+              <p v-if="deck.slug" class="px-3 pb-2 text-xs">
+                <RouterLink :to="`/meta-decks/${deck.slug}`" class="text-blue-600 underline hover:text-blue-800">Deck page</RouterLink>
+              </p>
               <div
                 v-if="expandedId === deck.id"
                 class="border-t border-gray-100 px-4 py-3 text-xs text-gray-600 bg-gray-50/50 space-y-2"

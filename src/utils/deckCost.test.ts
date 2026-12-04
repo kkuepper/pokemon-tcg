@@ -249,24 +249,21 @@ describe('deckCost', () => {
     expect(packsSaved({ packs: 10 } as DeckCost, { packs: 12 } as DeckCost)).toBe(0)
   })
 
-  it('owning any printing counts as one copy: the copies still missing stay priced', () => {
-    const owned = new Set(['B1-073'])
-    const mine = deckCost([['B1-073', 2]], TABLE, { owned })
-    expect(mine.rows[0]).toMatchObject({ copies: 2, need: 1 })
-    expect(mine.packs).toBeGreaterThan(0)
-    expect(mine.sets[0].value).toBe(PACK_POINT_COST.RR)
-    // Another printing (A4b-314 Rare Candy) counts too, and not on top of a free copy.
+  it('owning one printing of a 2-of covers both copies (the tracker stores have-it, not counts)', () => {
+    const mine = deckCost([['B1-073', 2]], TABLE, { owned: new Set(['B1-073']) })
+    expect(mine.rows[0]).toMatchObject({ copies: 2, need: 0 })
+    expect(mine.packs).toBe(0)
+    // Any printing counts (A4b-314 is another Rare Candy printing); untracked cards stay priced.
     const list: [string, number][] = [['B1-073', 2], ['A3-144', 2], ['B1-071', 2]]
-    const withFree = deckCost(list, TABLE, { free: live, owned: new Set(['B1-073', 'A4b-314']) })
-    expect(withFree.rows.map(r => [r.key, r.need])).toEqual([['B1-073', 1], ['A3-144', 1], ['B1-071', 2]])
+    const withFree = deckCost(list, TABLE, { free: live, owned: new Set(['A4b-314']) })
+    expect(withFree.rows.map(r => [r.key, r.need])).toEqual([['B1-073', 2], ['A3-144', 0], ['B1-071', 2]])
     expect(deckCost(list, TABLE, { free: live, owned: new Set() }).packs).toBe(deckCost(list, TABLE, { free: live }).packs)
   })
 
-  it('owning two printings counts as two copies, capped at the deck\'s count', () => {
-    expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(['C1-085', 'C1-160']) }).rows[0]).toMatchObject({ copies: 2, need: 0, free: 0 })
-    expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(['C1-085', 'C1-160']) }).packs).toBe(0)
-    expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(['C1-085']) }).rows[0].need).toBe(1)
-    expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(['C1-085', 'C1-160', 'C1-178']) }).rows[0].need).toBe(0)
+  it('one tracked printing is as good as several', () => {
+    for (const owned of [['C1-085'], ['C1-160'], ['C1-085', 'C1-160'], ['C1-085', 'C1-160', 'C1-178']]) {
+      expect(deckCost([['C1-085', 2]], TABLE, { owned: new Set(owned) }).rows[0]).toMatchObject({ copies: 2, need: 0, free: 0 })
+    }
   })
 
   it('promo / mission / shop-only cards are not counted, and listed', () => {
@@ -304,15 +301,15 @@ describe('reviewer check: real decks from the built summary', () => {
     })
   }
 
-  it('owning C1-085 and C1-160 of Mega Tyranitar ex counts as two copies (about 89 / 106, not 109 / 177)', () => {
+  it('owning C1-085 (or C1-160) of Mega Tyranitar ex covers both Larvitar copies (about 89 / 106)', () => {
     const deck = summary.decks.find(d => d.name === 'Mega Tyranitar ex')!
     const both = deckCost(deck.buildList!, summary.costTable!, { free: live, owned: new Set(['C1-085', 'C1-160']) })
     expect(both.rows.find(r => r.key === 'C1-085')).toMatchObject({ copies: 2, need: 0 })
     expect(Math.abs(both.packs - 89) / 89).toBeLessThan(0.15)
     expect(Math.abs(both.p90 - 106) / 106).toBeLessThan(0.15)
     const one = deckCost(deck.buildList!, summary.costTable!, { free: live, owned: new Set(['C1-085']) })
-    expect(one.rows.find(r => r.key === 'C1-085')!.need).toBe(1)
-    expect(one.packs).toBeGreaterThan(both.packs)
+    expect(one.rows.find(r => r.key === 'C1-085')!.need).toBe(0)
+    expect(one.packs).toBe(both.packs)
   })
 
   it('Giratina ex counts all its Shining Revelry printings (≈ 0.0218 a pack)', () => {

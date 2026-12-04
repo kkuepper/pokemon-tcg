@@ -31,6 +31,9 @@
           An anonymous count of clicks and sort choices on Meta Decks is sent the same way. It sends no deck names or IDs and no visitor id.
         </p>
         <p>
+          Deck pages send anonymous counts the same way: a deck QR code shown (once per page view), a QR image saved, a variant opened, a matchup opponent clicked, and the tracker section shown as "you can build this" or as "missing cards". They send no deck names, card names or IDs and no visitor id.
+        </p>
+        <p>
           Before you accept, this tab stores an analytics session marker named a.s. It lives in sessionStorage, so it stays in this tab, and it is not sent.
         </p>
         <p>

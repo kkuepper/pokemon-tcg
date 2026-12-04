@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  DECK_PAGE_TRACKER_BUILD,
+  DECK_PAGE_TRACKER_MISSING,
+  META_DECK_MATCHUP_CLICK,
+  META_DECK_QR_SAVE,
+  META_DECK_QR_VIEW,
+  META_DECK_VARIANT_OPEN,
   META_DECK_CLICK_CARD,
   META_DECK_CLICK_LIMITLESS,
   META_DECK_CLICK_TRACKER,
@@ -58,6 +64,12 @@ describe('meta-decks Palmeta events', () => {
       META_DECK_CLICK_CARD,
       META_DECK_CLICK_LIMITLESS,
       META_SORT_COST,
+      META_DECK_QR_VIEW,
+      META_DECK_QR_SAVE,
+      META_DECK_VARIANT_OPEN,
+      META_DECK_MATCHUP_CLICK,
+      DECK_PAGE_TRACKER_BUILD,
+      DECK_PAGE_TRACKER_MISSING,
     ])
     for (const name of META_DECK_EVENT_NAMES) {
       expect(name).toMatch(PALMETA_EVENT_NAME)
@@ -67,6 +79,15 @@ describe('meta-decks Palmeta events', () => {
     expect(META_DECK_CLICK_CARD).toBe('meta_deck_click_card')
     expect(META_DECK_CLICK_LIMITLESS).toBe('meta_deck_click_limitless')
     expect(META_SORT_COST).toBe('meta_sort_cost')
+    expect([META_DECK_QR_VIEW, META_DECK_QR_SAVE, META_DECK_VARIANT_OPEN, META_DECK_MATCHUP_CLICK, DECK_PAGE_TRACKER_BUILD, DECK_PAGE_TRACKER_MISSING]).toEqual([
+      'meta_deck_qr_view',
+      'meta_deck_qr_save',
+      'meta_deck_variant_open',
+      'meta_deck_matchup_click',
+      'deck_page_tracker_build',
+      'deck_page_tracker_missing',
+    ])
+    expect(new Set(META_DECK_EVENT_NAMES).size).toBe(META_DECK_EVENT_NAMES.length)
   })
 
   it('sends { name, count } after a decline and after Off, with no other properties', async () => {

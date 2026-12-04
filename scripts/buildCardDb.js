@@ -9,7 +9,7 @@ import { ESTIMATED_PULL_RATES, ESTIMATED_POOL_SPLITS } from './estimatedPullRate
 import { buildPackRates, mergePullRates } from './packRates.js'
 import { buildHomeLinks } from './homeLinks.js'
 import { buildSetSummary } from './setSummary.js'
-import { buildSitemap, STATIC_PAGES, uniqueCards } from './seoMeta.js'
+import { buildSitemap, readDeckIndex, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
@@ -390,11 +390,13 @@ function main() {
   console.log(`✓ Summarized ${setSummary.length} sets → src/data/setSummary.json`)
   console.log(`✓ Picked ${homeLinks.popular.length} popular + ${homeLinks.sets.reduce((n, s) => n + s.cards.length, 0)} per-set card links → src/data/homeLinks.json`)
 
-// Sitemap — homepage, the static views, then one URL per unique card id
-const sitemap = buildSitemap(output)
+// Sitemap — homepage, the static views, the deck pages built last time
+// (buildMetaDecks.js rewrites it with the fresh list), then one URL per card id
+const deckIndex = readDeckIndex()
+const sitemap = buildSitemap(output, deckIndex)
 const cardUrls = uniqueCards(output)
 writeFileSync(resolve(root, 'public/sitemap.xml'), sitemap)
-console.log(`✓ Built ${cardUrls.length} card URLs + ${STATIC_PAGES.length + 1} pages → public/sitemap.xml`)
+console.log(`✓ Built ${cardUrls.length} card URLs + ${deckIndex.decks.length} deck pages + ${STATIC_PAGES.length + 1} pages → public/sitemap.xml`)
 }
 
 const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href

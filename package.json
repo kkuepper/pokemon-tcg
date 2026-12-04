@@ -17,12 +17,14 @@
     "fuse.js": "^7.3.0",
     "pokemon-tcg-pocket-database": "^2.14.0",
     "posthog-js": "^1.375.0",
+    "qrcode-generator": "^2.0.4",
     "vue": "^3.5.13",
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.6",
     "@vitejs/plugin-vue": "^5.2.1",
+    "jsqr": "^1.4.0",
     "sharp": "^0.34.5",
     "tailwindcss": "^4.1.6",
     "typescript": "~5.7.2",

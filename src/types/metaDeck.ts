@@ -50,6 +50,8 @@ export interface MetaDeck {
   consistencySample: number
   matchups: MetaDeckMatchups
   meetsSampleGate: boolean
+  /** Deck page slug when the archetype has a page (scripts/deckPages.js). */
+  slug?: string
 }
 
 export interface MetaDecksPayload {
@@ -80,6 +82,8 @@ export type MetaDeckListItem = Pick<
   'id' | 'name' | 'playShare' | 'winRate' | 'games' | 'deckEntries' | 'consistencyScore' | 'brickRiskScore' | 'consistencySample' | 'meetsSampleGate'
 > & {
   highlightCards: MetaDeckKeyCard[]
+  /** Deck page slug (/meta-decks/<slug>); only decks with a page have one. */
+  slug?: string
   /** Core list for the cost: [key into costTable.cards, copies]. */
   buildList?: BuildListEntry[]
 }

@@ -15,6 +15,10 @@
 //   dist/<route>.html           same content; GitHub Pages serves this for the
 //                               extensionless URL (/meta-decks) with a 200,
 //                               where the directory alone would 301 to /meta-decks/
+//   dist/meta-decks/<slug>/index.html + dist/meta-decks/<slug>.html
+//                               one per archetype page (public/deck-pages),
+//                               body rendered from its JSON, which is also
+//                               inlined (window.__PRERENDERED_DECK__)
 //   dist/<old-slug>.html,       redirect page for each renamed card URL in
 //   dist/<old-slug>/index.html  scripts/slugRedirects.js (not in the sitemap)
 //
@@ -23,7 +27,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
-import { cardMeta, HOME_META, pageUrl, SITE_URL, STATIC_PAGES, uniqueCards } from './seoMeta.js'
+import { cardMeta, deckPagePath, HOME_META, pageUrl, SITE_URL, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 import { redirectHtml, redirectsFor, SLUG_REDIRECTS } from './slugRedirects.js'
 
 export function escapeHtml(value) {
@@ -122,8 +126,28 @@ function addToHead(html, tag) {
  * a static page's meta by path (/meta-decks: description computed from the
  * deck data for the build date).
  */
-export function routesFor(cards, overrides = {}) {
-  return [HOME_META, ...STATIC_PAGES.map(page => overrides[page.path] ?? page), ...uniqueCards(cards).map(cardMeta)]
+export function routesFor(cards, overrides = {}, deckRoutes = []) {
+  return [HOME_META, ...STATIC_PAGES.map(page => overrides[page.path] ?? page), ...deckRoutes, ...uniqueCards(cards).map(cardMeta)]
+}
+
+/**
+ * Deck pages to prerender: public/deck-pages/<slug>.json for every slug in
+ * its index.json (dist/ copy first). Missing files are skipped with a warning.
+ */
+export function readDeckPages(dirs, warn = console.warn) {
+  const dir = dirs.find(d => existsSync(join(d, 'index.json')))
+  if (!dir) return []
+  const index = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8'))
+  const pages = []
+  for (const d of index.decks ?? []) {
+    const file = join(dir, `${d.slug}.json`)
+    if (!existsSync(file)) {
+      warn(`⚠ deck page ${d.slug}: ${file} missing, not prerendered`)
+      continue
+    }
+    pages.push(JSON.parse(readFileSync(file, 'utf8')))
+  }
+  return pages
 }
 
 const APP_ROOT = /<div id="app"><\/div>/
@@ -148,12 +172,16 @@ export const BODY_STATIC_PATHS = ['/tracker', '/meta-decks']
  * not inlined, so the list isn't sent twice). Without `metaDecks`, /meta-decks
  * keeps an empty #app. Returns Map<path, { app, script? }>.
  */
-export async function renderBodies(cards, { render, cardScript, metaDecks = null, now = null }) {
+export async function renderBodies(cards, { render, cardScript, deckScript = null, metaDecks = null, now = null, deckPages = [] }) {
   const bodies = new Map()
   bodies.set(HOME_META.path, { app: await render(HOME_META.path, null) })
   bodies.set('/tracker', { app: await render('/tracker', null) })
   if (metaDecks) {
     bodies.set('/meta-decks', { app: await render('/meta-decks', null, { metaDecks, now }) })
+  }
+  for (const page of deckPages) {
+    const path = deckPagePath(page.slug)
+    bodies.set(path, { app: await render(path, null, { deckPage: page, now }), script: deckScript ? deckScript(page) : '' })
   }
   for (const card of uniqueCards(cards)) {
     const { path } = cardMeta(card)
@@ -174,14 +202,14 @@ function distFileFor(distDir, url) {
  * @param redirects old card slugs to redirect ({ from, id }, slugRedirects.js)
  * @param metaOverrides meta by path replacing siteMeta.json's (routesFor)
  */
-export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn, metaOverrides = {} }) {
+export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn, metaOverrides = {}, deckRoutes = [] }) {
   const { buildTime, html: template } = takeBuildTime(readFileSync(join(distDir, 'index.html'), 'utf8'))
   // Without the build's ?v= the preload URL wouldn't match the fetch and the
   // file would be downloaded twice, so skip it.
   if (!buildTime) warn('⚠ no <meta name="build-time"> in index.html — /meta-decks gets no preload link')
   const written = []
   const missingImages = []
-  for (const listed of routesFor(cards, metaOverrides)) {
+  for (const listed of routesFor(cards, metaOverrides, deckRoutes)) {
     // og:image must be a file the site serves: drop it (and twitter:image)
     // rather than point crawlers at a 404 when a card's art wasn't downloaded.
     let route = listed
@@ -198,10 +226,10 @@ export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG
       continue
     }
     const name = route.path.slice(1)
-    if (!/^[a-z0-9-]+$/.test(name)) throw new Error(`prerender: unexpected route path ${route.path}`)
+    if (!/^[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(name)) throw new Error(`prerender: unexpected route path ${route.path}`)
     const page = stripStructuredData(html)
-    mkdirSync(join(distDir, name), { recursive: true })
-    writeFileSync(join(distDir, name, 'index.html'), page)
+    mkdirSync(join(distDir, ...name.split('/')), { recursive: true })
+    writeFileSync(join(distDir, ...name.split('/'), 'index.html'), page)
     writeFileSync(join(distDir, `${name}.html`), page)
     written.push(`${name}/index.html`)
   }
@@ -244,6 +272,8 @@ export async function loadRenderer(root) {
     return {
       render: mod.render,
       cardScript: mod.prerenderedCardScript,
+      deckScript: mod.prerenderedDeckScript,
+      deckPageMeta: mod.deckPageMeta,
       metaDecksMeta: mod.metaDecksMeta,
       close: () => server.close(),
     }
@@ -266,12 +296,15 @@ async function main() {
   // and rentals are live at that instant, as the browser's first render does.
   const { buildTime } = takeBuildTime(readFileSync(join(distDir, 'index.html'), 'utf8'))
   const now = buildTime ? Number(buildTime) : Date.now()
+  const deckPages = readDeckPages([join(distDir, 'deck-pages'), resolve(root, 'public/deck-pages')])
   const started = Date.now()
   const renderer = await loadRenderer(root)
   let bodies
   let metaOverrides = {}
+  let deckRoutes = []
   try {
-    bodies = await renderBodies(cards, { ...renderer, metaDecks, now })
+    bodies = await renderBodies(cards, { ...renderer, metaDecks, now, deckPages })
+    deckRoutes = deckPages.map(page => renderer.deckPageMeta(page))
     if (metaDecks) {
       const meta = renderer.metaDecksMeta(metaDecks, new Date(now))
       metaOverrides = { [meta.path]: meta }
@@ -280,8 +313,8 @@ async function main() {
   } finally {
     await renderer.close()
   }
-  const written = prerender({ distDir, cards, bodies, metaOverrides })
-  console.log(`✓ Prerendered ${written.length} pages (${bodies.size} with body HTML) → dist/ in ${((Date.now() - started) / 1000).toFixed(1)}s`)
+  const written = prerender({ distDir, cards, bodies, metaOverrides, deckRoutes })
+  console.log(`✓ Prerendered ${written.length} pages (${bodies.size} with body HTML, ${deckRoutes.length} deck pages) → dist/ in ${((Date.now() - started) / 1000).toFixed(1)}s`)
 }
 
 const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href

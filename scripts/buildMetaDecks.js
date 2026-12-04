@@ -1,190 +1,92 @@
-// Build-time: fetch Limitless Play POCKET tournaments and write public/meta-decks.json.
+// Build-time: fetch Limitless Play POCKET tournaments and write
+// public/meta-decks.json, public/deck-pages/* and public/sitemap.xml.
 // API base: https://play.limitlesstcg.com/api (see https://docs.limitlesstcg.com/developer)
+//
+// All or nothing (scripts/metaDeckRefresh.js): if any request still fails
+// after retries, a response is malformed, or the tournament list looks
+// truncated, the previous files stay exactly as they are and this exits with
+// code 1. A smaller result (a quiet week, fewer deck pages than last time) is
+// not a failure and replaces the files.
+//
+// Environment:
+//   LIMITLESS_OFFLINE=1 skips the fetch and keeps the committed data (exit 0),
+//     e.g. to build while Limitless is down:  LIMITLESS_OFFLINE=1 npm run build
+//   LIMITLESS_MIN_TOURNAMENTS (default 3): fewest eligible tournaments in the
+//     sample window before the list counts as truncated and the run fails.
+//     0 disables that check; zero tournaments in the window still fails.
+//   LIMITLESS_REFRESH_BUDGET_MS (default 600000 = 10 min): wall-clock budget
+//     for the whole refresh. Past it the run fails, keeps every file and exits 1.
 
-import { writeFileSync, readFileSync, existsSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
-import {
-  aggregateMetaDecks,
-  buildCardIndex,
-  enrichPairingsWithDecks,
-  playerDeckMapFromStandings,
-  SAMPLE_WINDOW_DAYS,
-  windowCutoff,
-} from './metaDeckStats.js'
+import { createFetchJson } from './limitlessFetch.js'
+import { MIN_TOURNAMENTS, REFRESH_BUDGET_MS, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const root = resolve(__dirname, '..')
-const OUT_PATH = resolve(root, 'public/meta-decks.json')
-const CARDS_PATH = resolve(root, 'public/cards.json')
-const API = 'https://play.limitlesstcg.com/api'
-const GAME = 'POCKET'
-
-const REQUEST_DELAY_MS = Number(process.env.LIMITLESS_REQUEST_DELAY_MS || 150)
-const MAX_LIST_PAGES = Number(process.env.LIMITLESS_MAX_LIST_PAGES || 30)
-
-/** @type {StandingEntry[]} */
-const allStandings = []
-/** @type {import('./metaDeckStats.js').PairingEntry[]} */
-const allPairings = []
-let tournamentsUsed = 0
-/** @type {string[]} */
-const fetchWarnings = []
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
- * @typedef {import('./metaDeckStats.js').StandingEntry} StandingEntry
+ * A non-negative whole number from the environment, or the fallback when
+ * unset/blank. Throws on anything else, including "3.5", "3e2", "0x10" or "-1".
  */
-
-async function sleep(ms) {
-  await new Promise((r) => setTimeout(r, ms))
+export function envInteger(value, fallback, name = 'value') {
+  if (value == null || String(value).trim() === '') return fallback
+  const str = String(value).trim()
+  const n = Number(str)
+  if (!/^\d+$/.test(str) || !Number.isSafeInteger(n)) throw new Error(`${name} must be a non-negative whole number, got "${value}"`)
+  return n
 }
 
-async function fetchJson(path) {
-  const url = `${API}${path}`
-  const res = await fetch(url)
-  if (!res.ok) {
-    throw new Error(`Limitless API ${path}: ${res.status} ${res.statusText}`)
+/**
+ * @returns {Promise<number>} the exit code
+ */
+export async function runBuildMetaDecks({
+  env = process.env,
+  paths = refreshPaths(root),
+  fetchJson = null,
+  now = new Date(),
+  log = console.log,
+  error = console.error,
+} = {}) {
+  if (env.LIMITLESS_OFFLINE === '1') {
+    log('LIMITLESS_OFFLINE=1: skipping the Limitless fetch; keeping the committed meta deck data.')
+    return 0
   }
-  await sleep(REQUEST_DELAY_MS)
-  return res.json()
-}
-
-function shouldIncludeTournament(t) {
-  if (t.format === 'CUSTOM') return false
-  return true
-}
-
-async function loadTournamentsInWindow(now = new Date()) {
-  const cutoff = windowCutoff(now, SAMPLE_WINDOW_DAYS)
-  /** @type {Array<{ id: string, date: string, format?: string | null }>} */
-  const selected = []
-  for (let page = 1; page <= MAX_LIST_PAGES; page++) {
-    const list = await fetchJson(`/tournaments?game=${GAME}&limit=50&page=${page}`)
-    if (!Array.isArray(list) || list.length === 0) break
-    for (const t of list) {
-      if (!shouldIncludeTournament(t)) continue
-      if (new Date(t.date) >= cutoff) selected.push(t)
-    }
-    const oldest = new Date(list[list.length - 1].date)
-    if (oldest < cutoff) break
-  }
-  return { tournaments: selected, windowStart: cutoff.toISOString(), now: now.toISOString() }
-}
-
-function readExistingPayload() {
-  if (existsSync(OUT_PATH)) {
-    try {
-      return JSON.parse(readFileSync(OUT_PATH, 'utf-8'))
-    } catch {
-      /* ignore */
-    }
-  }
-  return { decks: [], totalDeckEntries: 0, source: 'https://play.limitlesstcg.com/' }
-}
-
-function isNonEmptyPayload(payload) {
-  return Array.isArray(payload?.decks) && payload.decks.length > 0
-}
-
-function mergeErrors(...parts) {
-  return parts.filter(Boolean).join(' ')
-}
-
-function writePayload(payload) {
-  writeFileSync(OUT_PATH, JSON.stringify(payload))
-}
-
-function loadCardIndex() {
+  let minTournaments
+  let budgetMs
   try {
-    const cards = JSON.parse(readFileSync(CARDS_PATH, 'utf-8'))
-    return buildCardIndex(cards)
+    minTournaments = envInteger(env.LIMITLESS_MIN_TOURNAMENTS, MIN_TOURNAMENTS, 'LIMITLESS_MIN_TOURNAMENTS')
+    budgetMs = envInteger(env.LIMITLESS_REFRESH_BUDGET_MS, REFRESH_BUDGET_MS, 'LIMITLESS_REFRESH_BUDGET_MS')
   } catch (err) {
-    console.warn('Could not load cards.json for meta deck art mapping:', err.message)
-    return null
+    error(`Meta deck refresh not started: ${err instanceof Error ? err.message : String(err)}. No files written.`)
+    return 1
   }
-}
-
-async function main() {
-  const previous = readExistingPayload()
-  const cardIndex = loadCardIndex()
-
   try {
-    const { tournaments, windowStart } = await loadTournamentsInWindow()
-    if (tournaments.length === 0) {
-      fetchWarnings.push(
-        `No eligible Pokémon TCG Pocket tournaments in the last ${SAMPLE_WINDOW_DAYS} days.`,
-      )
-    }
-
-    for (const t of tournaments) {
-      try {
-        const [standings, pairings] = await Promise.all([
-          fetchJson(`/tournaments/${t.id}/standings`),
-          fetchJson(`/tournaments/${t.id}/pairings`),
-        ])
-        if (!Array.isArray(standings) || !Array.isArray(pairings)) continue
-        const playerDecks = playerDeckMapFromStandings(standings)
-        const enriched = enrichPairingsWithDecks(pairings, playerDecks)
-        allStandings.push(...standings)
-        allPairings.push(...enriched)
-        tournamentsUsed += 1
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        console.warn(`Skipping tournament ${t.id}:`, msg)
-        fetchWarnings.push(`Skipped tournament ${t.id}: ${msg}`)
-      }
-    }
-
-    const payload = aggregateMetaDecks(allStandings, allPairings, {
-      game: GAME,
-      fetchedAt: new Date().toISOString(),
-      tournamentCount: tournamentsUsed,
-      sampleWindowStart: windowStart,
-      source: 'https://play.limitlesstcg.com/',
-      docs: 'https://docs.limitlesstcg.com/developer/tournaments',
-    }, cardIndex)
-
-    if (payload.decks.length === 0) {
-      fetchWarnings.push('Tournament data loaded but no categorized decks were found.')
-    }
-
-    if (!isNonEmptyPayload(payload) && isNonEmptyPayload(previous)) {
-      const kept = {
-        ...previous,
-        error: mergeErrors(...fetchWarnings, previous.error),
-        refreshFailedAt: new Date().toISOString(),
-      }
-      writePayload(kept)
-      console.warn(
-        `Kept previous ${OUT_PATH} (${previous.decks.length} decks); refresh produced no decks.`,
-      )
-      return
-    }
-
-    if (fetchWarnings.length) payload.error = mergeErrors(...fetchWarnings)
-    writePayload(payload)
-    console.log(
-      `Wrote ${OUT_PATH} — ${payload.decks.length} decks from ${tournamentsUsed} tournaments in ${SAMPLE_WINDOW_DAYS}d window (${payload.totalDeckEntries} entries)`,
+    const result = await refreshMetaDecks({
+      fetchJson: fetchJson ?? createFetchJson({ delayMs: Number(env.LIMITLESS_REQUEST_DELAY_MS || 150) }),
+      paths,
+      now,
+      maxListPages: Number(env.LIMITLESS_MAX_LIST_PAGES || 30),
+      minTournaments,
+      budgetMs,
+      log,
+    })
+    if (result.ok) return 0
+    error(
+      `Meta deck refresh failed: ${result.reason}.\n` +
+        'Kept public/meta-decks.json, public/deck-pages/ and public/sitemap.xml unchanged. ' +
+        'Retry later, or build with LIMITLESS_OFFLINE=1 to use the committed data.',
     )
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    console.error('Meta deck build failed:', msg)
-    if (isNonEmptyPayload(previous)) {
-      writePayload({
-        ...previous,
-        error: mergeErrors(msg, previous.error),
-        refreshFailedAt: new Date().toISOString(),
-      })
-      console.warn(`Kept previous ${OUT_PATH} after total fetch failure.`)
-    } else {
-      writePayload({
-        ...previous,
-        error: msg,
-        game: GAME,
-      })
-    }
-    process.exitCode = 0
+    error(`Meta deck refresh crashed (no files written): ${err instanceof Error ? err.stack : String(err)}`)
   }
+  return 1
 }
 
-main()
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runBuildMetaDecks().then((code) => {
+    // On failure, exit right away: a request abandoned at the time budget may
+    // still have a retry sleep pending, and that must not hold the build up.
+    if (code !== 0) process.exit(code)
+    process.exitCode = code
+  })
+}

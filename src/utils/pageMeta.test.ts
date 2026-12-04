@@ -132,6 +132,14 @@ describe('App route meta during load', () => {
 })
 
 describe('applyPageMeta', () => {
+  it('adds robots noindex for a noindex page and removes it on the next page', () => {
+    const doc = new FakeDocument()
+    applyPageMeta({ ...TRACKER_META, noindex: true }, doc.asDocument())
+    expect(doc.meta('name', 'robots')).toBe('noindex')
+    applyPageMeta(TRACKER_META, doc.asDocument())
+    expect(doc.meta('name', 'robots')).toBeNull()
+  })
+
   it('sets og:image and twitter tags on card pages and clears the image when leaving', () => {
     const doc = new FakeDocument()
     doc.add('link', { rel: 'canonical', href: 'https://kkuepper.github.io/pokemon-tcg/' })
