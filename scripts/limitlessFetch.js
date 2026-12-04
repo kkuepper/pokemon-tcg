@@ -5,6 +5,9 @@
 // Rate limit: the API allows 50 requests per 5 minutes; a full refresh makes
 // about 27, so the retries are few and spaced out, and buildMetaDecks stops
 // at the first tournament that still fails (the run is failing anyway).
+// As a safety margin each client also throttles itself to RATE_LIMIT_MAX
+// requests (retries included) per rolling RATE_LIMIT_WINDOW_MS; a normal
+// build never reaches it, a retry-heavy one waits instead of earning 429s.
 
 export const LIMITLESS_API = 'https://play.limitlesstcg.com/api'
 /** Per request, headers and body. */
@@ -13,6 +16,9 @@ export const FETCH_TIMEOUT_MS = 20_000
 export const MAX_ATTEMPTS = 4
 /** Waits 2 s, 4 s, 8 s between attempts (plus jitter) unless Retry-After says otherwise. */
 export const BACKOFF_BASE_MS = 2_000
+/** Self-imposed ceiling, comfortably under the API's 50 requests per 5 minutes. */
+export const RATE_LIMIT_MAX = 40
+export const RATE_LIMIT_WINDOW_MS = 5 * 60_000
 /** Longest Retry-After we'll honour; a longer one fails the run instead of stalling the build. */
 export const RETRY_AFTER_MAX_MS = 5 * 60_000
 
@@ -56,6 +62,9 @@ const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms))
  *   maxAttempts?: number,
  *   backoffBaseMs?: number,
  *   random?: () => number,
+ *   rateLimitMax?: number,     requests per rolling window (0 = no throttle)
+ *   rateLimitWindowMs?: number,
+ *   clock?: () => number,
  *   log?: (msg: string) => void,
  * }} [opts]
  * @returns {(path: string) => Promise<any>} parsed JSON; throws LimitlessFetchError
@@ -69,13 +78,34 @@ export function createFetchJson({
   maxAttempts = MAX_ATTEMPTS,
   backoffBaseMs = BACKOFF_BASE_MS,
   random = Math.random,
+  rateLimitMax = RATE_LIMIT_MAX,
+  rateLimitWindowMs = RATE_LIMIT_WINDOW_MS,
+  clock = Date.now,
   log = (msg) => console.warn(msg),
 } = {}) {
+  /** Start times of recent attempts, oldest first. */
+  const recent = []
+  async function throttle(path) {
+    if (!(rateLimitMax > 0)) return
+    for (;;) {
+      const now = clock()
+      while (recent.length && recent[0] <= now - rateLimitWindowMs) recent.shift()
+      if (recent.length < rateLimitMax) {
+        recent.push(now)
+        return
+      }
+      const wait = recent[0] + rateLimitWindowMs - now
+      log(`Limitless API ${path}: ${rateLimitMax} requests in the last ${Math.round(rateLimitWindowMs / 1000)} s; waiting ${(wait / 1000).toFixed(1)} s`)
+      await sleep(wait)
+    }
+  }
+
   return async function fetchJson(path) {
     const url = `${api}${path}`
     let last = ''
     let lastStatus
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      await throttle(path)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), timeoutMs)
       let wait = backoffMs(attempt, backoffBaseMs, random)

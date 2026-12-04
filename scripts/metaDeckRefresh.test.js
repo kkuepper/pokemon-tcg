@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { fileURLToPath } from 'url'
-import { createFetchJson, parseRetryAfter } from './limitlessFetch.js'
+import { createFetchJson, parseRetryAfter, RATE_LIMIT_MAX } from './limitlessFetch.js'
 import { MIN_TOURNAMENTS, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
 import { runBuildMetaDecks } from './buildMetaDecks.js'
 
@@ -358,6 +358,42 @@ describe('createFetchJson', () => {
     const fetchJson = createFetchJson({ api: API, fetchImpl: impl, sleep: async () => {}, delayMs: 0, log: () => {} })
     await expect(fetchJson('/x')).rejects.toThrow(/404/)
     expect(impl).toHaveBeenCalledTimes(1)
+  })
+
+  it('throttles itself to a rolling window of requests', async () => {
+    let now = 0
+    const sleeps = []
+    const fetchJson = createFetchJson({
+      api: API,
+      fetchImpl: async () => json([]),
+      sleep: async (ms) => {
+        sleeps.push(ms)
+        now += ms
+      },
+      clock: () => now,
+      delayMs: 0,
+      rateLimitMax: 3,
+      rateLimitWindowMs: 1000,
+      log: () => {},
+    })
+    for (let i = 0; i < 3; i++) {
+      await fetchJson('/x')
+      now += 100
+    }
+    expect(sleeps).toEqual([])
+    // 4th request at t=300: waits until the first (t=0) leaves the window.
+    await fetchJson('/x')
+    expect(sleeps).toEqual([700])
+  })
+
+  it('a successful full refresh stays under the self-imposed limit (no throttle waits)', async () => {
+    const sleeps = []
+    const { impl, calls } = fakeLimitless()
+    const fetchJson = createFetchJson({ api: API, fetchImpl: impl, sleep: async (ms) => void sleeps.push(ms), clock: () => 0, delayMs: 0, log: () => {} })
+    expect((await refreshMetaDecks({ fetchJson, paths, now: NOW, log: () => {} })).ok).toBe(true)
+    expect(calls.length).toBe(28)
+    expect(calls.length).toBeLessThan(RATE_LIMIT_MAX)
+    expect(sleeps).toEqual([])
   })
 
   it('parses Retry-After seconds and HTTP dates', () => {
