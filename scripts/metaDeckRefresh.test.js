@@ -7,8 +7,8 @@ import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { createFetchJson, parseRetryAfter, RATE_LIMIT_MAX } from './limitlessFetch.js'
-import { MIN_TOURNAMENTS, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
-import { runBuildMetaDecks } from './buildMetaDecks.js'
+import { formatBudget, MIN_TOURNAMENTS, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
+import { envInteger, runBuildMetaDecks } from './buildMetaDecks.js'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const NOW = new Date('2026-12-03T12:00:00Z')
@@ -251,6 +251,16 @@ describe('refreshMetaDecks keeps the previous files unless the refresh is comple
 })
 
 describe('refresh time budget', () => {
+  it('formats the budget as whole minutes, seconds or milliseconds', () => {
+    expect(formatBudget(600_000)).toBe('10 minutes')
+    expect(formatBudget(60_000)).toBe('1 minute')
+    expect(formatBudget(90_000)).toBe('90 s')
+    expect(formatBudget(1000)).toBe('1 s')
+    expect(formatBudget(1500)).toBe('1500 ms')
+    expect(formatBudget(50)).toBe('50 ms')
+    expect(formatBudget(0)).toBe('0 ms')
+  })
+
   it('a request that hangs past the budget fails safely without changing files', async () => {
     const before = snapshot()
     const { impl } = fakeLimitless()
@@ -281,7 +291,7 @@ describe('refresh time budget', () => {
     }
     const result = await refreshMetaDecks({ fetchJson, paths, now: NOW, clock: () => fakeNow, log: () => {} })
     expect(result.ok).toBe(false)
-    expect(result.reason).toMatch(/time budget of 600 s/)
+    expect(result.reason).toMatch(/time budget of 10 minutes \(/)
     expect(snapshot()).toEqual(before)
     // 1 list page + 10 detail requests fit in 10 simulated minutes; then it stops (a full run is 2 + 26).
     expect(calls.length).toBeLessThan(13)
@@ -337,6 +347,23 @@ describe('buildMetaDecks CLI', () => {
     expect((await run({ LIMITLESS_MIN_TOURNAMENTS: '2' })).code).toBe(0)
     expect((await run({ LIMITLESS_MIN_TOURNAMENTS: '0' })).code).toBe(0)
     expect((await run({ LIMITLESS_MIN_TOURNAMENTS: 'lots' })).code).toBe(1)
+  })
+
+  it.each(['LIMITLESS_MIN_TOURNAMENTS', 'LIMITLESS_REFRESH_BUDGET_MS'])('%s only takes a non-negative whole number', async (name) => {
+    for (const bad of ['3.5', '3e2', '0x10', '-1', '1_000', 'lots']) {
+      const before = snapshot()
+      const fetchJson = vi.fn()
+      const errors = []
+      const code = await runBuildMetaDecks({ env: { [name]: bad }, paths, now: NOW, fetchJson, log: () => {}, error: (m) => errors.push(m) })
+      expect(code, bad).toBe(1)
+      expect(errors.join('\n')).toContain(`${name} must be a non-negative whole number, got "${bad}"`)
+      expect(fetchJson).not.toHaveBeenCalled()
+      expect(snapshot()).toEqual(before)
+    }
+    expect(envInteger(' 42 ', 7, name)).toBe(42)
+    expect(envInteger('0', 7, name)).toBe(0)
+    expect(envInteger('', 7, name)).toBe(7)
+    expect(envInteger(undefined, 7, name)).toBe(7)
   })
 })
 

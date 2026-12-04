@@ -46,6 +46,13 @@ export const REFRESH_BUDGET_MS = 10 * 60_000
 
 class BudgetExceeded extends Error {}
 
+/** A budget for people: whole minutes or seconds when it is a round number, else milliseconds. */
+export function formatBudget(ms) {
+  if (ms >= 60_000 && ms % 60_000 === 0) return `${ms / 60_000} minute${ms === 60_000 ? '' : 's'}`
+  if (ms >= 1000 && ms % 1000 === 0) return `${ms / 1000} s`
+  return `${ms} ms`
+}
+
 /** Default file locations under the repo root. */
 export function refreshPaths(root) {
   const dbDir = resolve(root, 'node_modules/pokemon-tcg-pocket-database/dist')
@@ -146,7 +153,7 @@ export async function refreshMetaDecks({
   const started = clock()
   const overBudget = () => clock() - started > budgetMs
   const budgetReason = () =>
-    `the refresh exceeded its time budget of ${budgetMs >= 1000 ? `${Math.round(budgetMs / 1000)} s` : `${budgetMs} ms`} (LIMITLESS_REFRESH_BUDGET_MS); stopped without changing any files`
+    `the refresh exceeded its time budget of ${formatBudget(budgetMs)} (LIMITLESS_REFRESH_BUDGET_MS); stopped without changing any files`
   const fetchFailed = (err) =>
     err instanceof BudgetExceeded || err?.cause instanceof BudgetExceeded ? fail(budgetReason()) : fail(`fetch failed — ${err instanceof Error ? err.message : String(err)}`)
 

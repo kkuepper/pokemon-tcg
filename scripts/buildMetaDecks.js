@@ -24,11 +24,15 @@ import { MIN_TOURNAMENTS, REFRESH_BUDGET_MS, refreshMetaDecks, refreshPaths } fr
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** A non-negative number from the environment, or the fallback when unset/blank. Throws on garbage. */
-function envNumber(value, fallback, name = 'value') {
+/**
+ * A non-negative whole number from the environment, or the fallback when
+ * unset/blank. Throws on anything else, including "3.5", "3e2", "0x10" or "-1".
+ */
+export function envInteger(value, fallback, name = 'value') {
   if (value == null || String(value).trim() === '') return fallback
-  const n = Number(value)
-  if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a non-negative number, got "${value}"`)
+  const str = String(value).trim()
+  const n = Number(str)
+  if (!/^\d+$/.test(str) || !Number.isSafeInteger(n)) throw new Error(`${name} must be a non-negative whole number, got "${value}"`)
   return n
 }
 
@@ -47,14 +51,23 @@ export async function runBuildMetaDecks({
     log('LIMITLESS_OFFLINE=1: skipping the Limitless fetch; keeping the committed meta deck data.')
     return 0
   }
+  let minTournaments
+  let budgetMs
+  try {
+    minTournaments = envInteger(env.LIMITLESS_MIN_TOURNAMENTS, MIN_TOURNAMENTS, 'LIMITLESS_MIN_TOURNAMENTS')
+    budgetMs = envInteger(env.LIMITLESS_REFRESH_BUDGET_MS, REFRESH_BUDGET_MS, 'LIMITLESS_REFRESH_BUDGET_MS')
+  } catch (err) {
+    error(`Meta deck refresh not started: ${err instanceof Error ? err.message : String(err)}. No files written.`)
+    return 1
+  }
   try {
     const result = await refreshMetaDecks({
       fetchJson: fetchJson ?? createFetchJson({ delayMs: Number(env.LIMITLESS_REQUEST_DELAY_MS || 150) }),
       paths,
       now,
       maxListPages: Number(env.LIMITLESS_MAX_LIST_PAGES || 30),
-      minTournaments: envNumber(env.LIMITLESS_MIN_TOURNAMENTS, MIN_TOURNAMENTS, 'LIMITLESS_MIN_TOURNAMENTS'),
-      budgetMs: envNumber(env.LIMITLESS_REFRESH_BUDGET_MS, REFRESH_BUDGET_MS, 'LIMITLESS_REFRESH_BUDGET_MS'),
+      minTournaments,
+      budgetMs,
       log,
     })
     if (result.ok) return 0
