@@ -7,7 +7,7 @@ import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { createFetchJson, parseRetryAfter } from './limitlessFetch.js'
-import { MAX_PAGE_DROP, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
+import { MIN_TOURNAMENTS, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
 import { runBuildMetaDecks } from './buildMetaDecks.js'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -36,11 +36,23 @@ const TOURNAMENTS = Array.from({ length: 13 }, (_, i) => ({
   date: new Date(NOW.getTime() - (i + 1) * 3600_000).toISOString(),
   format: 'STANDARD',
 }))
-const standingsFor = (id) => [
-  { player: `${id}-a`, deck: DECK, decklist: LIST, record: { wins: 3, losses: 2, ties: 0 } },
-  { player: `${id}-b`, deck: DECK, decklist: LIST, record: { wins: 2, losses: 3, ties: 0 } },
-]
-const pairingsFor = (id) => [{ player1: `${id}-a`, player2: `${id}-b`, winner: `${id}-a` }]
+// Tournaments whose id starts with "big" have 6 players instead of 2, so one
+// or two of them alone clear the ranked-list sample gate (5 lists, 25 games).
+const playersOf = (id) => (id.startsWith('big') ? ['a', 'b', 'c', 'd', 'e', 'f'] : ['a', 'b'])
+const standingsFor = (id) =>
+  playersOf(id).map((p, i) => ({
+    player: `${id}-${p}`,
+    deck: DECK,
+    decklist: LIST,
+    record: i % 2 === 0 ? { wins: 3, losses: 2, ties: 0 } : { wins: 2, losses: 3, ties: 0 },
+  }))
+const pairingsFor = (id) => {
+  const ps = playersOf(id)
+  const out = []
+  for (let i = 0; i < ps.length; i += 2) out.push({ player1: `${id}-${ps[i]}`, player2: `${id}-${ps[i + 1]}`, winner: `${id}-${ps[i]}` })
+  return out
+}
+const BIG = TOURNAMENTS.map((t) => ({ ...t, id: `big${t.id}` }))
 
 const json = (body, status = 200, headers = {}) =>
   new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, statusText: status === 200 ? 'OK' : 'Err', headers })
@@ -49,7 +61,7 @@ const json = (body, status = 200, headers = {}) =>
  * Fake Limitless: `override(path, n)` may return a Response for the n-th
  * request to `path` (from 1); otherwise the healthy answer.
  */
-function fakeLimitless(override = () => null) {
+function fakeLimitless(override = () => null, tournaments = TOURNAMENTS) {
   const hits = new Map()
   const calls = []
   const impl = vi.fn(async (url) => {
@@ -59,7 +71,7 @@ function fakeLimitless(override = () => null) {
     calls.push(path)
     const o = override(path, n)
     if (o) return o
-    if (path.startsWith('/tournaments?')) return json(path.includes('page=1') ? TOURNAMENTS : [])
+    if (path.startsWith('/tournaments?')) return json(path.includes('page=1') ? tournaments : [])
     const m = path.match(/^\/tournaments\/([^/]+)\/(standings|pairings)$/)
     if (m) return json(m[2] === 'standings' ? standingsFor(m[1]) : pairingsFor(m[1]))
     return json({ message: 'not found' }, 404)
@@ -156,14 +168,66 @@ describe('refreshMetaDecks keeps the previous files unless the refresh is comple
     expect(snapshot()).toEqual(before)
   })
 
-  it(`a clean fetch whose page count drops by more than ${MAX_PAGE_DROP * 100}% keeps the previous files`, async () => {
-    const many = { decks: Array.from({ length: 5 }, (_, i) => ({ slug: `d${i}`, id: `d${i}` })) }
-    writeFileSync(join(paths.deckPagesDir, 'index.json'), JSON.stringify(many))
-    const before = snapshot()
-    const { impl } = fakeLimitless()
+  it('a quiet week (fewer tournaments, fewer pages than the committed 38) passes and replaces the files', async () => {
+    // Last week: 38 deck pages from many tournaments. This week: 4 tournaments, 1 page.
+    const committed = { decks: Array.from({ length: 38 }, (_, i) => ({ slug: `d${i}`, id: `d${i}` })) }
+    writeFileSync(join(paths.deckPagesDir, 'index.json'), JSON.stringify(committed))
+    writeFileSync(join(paths.deckPagesDir, 'd0.json'), '{}')
+    const { impl } = fakeLimitless(undefined, TOURNAMENTS.slice(0, 4))
     const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
-    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/drop from 5 to 1/) })
+    expect(result).toEqual({ ok: true, decks: 1, pages: 1, tournaments: 4 })
+    const files = snapshot()
+    expect(Object.keys(files).sort()).toEqual(['deck-pages/fire-ex.json', 'deck-pages/index.json', 'meta-decks.json', 'sitemap.xml'])
+    expect(JSON.parse(files['meta-decks.json']).tournamentCount).toBe(4)
+    expect(JSON.parse(files['deck-pages/index.json']).decks.map((d) => d.slug)).toEqual(['fire-ex'])
+  })
+
+  it('exactly the minimum number of tournaments passes', async () => {
+    const { impl } = fakeLimitless(undefined, TOURNAMENTS.slice(0, MIN_TOURNAMENTS))
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+    expect(result).toMatchObject({ ok: true, tournaments: MIN_TOURNAMENTS })
+  })
+
+  it('an empty tournament list keeps the previous files and fails', async () => {
+    const before = snapshot()
+    const { impl, calls } = fakeLimitless(undefined, [])
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/no eligible .* tournaments .*looks broken/) })
     expect(snapshot()).toEqual(before)
+    expect(calls.filter((p) => !p.startsWith('/tournaments?'))).toEqual([])
+  })
+
+  it('only tournaments outside the window or CUSTOM counts as zero and fails', async () => {
+    const before = snapshot()
+    const stale = [
+      { id: 'c1', date: TOURNAMENTS[0].date, format: 'CUSTOM' },
+      { id: 'old', date: '2026-01-01T00:00:00Z', format: 'STANDARD' },
+    ]
+    const { impl } = fakeLimitless(undefined, stale)
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+    expect(result.ok).toBe(false)
+    expect(result.reason).toMatch(/no eligible/)
+    expect(snapshot()).toEqual(before)
+  })
+
+  it.each([1, 2])('a truncated list of %i tournament(s) (minimum 3) keeps the previous files and fails', async (n) => {
+    const before = snapshot()
+    const { impl, calls } = fakeLimitless(undefined, TOURNAMENTS.slice(0, n))
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, minTournaments: 3, log: () => {} })
+    expect(result).toEqual({ ok: false, reason: expect.stringMatching(new RegExp(`only ${n} eligible tournaments? .*minimum 3.*truncated`)) })
+    expect(snapshot()).toEqual(before)
+    // Gate runs on the list, before any standings/pairings requests.
+    expect(calls.filter((p) => !p.startsWith('/tournaments?'))).toEqual([])
+  })
+
+  it('minTournaments = 0 accepts a single tournament but still rejects none', async () => {
+    const one = fakeLimitless(undefined, BIG.slice(0, 1))
+    expect(await refreshMetaDecks({ fetchJson: makeFetchJson(one.impl), paths, now: NOW, minTournaments: 0, log: () => {} })).toMatchObject({
+      ok: true,
+      tournaments: 1,
+    })
+    const none = fakeLimitless(undefined, [])
+    expect((await refreshMetaDecks({ fetchJson: makeFetchJson(none.impl), paths, now: NOW, minTournaments: 0, log: () => {} })).ok).toBe(false)
   })
 
   it('a 429 with Retry-After is waited out, then the refresh completes and replaces the files', async () => {
@@ -204,6 +268,20 @@ describe('buildMetaDecks CLI', () => {
     const offline = vi.fn()
     expect(await runBuildMetaDecks({ env: { LIMITLESS_OFFLINE: '1' }, paths, fetchJson: offline, log: () => {} })).toBe(0)
     expect(offline).not.toHaveBeenCalled()
+  })
+
+  it('LIMITLESS_MIN_TOURNAMENTS overrides the gate (default 3)', async () => {
+    const run = (env) => {
+      const { impl } = fakeLimitless(undefined, BIG.slice(0, 2))
+      const errors = []
+      return runBuildMetaDecks({ env, paths, now: NOW, fetchJson: makeFetchJson(impl), log: () => {}, error: (m) => errors.push(m) }).then((code) => ({ code, errors }))
+    }
+    const strict = await run({})
+    expect(strict.code).toBe(1)
+    expect(strict.errors.join('\n')).toMatch(/only 2 eligible tournaments .*minimum 3/)
+    expect((await run({ LIMITLESS_MIN_TOURNAMENTS: '2' })).code).toBe(0)
+    expect((await run({ LIMITLESS_MIN_TOURNAMENTS: '0' })).code).toBe(0)
+    expect((await run({ LIMITLESS_MIN_TOURNAMENTS: 'lots' })).code).toBe(1)
   })
 })
 

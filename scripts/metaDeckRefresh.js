@@ -5,10 +5,18 @@
 // written when the refresh is complete and clean:
 //   - the tournament list and every tournament's standings and pairings
 //     loaded (after retries, see limitlessFetch.js) and were well-formed;
-//   - at least one deck and one deck page came out;
-//   - the number of deck pages didn't drop by more than MAX_PAGE_DROP against
-//     the previous public/deck-pages/index.json (a meta shift moves a few
-//     archetypes in or out; a big drop means missing data).
+//   - the tournament list itself looks complete: at least MIN_TOURNAMENTS
+//     eligible tournaments in the sample window (see below);
+//   - at least one deck and one deck page came out.
+// The number of deck pages is NOT compared with the previous run: a quiet
+// week with fewer tournaments, or fewer archetypes passing the sample gate,
+// legitimately gives fewer pages and must replace the files.
+//
+// Tournament gate: zero eligible tournaments always fails (an empty window
+// means the list is broken, not that nobody played). Fewer than
+// `minTournaments` (default MIN_TOURNAMENTS = 3, overridable with
+// LIMITLESS_MIN_TOURNAMENTS in buildMetaDecks.js) also fails, as the list
+// looks truncated; minTournaments = 0 turns that half off.
 // Otherwise nothing is written or deleted and the result says why; the CLI
 // (buildMetaDecks.js) prints it and exits non-zero.
 
@@ -27,8 +35,8 @@ import { loadFingerprints } from './metaDeckSummary.js'
 import { buildSitemap } from './seoMeta.js'
 
 export const GAME = 'POCKET'
-/** Largest allowed drop in deck pages vs the previous set (0.2 = 20%). */
-export const MAX_PAGE_DROP = 0.2
+/** Fewest eligible tournaments in the window before the list counts as truncated. */
+export const MIN_TOURNAMENTS = 3
 
 /** Default file locations under the repo root. */
 export function refreshPaths(root) {
@@ -58,11 +66,10 @@ function shouldIncludeTournament(t) {
 }
 
 /**
- * Every tournament in the sample window with its standings and pairings.
- * Throws on the first request that still fails after retries, or on a
- * malformed response (the run fails either way, so no more requests are made).
+ * The eligible tournaments in the sample window (list requests only).
+ * Throws on a failed request or a malformed list page.
  */
-export async function fetchWindow(fetchJson, { now = new Date(), maxListPages = 30 } = {}) {
+export async function fetchTournamentList(fetchJson, { now = new Date(), maxListPages = 30 } = {}) {
   const cutoff = windowCutoff(now, SAMPLE_WINDOW_DAYS)
   const tournaments = []
   for (let page = 1; page <= maxListPages; page++) {
@@ -75,7 +82,15 @@ export async function fetchWindow(fetchJson, { now = new Date(), maxListPages = 
     }
     if (new Date(list[list.length - 1].date) < cutoff) break
   }
+  return { tournaments, windowStart: cutoff.toISOString() }
+}
 
+/**
+ * Standings and pairings for each tournament. Throws on the first request
+ * that still fails after retries, or on a malformed response (the run fails
+ * either way, so no more requests are made).
+ */
+export async function fetchTournamentDetails(fetchJson, tournaments) {
   const standings = []
   const pairings = []
   for (const [i, t] of tournaments.entries()) {
@@ -93,7 +108,7 @@ export async function fetchWindow(fetchJson, { now = new Date(), maxListPages = 
     standings.push(...s)
     pairings.push(...enrichPairingsWithDecks(p, playerDeckMapFromStandings(s)))
   }
-  return { tournaments, windowStart: cutoff.toISOString(), standings, pairings }
+  return { standings, pairings }
 }
 
 /**
@@ -102,20 +117,45 @@ export async function fetchWindow(fetchJson, { now = new Date(), maxListPages = 
  *   paths: ReturnType<typeof refreshPaths>,
  *   now?: Date,
  *   maxListPages?: number,
+ *   minTournaments?: number,   0 disables the "too few" check; zero tournaments always fails
  *   log?: (msg: string) => void,
  * }} opts
  * @returns {Promise<{ ok: true, decks: number, pages: number, tournaments: number } | { ok: false, reason: string }>}
  */
-export async function refreshMetaDecks({ fetchJson, paths, now = new Date(), maxListPages = 30, log = console.log }) {
+export async function refreshMetaDecks({
+  fetchJson,
+  paths,
+  now = new Date(),
+  maxListPages = 30,
+  minTournaments = MIN_TOURNAMENTS,
+  log = console.log,
+}) {
   const fail = (reason) => ({ ok: false, reason })
+
+  const fetchFailed = (err) => fail(`fetch failed — ${err instanceof Error ? err.message : String(err)}`)
+
+  let list
+  try {
+    list = await fetchTournamentList(fetchJson, { now, maxListPages })
+  } catch (err) {
+    return fetchFailed(err)
+  }
+  // Sanity gate on the list itself, before any standings/pairings requests.
+  const found = list.tournaments.length
+  if (found === 0) return fail(`no eligible Pokémon TCG Pocket tournaments in the last ${SAMPLE_WINDOW_DAYS} days, so the tournament list looks broken`)
+  if (found < minTournaments) {
+    return fail(
+      `only ${found} eligible tournament${found === 1 ? '' : 's'} in the last ${SAMPLE_WINDOW_DAYS} days (minimum ${minTournaments}), ` +
+        'so the tournament list looks truncated; set LIMITLESS_MIN_TOURNAMENTS to override',
+    )
+  }
 
   let data
   try {
-    data = await fetchWindow(fetchJson, { now, maxListPages })
+    data = { ...list, ...(await fetchTournamentDetails(fetchJson, list.tournaments)) }
   } catch (err) {
-    return fail(`fetch failed — ${err instanceof Error ? err.message : String(err)}`)
+    return fetchFailed(err)
   }
-  if (data.tournaments.length === 0) return fail(`no eligible Pokémon TCG Pocket tournaments in the last ${SAMPLE_WINDOW_DAYS} days`)
 
   let siteCards
   let built
@@ -156,13 +196,6 @@ export async function refreshMetaDecks({ fetchJson, paths, now = new Date(), max
   }
   const { index, pages, slugs } = built
   if (pages.size === 0) return fail('no deck pages built')
-
-  const previousCount = readJsonOrNull(resolve(paths.deckPagesDir, 'index.json'))?.decks?.length ?? 0
-  if (previousCount > 0 && pages.size < previousCount * (1 - MAX_PAGE_DROP)) {
-    return fail(
-      `deck pages would drop from ${previousCount} to ${pages.size} (more than ${Math.round(MAX_PAGE_DROP * 100)}%), which looks like missing data`,
-    )
-  }
 
   // Complete and clean: replace the files.
   for (const deck of payload.decks) {

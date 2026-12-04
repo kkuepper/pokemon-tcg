@@ -3,19 +3,32 @@
 // API base: https://play.limitlesstcg.com/api (see https://docs.limitlesstcg.com/developer)
 //
 // All or nothing (scripts/metaDeckRefresh.js): if any request still fails
-// after retries, a response is malformed, or the deck page count drops by
-// more than 20%, the previous files stay exactly as they are and this exits
-// with code 1.
+// after retries, a response is malformed, or the tournament list looks
+// truncated, the previous files stay exactly as they are and this exits with
+// code 1. A smaller result (a quiet week, fewer deck pages than last time) is
+// not a failure and replaces the files.
 //
-// LIMITLESS_OFFLINE=1 skips the fetch and keeps the committed data (exit 0),
-// e.g. to build while Limitless is down:  LIMITLESS_OFFLINE=1 npm run build
+// Environment:
+//   LIMITLESS_OFFLINE=1 skips the fetch and keeps the committed data (exit 0),
+//     e.g. to build while Limitless is down:  LIMITLESS_OFFLINE=1 npm run build
+//   LIMITLESS_MIN_TOURNAMENTS (default 3): fewest eligible tournaments in the
+//     sample window before the list counts as truncated and the run fails.
+//     0 disables that check; zero tournaments in the window still fails.
 
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import { createFetchJson } from './limitlessFetch.js'
-import { refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
+import { MIN_TOURNAMENTS, refreshMetaDecks, refreshPaths } from './metaDeckRefresh.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** A non-negative number from the environment, or the fallback when unset/blank. Throws on garbage. */
+function envNumber(value, fallback, name = 'value') {
+  if (value == null || String(value).trim() === '') return fallback
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a non-negative number, got "${value}"`)
+  return n
+}
 
 /**
  * @returns {Promise<number>} the exit code
@@ -38,6 +51,7 @@ export async function runBuildMetaDecks({
       paths,
       now,
       maxListPages: Number(env.LIMITLESS_MAX_LIST_PAGES || 30),
+      minTournaments: envNumber(env.LIMITLESS_MIN_TOURNAMENTS, MIN_TOURNAMENTS, 'LIMITLESS_MIN_TOURNAMENTS'),
       log,
     })
     if (result.ok) return 0
