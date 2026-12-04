@@ -364,8 +364,8 @@ const SOURCES = [
               ended are listed as not counted. Free-card list checked {{ formatFetched(FREE_CARDS.checked) }}.
             </p>
             <p>
-              <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so owning
-              each distinct printing you own counts as one copy (capped at how many the deck runs).
+              <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so a card
+              tracked in any printing counts as all the copies the deck runs. Assumes you have enough copies of cards you've tracked.
             </p>
             <p>
               Sources:

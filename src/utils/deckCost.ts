@@ -602,11 +602,10 @@ export function deckCost(list: readonly BuildListEntry[], table: CostTable, opts
     const unlimited = sources.some(s => s.quantity == null)
     const granted = unlimited ? copies : sources.reduce((s, e) => s + (e.quantity ?? 0), 0)
     const freeCopies = Math.min(copies, granted)
-    // The tracker records "have it" per printing, not a total copy count:
-    // each distinct owned printing is one copy, capped at the deck's count.
-    // Those copies may be the free ones already claimed, so they aren't added
-    // on top of free copies; the copies still missing stay priced.
-    const have = owned ? Math.min(copies, card.ids.filter(id => owned.has(id)).length) : 0
+    // The tracker records "have it" per card id, not how many copies: a card
+    // tracked in any printing covers every copy the deck runs (the page says
+    // so: "Assumes you have enough copies of cards you've tracked").
+    const have = owned && card.ids.some(id => owned.has(id)) ? copies : 0
     const need = Math.max(0, copies - Math.max(freeCopies, have))
     rows.push({ key, name: card.name, copies, free: freeCopies, need, freeSources: sources, set: null })
   }

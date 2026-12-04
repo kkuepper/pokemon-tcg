@@ -22,23 +22,23 @@ describe('tracker section gating', () => {
 describe('trackerStatus', () => {
   const allIds = new Set(Object.values(PAGE.costTable.cards).flatMap(c => c.ids))
 
-  it('owning a printing of every card (two printings for 2-ofs) → can build now', () => {
-    // The tracker records one "have it" per printing: a 2-of needs two printings, or it's one copy short.
-    const owned = new Set(allIds)
+  it('one tracked printing of every card → can build now (2-ofs included)', () => {
+    // The tracker records have-it per card id, not counts: one printing covers all copies.
+    const owned = new Set(Object.values(PAGE.costTable.cards).map(c => c.ids[0]).filter(Boolean))
     const s = trackerStatus(PAGE.buildList, PAGE.costTable, owned)
-    const short = s.missing.map(r => r.key)
-    for (const key of short) {
-      // only 2-ofs whose card has a single printing on the site can be short
-      expect(PAGE.costTable.cards[key].ids.length).toBeLessThan(2)
-    }
-    const covered = trackerStatus(
-      PAGE.buildList.filter(([k]) => !short.includes(k)),
-      PAGE.costTable,
-      owned,
-    )
-    expect(covered.canBuild).toBe(true)
-    expect(covered.missing).toEqual([])
-    expect(covered.cost.packs).toBe(0)
+    expect(PAGE.buildList.some(([, n]) => n === 2)).toBe(true)
+    expect(s.canBuild).toBe(true)
+    expect(s.missing).toEqual([])
+    expect(s.cost.packs).toBe(0)
+    expect(trackerStatus(PAGE.buildList, PAGE.costTable, new Set(allIds)).canBuild).toBe(true)
+  })
+
+  it('one untracked card is listed with all its copies', () => {
+    const [key, copies] = PAGE.buildList.find(([k, n]) => n === 2 && PAGE.costTable.cards[k]?.ids.length)!
+    const owned = new Set([...allIds].filter(id => !PAGE.costTable.cards[key].ids.includes(id)))
+    const s = trackerStatus(PAGE.buildList, PAGE.costTable, owned)
+    expect(s.canBuild).toBe(false)
+    expect(s.missing.map(r => [r.key, r.need])).toEqual([[key, copies]])
   })
 
   it('an empty collection → every trackable card missing, with packs to open', () => {

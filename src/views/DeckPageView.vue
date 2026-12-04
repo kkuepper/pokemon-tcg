@@ -307,6 +307,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
                   <p class="mt-1 text-xs text-gray-500">Median packs, then buying what’s still missing with the pack points they earn. Total {{ aboutPacks(tracker.cost.packs) }} packs.</p>
                 </div>
               </template>
+              <p class="mt-2 text-xs text-gray-500">Assumes you have enough copies of cards you’ve tracked.</p>
               <p v-if="tracker.unchecked.length" class="mt-2 text-xs text-gray-500">
                 Not checked (promo cards the tracker can’t record): {{ tracker.unchecked.map(r => `${r.name} ×${r.need}`).join(', ') }}
               </p>
