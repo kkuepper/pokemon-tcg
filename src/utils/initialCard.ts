@@ -8,6 +8,7 @@
 import type { InjectionKey } from 'vue'
 import type { Card } from '../types/card'
 import type { MetaDeckSummary } from '../types/metaDeck'
+import type { DeckPageData } from '../types/deckPage'
 import { slugToId } from './slug'
 
 export const INITIAL_CARD_KEY: InjectionKey<Card | null> = Symbol('initialCard')
@@ -23,10 +24,27 @@ export const INITIAL_META_DECKS_KEY: InjectionKey<MetaDeckSummary | null> = Symb
  */
 export const INITIAL_NOW_KEY: InjectionKey<number | null> = Symbol('initialNow')
 
+/**
+ * A deck page (/meta-decks/<slug>): its data, inlined into the prerendered
+ * HTML as window.__PRERENDERED_DECK__ so the first client render matches it.
+ */
+export const INITIAL_DECK_PAGE_KEY: InjectionKey<DeckPageData | null> = Symbol('initialDeckPage')
+
 declare global {
   interface Window {
     __PRERENDERED_CARD__?: Card
+    __PRERENDERED_DECK__?: DeckPageData
   }
+}
+
+export function readPrerenderedDeck(): DeckPageData | null {
+  if (typeof window === 'undefined') return null
+  const deck = window.__PRERENDERED_DECK__
+  return deck && typeof deck.slug === 'string' ? deck : null
+}
+
+export function prerenderedDeckScript(page: DeckPageData): string {
+  return inlineJsonScript('__PRERENDERED_DECK__', page)
 }
 
 export function readPrerenderedCard(): Card | null {

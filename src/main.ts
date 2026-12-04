@@ -4,7 +4,7 @@ import Root from './Root.vue'
 import { router } from './router'
 import posthog from 'posthog-js'
 import { hasAnalyticsConsent, installGaPageViews, loadAnalytics } from './analytics'
-import { INITIAL_CARD_KEY, readPrerenderedCard } from './utils/initialCard'
+import { INITIAL_CARD_KEY, INITIAL_DECK_PAGE_KEY, readPrerenderedCard, readPrerenderedDeck } from './utils/initialCard'
 import { loadMetaDeckSummary } from './composables/useMetaDecks'
 import { settleWithin } from './utils/settleWithin'
 
@@ -28,6 +28,7 @@ try {
 const app = createApp(Root)
 app.use(router)
 app.provide(INITIAL_CARD_KEY, readPrerenderedCard())
+app.provide(INITIAL_DECK_PAGE_KEY, readPrerenderedDeck())
 
 app.config.errorHandler = (err) => {
   try { posthog.captureException(err) } catch { /* ignore */ }

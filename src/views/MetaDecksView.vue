@@ -509,6 +509,10 @@ const SOURCES = [
                 </p>
               </div>
 
+              <p v-if="deck.slug" class="px-3 sm:px-4 pb-3 -mt-1 text-xs">
+                <RouterLink :to="`/meta-decks/${deck.slug}`" class="font-medium text-blue-600 underline hover:text-blue-800">{{ deck.name }} deck: best list, QR code + matchups</RouterLink>
+              </p>
+
               <div
                 v-if="expandedId === deck.id"
                 class="border-t border-gray-100 px-4 py-4 space-y-4 bg-gray-50/50"
@@ -619,6 +623,9 @@ const SOURCES = [
                 </div>
               </button>
               </div>
+              <p v-if="deck.slug" class="px-3 pb-2 text-xs">
+                <RouterLink :to="`/meta-decks/${deck.slug}`" class="text-blue-600 underline hover:text-blue-800">Deck page</RouterLink>
+              </p>
               <div
                 v-if="expandedId === deck.id"
                 class="border-t border-gray-100 px-4 py-3 text-xs text-gray-600 bg-gray-50/50 space-y-2"

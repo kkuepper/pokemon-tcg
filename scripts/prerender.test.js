@@ -2,11 +2,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { applyMeta, escapeHtml, injectBody, loadRenderer, prerender, renderBodies, routesFor, takeBuildTime } from './prerender.js'
+import { applyMeta, escapeHtml, injectBody, loadRenderer, prerender, readDeckPages, renderBodies, routesFor, takeBuildTime } from './prerender.js'
 import * as seo from './seoMeta.js'
 import * as app from '../src/utils/pageMeta.ts'
 import { RARITY_LABELS } from '../src/types/card.ts'
-import { prerenderedCardScript } from '../src/utils/initialCard.ts'
+import { prerenderedCardScript, prerenderedDeckScript } from '../src/utils/initialCard.ts'
+import { deckPageMeta } from '../src/utils/deckPageMeta.ts'
 
 const TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -44,6 +45,12 @@ const CARDS = [
   { id: 'A1-281', name: 'Pikachu ex', set: 'A1', setName: 'Genetic Apex', pack: 'Pikachu', rarity: 'SAR', perPackRate: 0.0005 },
   { id: 'C1-101', name: 'Mission Mew', set: 'C1', setName: 'Dual Fusion', pack: '', rarity: 'AR', perPackRate: 0, obtainable: 'mission' },
 ]
+
+/** A real deck page from the committed snapshot (the most-played archetype). */
+const DECK_INDEX = JSON.parse(readFileSync(new URL('../public/deck-pages/index.json', import.meta.url), 'utf8'))
+const DECK_PAGE = JSON.parse(
+  readFileSync(new URL(`../public/deck-pages/${[...DECK_INDEX.decks].sort((a, b) => b.games - a.games)[0].slug}.json`, import.meta.url), 'utf8'),
+)
 
 /** The self-hosted art prerender checks for before writing og:image (dist/images/cards/<set>/<n>.webp). */
 function writeCardImages(dist, cards) {
@@ -110,6 +117,38 @@ describe('prerender', () => {
       expect(text.toLowerCase()).toContain('pull rates')
       expect(text.toLowerCase()).toContain('god pack')
       expect(text.toLowerCase()).toContain('tracker')
+    }
+  })
+
+  it('writes each deck page under /meta-decks/<slug> with its own title, description, canonical and inlined data', () => {
+    const page = DECK_PAGE
+    const meta = deckPageMeta(page)
+    const path = meta.path
+    const bodies = new Map([[path, { app: '<main><h1>Deck</h1></main>', script: prerenderedDeckScript(page) }]])
+    const written = prerender({ distDir: dist, cards: CARDS, bodies, deckRoutes: [meta] })
+    expect(written).toContain(`meta-decks/${page.slug}/index.html`)
+    for (const file of [join(dist, 'meta-decks', page.slug, 'index.html'), join(dist, 'meta-decks', `${page.slug}.html`)]) {
+      const html = readFileSync(file, 'utf8')
+      const head = headOf(html)
+      expect(head.title).toBe(escapeHtml(`${page.name} Deck in Pokémon TCG Pocket: Best List, Matchups + Deck Code`))
+      expect(head.canonical).toBe(`https://kkuepper.github.io/pokemon-tcg/meta-decks/${page.slug}`)
+      expect(head.description).toBe(escapeHtml(meta.description))
+      expect(meta.description.length).toBeLessThanOrEqual(160)
+      expect(head.jsonLd).toBe(false)
+      expect(html).toContain('<div id="app"><main><h1>Deck</h1></main></div><script>window.__PRERENDERED_DECK__=')
+    }
+  })
+
+  it('every committed deck page has a unique title and description that fit', () => {
+    const pages = readDeckPages([new URL('../public/deck-pages', import.meta.url).pathname])
+    expect(pages.length).toBeGreaterThan(10)
+    const metas = pages.map(deckPageMeta)
+    expect(new Set(metas.map((m) => m.title)).size).toBe(pages.length)
+    expect(new Set(metas.map((m) => m.description)).size).toBe(pages.length)
+    expect(new Set(metas.map((m) => m.path)).size).toBe(pages.length)
+    for (const m of metas) {
+      expect(m.description.length, m.description).toBeLessThanOrEqual(160)
+      expect(m.path).toMatch(/^\/meta-decks\/[a-z0-9-]+$/)
     }
   })
 
@@ -534,6 +573,46 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).not.toContain('Loading meta deck data')
     // UTC, en-US: the browser prints the same date
     expect(t).toMatch(/Updated [A-Z][a-z]{2} \d{1,2}, \d{4}/)
+  })
+
+  it('deck page: one H1, recommended list linked to card pages, QR SVG, matchups linked to deck pages, credits', async () => {
+    const page = DECK_PAGE
+    const html = await render(`/meta-decks/${page.slug}`, null, { deckPage: page, now: Date.parse('2026-12-03T12:00:00Z') })
+    expect(h1s(html)).toEqual([`${escapeHtml(page.name)} deck`])
+    const t = text(html)
+    expect(t).toContain('Recommended list')
+    // every card of the recommended list with a page is linked
+    const linked = page.variants[0].list.map(([k]) => page.cards[k]).filter((c) => c.path)
+    expect(linked.length).toBeGreaterThan(5)
+    for (const c of linked) expect(html).toContain(`href="/pokemon-tcg${c.path}"`)
+    expect(html).toMatch(/<img src="\/pokemon-tcg\/images\/cards\/[A-Za-z0-9]+\/\d+\.webp"/)
+    // the QR is in the static HTML
+    expect(page.variants[0].qr).toBeTruthy()
+    expect(html).toContain('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 61 61"')
+    expect(t).toContain('Build New &gt; Scan Code')
+    expect(t).toContain('Save QR image')
+    expect(html).toContain('href="https://github.com/KevinGutowski/tcgp-deck-qr"')
+    expect(html).toContain('href="https://limitlesstcg.com/"')
+    // matchups link to the opponents' pages
+    const opp = page.matchups.rows[0]
+    expect(html).toContain(`href="/pokemon-tcg/meta-decks/${opp.opponentSlug}"`)
+    if (page.matchups.bestId) expect(t).toContain('Best')
+    // variants are collapsed: their QR codes aren't rendered yet
+    expect(html.match(/<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 61 61"/g)).toHaveLength(1)
+    // no collection in the prerender
+    expect(html).not.toContain('data-testid="deck-tracker"')
+  })
+
+  it('deck page with an unknown slug: not-found message and a link back to /meta-decks', async () => {
+    const html = await render('/meta-decks/not-a-deck', null, {})
+    expect(h1s(html)).toEqual(['Deck not found'])
+    expect(html).toContain('href="/pokemon-tcg/meta-decks"')
+  })
+
+  it('/meta-decks links each ranked deck to its page', async () => {
+    const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
+    const html = await render('/meta-decks', null, { metaDecks: summary, now: Date.parse('2026-12-03T12:00:00Z') })
+    for (const d of DECK_INDEX.decks) expect(html).toContain(`href="/pokemon-tcg/meta-decks/${d.slug}"`)
   })
 
   it('without the card (unknown slug) it renders the home view, still with a single H1', async () => {

@@ -1,0 +1,78 @@
+<script setup lang="ts">
+// A deck code as a QR the game's scanner reads (Build New > Scan Code).
+// The SVG is built from the payload in render, so the prerendered HTML
+// already has the code; "Save QR image" draws the same modules to a canvas.
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { createQrMatrix, createQrSvg } from '../vendor/tcgp-deck-qr/qr.js'
+
+const props = defineProps<{ payload: string; label: string; fileName: string }>()
+const emit = defineEmits<{ visible: []; save: [] }>()
+
+const INK = '#111827'
+const MARGIN = 4
+
+const svg = computed(() => createQrSvg(props.payload, { color: INK, margin: MARGIN, title: props.label }))
+
+const root = ref<HTMLElement | null>(null)
+let observer: IntersectionObserver | null = null
+
+onMounted(() => {
+  if (!root.value) return
+  if (typeof IntersectionObserver === 'undefined') {
+    emit('visible')
+    return
+  }
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) {
+      emit('visible')
+      observer?.disconnect()
+      observer = null
+    }
+  }, { threshold: 0.5 })
+  observer.observe(root.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+function save() {
+  const matrix = createQrMatrix(props.payload)
+  const scale = 10
+  const side = (matrix.length + MARGIN * 2) * scale
+  const canvas = document.createElement('canvas')
+  canvas.width = side
+  canvas.height = side
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, side, side)
+  ctx.fillStyle = INK
+  matrix.forEach((row, y) => row.forEach((dark, x) => {
+    if (dark) ctx.fillRect((x + MARGIN) * scale, (y + MARGIN) * scale, scale, scale)
+  }))
+  canvas.toBlob((blob) => {
+    if (!blob) return
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = props.fileName
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }, 'image/png')
+  emit('save')
+}
+</script>
+
+<template>
+  <div ref="root" class="flex flex-col items-center gap-2">
+    <div class="w-full max-w-[16rem] aspect-square [&>svg]:w-full [&>svg]:h-full" v-html="svg" />
+    <button
+      type="button"
+      class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 min-h-11 text-sm font-medium text-gray-800 hover:bg-gray-50"
+      @click="save"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" class="w-4 h-4 fill-current"><path d="M10 13.5 5.5 9l1.06-1.06 2.69 2.69V3h1.5v7.63l2.69-2.69L14.5 9 10 13.5ZM4 15.5h12V17H4v-1.5Z" /></svg>
+      Save QR image
+    </button>
+  </div>
+</template>

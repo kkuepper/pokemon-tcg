@@ -3,6 +3,7 @@ import App from './App.vue'
 import TrackerView from './views/TrackerView.vue'
 import PrivacyView from './views/PrivacyView.vue'
 import MetaDecksView from './views/MetaDecksView.vue'
+import DeckPageView from './views/DeckPageView.vue'
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -10,6 +11,7 @@ export const router = createRouter({
     { path: '/privacy', component: PrivacyView },
     { path: '/tracker', component: TrackerView },
     { path: '/meta-decks', component: MetaDecksView },
+    { path: '/meta-decks/:deckSlug', component: DeckPageView },
     { path: '/:slug?', component: App },
   ],
   // Opening a card (search, home page links) shows its odds from the top;
