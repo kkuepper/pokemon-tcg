@@ -1,17 +1,22 @@
 <script setup lang="ts">
-// A deck code as a QR the game's scanner reads (Build New > Scan Code).
-// The SVG is built from the payload in render, so the prerendered HTML
-// already has the code; "Save QR image" draws the same modules to a canvas.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { createQrMatrix, createQrSvg } from '../vendor/tcgp-deck-qr/qr.js'
+// A deck code as a QR the game's scanner reads (Build New > Scan Code),
+// styled like the in-game code (utils/deckQrStyle.ts). The SVG is built from
+// the payload in render, so the prerendered HTML already has the code;
+// "Save QR image" draws the same geometry, with the caption, to a PNG.
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { drawStyledQrCard, QR_CAPTION, styledQrSvg } from '../utils/deckQrStyle'
 
-const props = defineProps<{ payload: string; label: string; fileName: string }>()
+const props = defineProps<{
+  payload: string
+  label: string
+  fileName: string
+  /** Smaller at lg, for the pinned deck-code card. */
+  compact?: boolean
+}>()
 const emit = defineEmits<{ visible: []; save: [] }>()
 
-const INK = '#111827'
-const MARGIN = 4
-
-const svg = computed(() => createQrSvg(props.payload, { color: INK, margin: MARGIN, title: props.label }))
+const id = useId()
+const svg = computed(() => styledQrSvg(props.payload, { id, title: props.label }))
 
 const root = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
@@ -34,20 +39,8 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect())
 
 function save() {
-  const matrix = createQrMatrix(props.payload)
-  const scale = 10
-  const side = (matrix.length + MARGIN * 2) * scale
   const canvas = document.createElement('canvas')
-  canvas.width = side
-  canvas.height = side
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, side, side)
-  ctx.fillStyle = INK
-  matrix.forEach((row, y) => row.forEach((dark, x) => {
-    if (dark) ctx.fillRect((x + MARGIN) * scale, (y + MARGIN) * scale, scale, scale)
-  }))
+  if (!drawStyledQrCard(canvas, props.payload)) return
   canvas.toBlob((blob) => {
     if (!blob) return
     const url = URL.createObjectURL(blob)
@@ -65,7 +58,14 @@ function save() {
 
 <template>
   <div ref="root" class="flex flex-col items-center gap-2">
-    <div class="w-full max-w-[16rem] aspect-square [&>svg]:w-full [&>svg]:h-full" v-html="svg" />
+    <figure
+      class="w-full max-w-[16rem] rounded-2xl bg-[#eff6fa] ring-1 ring-[#d8e8f2] pb-2.5 overflow-hidden"
+      :class="{ 'lg:max-w-[13rem]': compact }"
+      data-testid="deck-qr"
+    >
+      <div class="aspect-square [&>svg]:block [&>svg]:w-full [&>svg]:h-full" v-html="svg" />
+      <figcaption class="-mt-1 px-2 text-center text-[13px] font-semibold text-[#0b5db8]">{{ QR_CAPTION }}</figcaption>
+    </figure>
     <button
       type="button"
       class="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 min-h-11 text-sm font-medium text-gray-800 hover:bg-gray-50"
