@@ -1,0 +1,779 @@
+{
+ "fetchedAt": "2026-12-04T01:26:00.950Z",
+ "sampleWindowStart": "2026-11-27T01:25:57.656Z",
+ "sampleWindowDays": 7,
+ "tournamentCount": 13,
+ "source": "https://play.limitlesstcg.com/",
+ "stats": {
+  "decklists": 1183,
+  "clusteredLists": 982,
+  "matches": 4287,
+  "matchesBothDecksKnown": 3248,
+  "mirrorMatches": 131,
+  "archetypes": 38,
+  "variants": 155,
+  "labelSource": "Limitless standings deck labels (deck.id / deck.name)"
+ },
+ "decks": [
+  {
+   "slug": "greninja-giratina-ex",
+   "id": "greninja-a1-giratina-ex-a2b",
+   "name": "Greninja Giratina ex",
+   "games": 47,
+   "wins": 30,
+   "losses": 12,
+   "ties": 5,
+   "deckEntries": 5,
+   "best": {
+    "games": 27,
+    "wins": 18,
+    "losses": 6,
+    "ties": 3,
+    "winRate": 0.75,
+    "wilson": 0.551,
+    "enoughData": false,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-mewtwo-x-ex-mega-diancie-ex",
+   "id": "mega-mewtwo-x-ex-c1-mega-diancie-ex-b3b",
+   "name": "Mega Mewtwo X ex Mega Diancie ex",
+   "games": 84,
+   "wins": 46,
+   "losses": 36,
+   "ties": 2,
+   "deckEntries": 13,
+   "best": {
+    "games": 71,
+    "wins": 39,
+    "losses": 31,
+    "ties": 1,
+    "winRate": 0.5571428571428572,
+    "wilson": 0.4408,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "vespiquen-ex-shuckle-ex",
+   "id": "vespiquen-ex-b4-shuckle-ex-a4",
+   "name": "Vespiquen ex Shuckle ex",
+   "games": 280,
+   "wins": 153,
+   "losses": 119,
+   "ties": 8,
+   "deckEntries": 40,
+   "best": {
+    "games": 35,
+    "wins": 22,
+    "losses": 12,
+    "ties": 1,
+    "winRate": 0.6470588235294118,
+    "wilson": 0.4791,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "dedenne-ex-indeedee-ex",
+   "id": "dedenne-ex-b3b-indeedee-ex-b1",
+   "name": "Dedenne ex Indeedee ex",
+   "games": 201,
+   "wins": 108,
+   "losses": 87,
+   "ties": 6,
+   "deckEntries": 31,
+   "best": {
+    "games": 31,
+    "wins": 20,
+    "losses": 9,
+    "ties": 2,
+    "winRate": 0.6896551724137931,
+    "wilson": 0.5077,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "hoopa-ex-mega-sableye-ex",
+   "id": "hoopa-ex-b4-mega-sableye-ex-b3b",
+   "name": "Hoopa ex Mega Sableye ex",
+   "games": 202,
+   "wins": 108,
+   "losses": 89,
+   "ties": 5,
+   "deckEntries": 32,
+   "best": {
+    "games": 192,
+    "wins": 102,
+    "losses": 85,
+    "ties": 5,
+    "winRate": 0.5454545454545454,
+    "wilson": 0.4739,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "dragonair-mega-rayquaza-ex",
+   "id": "dragonair-mega-rayquaza-ex-b4",
+   "name": "Dragonair Mega Rayquaza ex",
+   "games": 107,
+   "wins": 57,
+   "losses": 49,
+   "ties": 1,
+   "deckEntries": 16,
+   "best": {
+    "games": 39,
+    "wins": 23,
+    "losses": 15,
+    "ties": 1,
+    "winRate": 0.6052631578947368,
+    "wilson": 0.4472,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-tyranitar-ex",
+   "id": "mega-tyranitar-ex-c1",
+   "name": "Mega Tyranitar ex",
+   "games": 44,
+   "wins": 23,
+   "losses": 19,
+   "ties": 2,
+   "deckEntries": 7,
+   "best": {
+    "games": 29,
+    "wins": 15,
+    "losses": 12,
+    "ties": 2,
+    "winRate": 0.5555555555555556,
+    "wilson": 0.3731,
+    "enoughData": false,
+    "qr": true
+   }
+  },
+  {
+   "slug": "magnezone-miraidon-ex",
+   "id": "magnezone-b1a-miraidon-ex-b3a",
+   "name": "Magnezone Miraidon ex",
+   "games": 250,
+   "wins": 130,
+   "losses": 114,
+   "ties": 6,
+   "deckEntries": 40,
+   "best": {
+    "games": 246,
+    "wins": 130,
+    "losses": 110,
+    "ties": 6,
+    "winRate": 0.5416666666666666,
+    "wilson": 0.4785,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "umbreon-mega-absol-ex",
+   "id": "umbreon-c1-mega-absol-ex-b1",
+   "name": "Umbreon Mega Absol ex",
+   "games": 31,
+   "wins": 16,
+   "losses": 15,
+   "ties": 0,
+   "deckEntries": 6,
+   "best": {
+    "games": 23,
+    "wins": 11,
+    "losses": 12,
+    "ties": 0,
+    "winRate": 0.4782608695652174,
+    "wilson": 0.2924,
+    "enoughData": false,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-lucario-ex-lucario",
+   "id": "mega-lucario-ex-b3-lucario-a2",
+   "name": "Mega Lucario ex Lucario",
+   "games": 135,
+   "wins": 69,
+   "losses": 63,
+   "ties": 3,
+   "deckEntries": 22,
+   "best": {
+    "games": 92,
+    "wins": 51,
+    "losses": 39,
+    "ties": 2,
+    "winRate": 0.5666666666666667,
+    "wilson": 0.4636,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-blaziken-ex",
+   "id": "mega-blaziken-ex-b1",
+   "name": "Mega Blaziken ex",
+   "games": 26,
+   "wins": 13,
+   "losses": 12,
+   "ties": 1,
+   "deckEntries": 5,
+   "best": {
+    "games": 19,
+    "wins": 11,
+    "losses": 7,
+    "ties": 1,
+    "winRate": 0.6111111111111112,
+    "wilson": 0.3862,
+    "enoughData": false,
+    "qr": true
+   }
+  },
+  {
+   "slug": "entei-ex-charizard",
+   "id": "entei-ex-a4a-charizard-c1",
+   "name": "Entei ex Charizard",
+   "games": 452,
+   "wins": 224,
+   "losses": 216,
+   "ties": 12,
+   "deckEntries": 70,
+   "best": {
+    "games": 359,
+    "wins": 183,
+    "losses": 166,
+    "ties": 10,
+    "winRate": 0.5243553008595988,
+    "wilson": 0.472,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "suicune-ex-baxcalibur",
+   "id": "suicune-ex-a4a-baxcalibur-b2a",
+   "name": "Suicune ex Baxcalibur",
+   "games": 521,
+   "wins": 257,
+   "losses": 244,
+   "ties": 20,
+   "deckEntries": 84,
+   "best": {
+    "games": 452,
+    "wins": 229,
+    "losses": 204,
+    "ties": 19,
+    "winRate": 0.5288683602771362,
+    "wilson": 0.4818,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-altaria-ex-espeon",
+   "id": "mega-altaria-ex-b1-espeon-b3a",
+   "name": "Mega Altaria ex Espeon",
+   "games": 536,
+   "wins": 262,
+   "losses": 259,
+   "ties": 15,
+   "deckEntries": 83,
+   "best": {
+    "games": 37,
+    "wins": 23,
+    "losses": 12,
+    "ties": 2,
+    "winRate": 0.6571428571428571,
+    "wilson": 0.4915,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-greninja-ex-greninja-ex",
+   "id": "mega-greninja-ex-c1-greninja-ex-b1",
+   "name": "Mega Greninja ex Greninja ex",
+   "games": 150,
+   "wins": 73,
+   "losses": 74,
+   "ties": 3,
+   "deckEntries": 28,
+   "best": {
+    "games": 121,
+    "wins": 62,
+    "losses": 56,
+    "ties": 3,
+    "winRate": 0.5254237288135594,
+    "wilson": 0.436,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "umbreon-ex-umbreon",
+   "id": "umbreon-ex-a4-umbreon-c1",
+   "name": "Umbreon ex Umbreon",
+   "games": 52,
+   "wins": 25,
+   "losses": 25,
+   "ties": 2,
+   "deckEntries": 9,
+   "best": {
+    "games": 40,
+    "wins": 19,
+    "losses": 21,
+    "ties": 0,
+    "winRate": 0.475,
+    "wilson": 0.3294,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "greninja-ex-mega-greninja-ex",
+   "id": "greninja-ex-b1-mega-greninja-ex-c1",
+   "name": "Greninja ex Mega Greninja ex",
+   "games": 127,
+   "wins": 60,
+   "losses": 62,
+   "ties": 5,
+   "deckEntries": 20,
+   "best": {
+    "games": 86,
+    "wins": 45,
+    "losses": 37,
+    "ties": 4,
+    "winRate": 0.5487804878048781,
+    "wilson": 0.4413,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-manectric-ex-heliolisk",
+   "id": "mega-manectric-ex-b2b-heliolisk-b4",
+   "name": "Mega Manectric ex Heliolisk",
+   "games": 68,
+   "wins": 32,
+   "losses": 35,
+   "ties": 1,
+   "deckEntries": 10,
+   "best": {
+    "games": 43,
+    "wins": 23,
+    "losses": 19,
+    "ties": 1,
+    "winRate": 0.5476190476190477,
+    "wilson": 0.3995,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-altaria-ex-greninja",
+   "id": "mega-altaria-ex-b1-greninja-a1",
+   "name": "Mega Altaria ex Greninja",
+   "games": 272,
+   "wins": 126,
+   "losses": 139,
+   "ties": 7,
+   "deckEntries": 46,
+   "best": {
+    "games": 227,
+    "wins": 105,
+    "losses": 116,
+    "ties": 6,
+    "winRate": 0.4751131221719457,
+    "wilson": 0.4103,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-charizard-y-ex-entei-ex",
+   "id": "mega-charizard-y-ex-b1a-entei-ex-a4a",
+   "name": "Mega Charizard Y ex Entei ex",
+   "games": 701,
+   "wins": 315,
+   "losses": 368,
+   "ties": 18,
+   "deckEntries": 117,
+   "best": {
+    "games": 334,
+    "wins": 164,
+    "losses": 160,
+    "ties": 10,
+    "winRate": 0.5061728395061729,
+    "wilson": 0.452,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "lopunny-raboot",
+   "id": "lopunny-raboot-c1",
+   "name": "Lopunny Raboot",
+   "games": 49,
+   "wins": 22,
+   "losses": 26,
+   "ties": 1,
+   "deckEntries": 10,
+   "best": {
+    "games": 49,
+    "wins": 22,
+    "losses": 26,
+    "ties": 1,
+    "winRate": 0.4583333333333333,
+    "wilson": 0.3258,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-greninja-ex-greninja",
+   "id": "mega-greninja-ex-c1-greninja-a1",
+   "name": "Mega Greninja ex Greninja",
+   "games": 103,
+   "wins": 46,
+   "losses": 53,
+   "ties": 4,
+   "deckEntries": 16,
+   "best": {
+    "games": 54,
+    "wins": 27,
+    "losses": 24,
+    "ties": 3,
+    "winRate": 0.5294117647058824,
+    "wilson": 0.3952,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "hydreigon-mega-sableye-ex",
+   "id": "hydreigon-b1-mega-sableye-ex-b3b",
+   "name": "Hydreigon Mega Sableye ex",
+   "games": 102,
+   "wins": 45,
+   "losses": 55,
+   "ties": 2,
+   "deckEntries": 15,
+   "best": {
+    "games": 72,
+    "wins": 34,
+    "losses": 37,
+    "ties": 1,
+    "winRate": 0.4788732394366197,
+    "wilson": 0.3668,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-sceptile-ex-greninja",
+   "id": "mega-sceptile-ex-b3-greninja-a1",
+   "name": "Mega Sceptile ex Greninja",
+   "games": 91,
+   "wins": 40,
+   "losses": 48,
+   "ties": 3,
+   "deckEntries": 18,
+   "best": {
+    "games": 67,
+    "wins": 30,
+    "losses": 34,
+    "ties": 3,
+    "winRate": 0.46875,
+    "wilson": 0.3518,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "hoopa-ex-greninja",
+   "id": "hoopa-ex-b4-greninja-a1",
+   "name": "Hoopa ex Greninja",
+   "games": 48,
+   "wins": 21,
+   "losses": 27,
+   "ties": 0,
+   "deckEntries": 10,
+   "best": {
+    "games": 28,
+    "wins": 15,
+    "losses": 13,
+    "ties": 0,
+    "winRate": 0.5357142857142857,
+    "wilson": 0.3581,
+    "enoughData": false,
+    "qr": true
+   }
+  },
+  {
+   "slug": "hydreigon-mega-absol-ex",
+   "id": "hydreigon-mega-absol-ex-b1",
+   "name": "Hydreigon Mega Absol ex",
+   "games": 234,
+   "wins": 102,
+   "losses": 125,
+   "ties": 7,
+   "deckEntries": 40,
+   "best": {
+    "games": 178,
+    "wins": 73,
+    "losses": 99,
+    "ties": 6,
+    "winRate": 0.42441860465116277,
+    "wilson": 0.353,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "hoopa-ex-mega-absol-ex",
+   "id": "hoopa-ex-b4-mega-absol-ex-b1",
+   "name": "Hoopa ex Mega Absol ex",
+   "games": 496,
+   "wins": 216,
+   "losses": 272,
+   "ties": 8,
+   "deckEntries": 79,
+   "best": {
+    "games": 482,
+    "wins": 211,
+    "losses": 263,
+    "ties": 8,
+    "winRate": 0.4451476793248945,
+    "wilson": 0.401,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "ho-oh-ex-charizard",
+   "id": "ho-oh-ex-a4-charizard-c1",
+   "name": "Ho-Oh ex Charizard",
+   "games": 60,
+   "wins": 26,
+   "losses": 34,
+   "ties": 0,
+   "deckEntries": 11,
+   "best": {
+    "games": 25,
+    "wins": 12,
+    "losses": 13,
+    "ties": 0,
+    "winRate": 0.48,
+    "wilson": 0.3003,
+    "enoughData": false,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-skarmory-ex-mantyke",
+   "id": "mega-skarmory-ex-c1-mantyke-a4a",
+   "name": "Mega Skarmory ex Mantyke",
+   "games": 54,
+   "wins": 23,
+   "losses": 30,
+   "ties": 1,
+   "deckEntries": 8,
+   "best": {
+    "games": 40,
+    "wins": 18,
+    "losses": 21,
+    "ties": 1,
+    "winRate": 0.46153846153846156,
+    "wilson": 0.3157,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mimikyu-ex-greninja",
+   "id": "mimikyu-ex-b2-greninja-a1",
+   "name": "Mimikyu ex Greninja",
+   "games": 36,
+   "wins": 15,
+   "losses": 20,
+   "ties": 1,
+   "deckEntries": 7,
+   "best": {
+    "games": 33,
+    "wins": 15,
+    "losses": 17,
+    "ties": 1,
+    "winRate": 0.46875,
+    "wilson": 0.3087,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-sharpedo-ex-chien-pao-ex",
+   "id": "mega-sharpedo-ex-b4-chien-pao-ex-b2a",
+   "name": "Mega Sharpedo ex Chien-Pao ex",
+   "games": 108,
+   "wins": 44,
+   "losses": 64,
+   "ties": 0,
+   "deckEntries": 16,
+   "best": {
+    "games": 74,
+    "wins": 37,
+    "losses": 37,
+    "ties": 0,
+    "winRate": 0.5,
+    "wilson": 0.3889,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "chien-pao-ex-baxcalibur",
+   "id": "chien-pao-ex-baxcalibur-b2a",
+   "name": "Chien-Pao ex Baxcalibur",
+   "games": 83,
+   "wins": 33,
+   "losses": 48,
+   "ties": 2,
+   "deckEntries": 13,
+   "best": {
+    "games": 66,
+    "wins": 28,
+    "losses": 37,
+    "ties": 1,
+    "winRate": 0.4307692307692308,
+    "wilson": 0.3176,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "umbreon-hydreigon",
+   "id": "umbreon-c1-hydreigon-b1",
+   "name": "Umbreon Hydreigon",
+   "games": 82,
+   "wins": 31,
+   "losses": 51,
+   "ties": 0,
+   "deckEntries": 15,
+   "best": {
+    "games": 37,
+    "wins": 17,
+    "losses": 20,
+    "ties": 0,
+    "winRate": 0.4594594594594595,
+    "wilson": 0.3104,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "milotic-ex-eevee-ex",
+   "id": "milotic-ex-b3b-eevee-ex-a3b",
+   "name": "Milotic ex Eevee ex",
+   "games": 61,
+   "wins": 23,
+   "losses": 38,
+   "ties": 0,
+   "deckEntries": 11,
+   "best": {
+    "games": 53,
+    "wins": 21,
+    "losses": 32,
+    "ties": 0,
+    "winRate": 0.39622641509433965,
+    "wilson": 0.2759,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "entei-ex",
+   "id": "entei-ex-a4a",
+   "name": "Entei ex",
+   "games": 69,
+   "wins": 25,
+   "losses": 42,
+   "ties": 2,
+   "deckEntries": 10,
+   "best": {
+    "games": 66,
+    "wins": 25,
+    "losses": 39,
+    "ties": 2,
+    "winRate": 0.390625,
+    "wilson": 0.2806,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-dragonite-ex-dragonite",
+   "id": "mega-dragonite-ex-c1-dragonite-a1",
+   "name": "Mega Dragonite ex Dragonite",
+   "games": 25,
+   "wins": 9,
+   "losses": 16,
+   "ties": 0,
+   "deckEntries": 5,
+   "best": {
+    "games": 22,
+    "wins": 9,
+    "losses": 13,
+    "ties": 0,
+    "winRate": 0.4090909090909091,
+    "wilson": 0.2326,
+    "enoughData": false,
+    "qr": true
+   }
+  },
+  {
+   "slug": "giratina-ex-darkrai-ex",
+   "id": "giratina-ex-a2b-darkrai-ex-a2",
+   "name": "Giratina ex Darkrai ex",
+   "games": 50,
+   "wins": 16,
+   "losses": 33,
+   "ties": 1,
+   "deckEntries": 7,
+   "best": {
+    "games": 38,
+    "wins": 13,
+    "losses": 24,
+    "ties": 1,
+    "winRate": 0.35135135135135137,
+    "wilson": 0.2183,
+    "enoughData": true,
+    "qr": true
+   }
+  },
+  {
+   "slug": "mega-rayquaza-ex-dragonair",
+   "id": "mega-rayquaza-ex-dragonair-b4",
+   "name": "Mega Rayquaza ex Dragonair",
+   "games": 26,
+   "wins": 8,
+   "losses": 17,
+   "ties": 1,
+   "deckEntries": 7,
+   "best": {
+    "games": 12,
+    "wins": 5,
+    "losses": 6,
+    "ties": 1,
+    "winRate": 0.45454545454545453,
+    "wilson": 0.2127,
+    "enoughData": false,
+    "qr": true
+   }
+  }
+ ]
+}

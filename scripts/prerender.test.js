@@ -553,10 +553,24 @@ describe('sitemap', () => {
     expect(xml).toMatch(/meta-decks<\/loc>\n    <changefreq>weekly<\/changefreq>\n    <priority>0\.8</)
   })
 
-  it('the committed public/sitemap.xml is up to date with cards.json', () => {
+  it('lists one URL per deck page, after the static views and before the cards', () => {
+    const xml = seo.buildSitemap(CARDS, { decks: [{ slug: 'entei-ex-charizard' }, { slug: 'suicune-ex-baxcalibur' }] })
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
+    expect(locs).toContain('https://kkuepper.github.io/pokemon-tcg/meta-decks/entei-ex-charizard')
+    expect(locs).toContain('https://kkuepper.github.io/pokemon-tcg/meta-decks/suicune-ex-baxcalibur')
+    expect(locs.indexOf('https://kkuepper.github.io/pokemon-tcg/meta-decks/entei-ex-charizard')).toBeLessThan(
+      locs.indexOf(seo.pageUrl('/charizard-ex-a1-025')),
+    )
+    expect(locs).toHaveLength(routesFor(CARDS).length + 2)
+  })
+
+  it('the committed public/sitemap.xml is up to date with cards.json and the deck pages', () => {
     const cards = JSON.parse(readFileSync(new URL('../public/cards.json', import.meta.url), 'utf8'))
     const xml = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8')
-    expect(xml).toBe(seo.buildSitemap(cards))
+    const deckIndex = seo.readDeckIndex()
+    expect(deckIndex.decks.length).toBeGreaterThan(0)
+    expect(xml).toBe(seo.buildSitemap(cards, deckIndex))
+    for (const d of deckIndex.decks) expect(xml).toContain(`<loc>${seo.pageUrl(`/meta-decks/${d.slug}`)}</loc>`)
     expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/tracker</loc>')
     expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/meta-decks</loc>')
   })

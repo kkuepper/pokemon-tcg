@@ -4,7 +4,7 @@
 // a copy of the home tags for the dev server; scripts/prerender.test.js checks
 // that it still matches.
 
-import { readFileSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 
 const SITE_META = JSON.parse(readFileSync(new URL('../src/siteMeta.json', import.meta.url), 'utf8'))
 
@@ -82,11 +82,34 @@ export function uniqueCards(cards) {
 /** Sitemap priority per static view; the tracker and meta-decks pages are search landing pages. */
 const STATIC_PRIORITY = { '/tracker': '0.8', '/meta-decks': '0.8' }
 
-/** public/sitemap.xml: home, the static views, then one URL per unique card id. */
-export function buildSitemap(cards) {
+/** App path of an archetype page. */
+export function deckPagePath(slug) {
+  return `/meta-decks/${slug}`
+}
+
+/**
+ * public/deck-pages/index.json (scripts/deckPages.js), or an empty index when
+ * the deck pages haven't been built yet.
+ */
+export function readDeckIndex(path = new URL('../public/deck-pages/index.json', import.meta.url)) {
+  try {
+    if (!existsSync(path)) return { decks: [] }
+    const index = JSON.parse(readFileSync(path, 'utf8'))
+    return Array.isArray(index?.decks) ? index : { decks: [] }
+  } catch {
+    return { decks: [] }
+  }
+}
+
+/**
+ * public/sitemap.xml: home, the static views, one URL per archetype page
+ * (deckIndex.decks), then one URL per unique card id.
+ */
+export function buildSitemap(cards, deckIndex = { decks: [] }) {
   const entries = [
     { loc: pageUrl(HOME_META.path), changefreq: 'weekly', priority: '1.0' },
     ...STATIC_PAGES.map(page => ({ loc: pageUrl(page.path), changefreq: 'weekly', priority: STATIC_PRIORITY[page.path] ?? '0.3' })),
+    ...(deckIndex.decks ?? []).map(d => ({ loc: pageUrl(deckPagePath(d.slug)), changefreq: 'weekly', priority: '0.7' })),
     ...uniqueCards(cards).map(card => ({ loc: pageUrl(`/${cardToSlug(card)}`), changefreq: 'monthly', priority: '0.8' })),
   ].map(({ loc, changefreq, priority }) =>
     `  <url>\n    <loc>${loc}</loc>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`

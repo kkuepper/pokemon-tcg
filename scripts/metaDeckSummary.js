@@ -17,7 +17,7 @@ const HEADER_FIELDS = [
   'rankMinEntries', 'totalDeckEntries', 'totalMatches', 'refreshFailedAt', 'source', 'error',
 ]
 const DECK_FIELDS = [
-  'id', 'name', 'playShare', 'winRate', 'games', 'deckEntries', 'consistencyScore', 'brickRiskScore',
+  'id', 'slug', 'name', 'playShare', 'winRate', 'games', 'deckEntries', 'consistencyScore', 'brickRiskScore',
   'consistencySample', 'meetsSampleGate',
 ]
 
@@ -174,10 +174,19 @@ function printingsOf(row, index) {
  * expansions they use (src/utils/deckCost.ts prices them).
  */
 export function buildCostData(decks, cards, fingerprints = null) {
+  return buildCostTable(decks.map(coreList), cards, fingerprints)
+}
+
+/**
+ * Cost table and build lists for any lists of rows { name, category,
+ * copies, cardIds } (coreList's shape; deck pages pass their recommended
+ * list, cardIds = every printing of that card).
+ */
+export function buildCostTable(rowLists, cards, fingerprints = null) {
   const index = { ...costIndex(cards), fingerprints }
   const table = { cards: {}, packs: {}, sets: {} }
-  const lists = decks.map(deck =>
-    coreList(deck).map(row => {
+  const lists = rowLists.map(rows =>
+    rows.map(row => {
       const { id, ids } = printingsOf(row, index)
       const base = id ?? `name:${row.name}`
       // The same key printing with other printings (another deck lists more) gets its own entry.

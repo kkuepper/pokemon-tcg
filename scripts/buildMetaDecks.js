@@ -1,7 +1,7 @@
 // Build-time: fetch Limitless Play POCKET tournaments and write public/meta-decks.json.
 // API base: https://play.limitlesstcg.com/api (see https://docs.limitlesstcg.com/developer)
 
-import { writeFileSync, readFileSync, existsSync } from 'fs'
+import { writeFileSync, readFileSync, existsSync, mkdirSync, readdirSync, unlinkSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import {
@@ -12,11 +12,17 @@ import {
   SAMPLE_WINDOW_DAYS,
   windowCutoff,
 } from './metaDeckStats.js'
+import { buildCardResolver, buildDeckPages, dragonEnergyByEntity } from './deckPages.js'
+import { loadFingerprints } from './metaDeckSummary.js'
+import { buildSitemap } from './seoMeta.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = resolve(__dirname, '..')
 const OUT_PATH = resolve(root, 'public/meta-decks.json')
 const CARDS_PATH = resolve(root, 'public/cards.json')
+const DECK_PAGES_DIR = resolve(root, 'public/deck-pages')
+const DB_DIR = resolve(root, 'node_modules/pokemon-tcg-pocket-database/dist')
+const DRAGON_ENERGY_PATH = resolve(root, 'src/data/dragonEnergy.json')
 const API = 'https://play.limitlesstcg.com/api'
 const GAME = 'POCKET'
 
@@ -104,6 +110,55 @@ function loadCardIndex() {
   }
 }
 
+/**
+ * public/deck-pages/<slug>.json + index.json from this run's standings and
+ * pairings, and each page's slug on its meta-decks.json deck. Files of
+ * archetypes that dropped out are removed. Any error keeps the previous
+ * files (and their slugs) as they are.
+ */
+function writeDeckPages(payload) {
+  try {
+    const siteCards = JSON.parse(readFileSync(CARDS_PATH, 'utf-8'))
+    const resolver = buildCardResolver({
+      dbCards: JSON.parse(readFileSync(resolve(DB_DIR, 'cards.json'), 'utf-8')),
+      extra: JSON.parse(readFileSync(resolve(DB_DIR, 'cards.extra.json'), 'utf-8')),
+      siteCards,
+    })
+    const dragon = existsSync(DRAGON_ENERGY_PATH) ? JSON.parse(readFileSync(DRAGON_ENERGY_PATH, 'utf-8')) : {}
+    const { index, pages, slugs } = buildDeckPages({
+      standings: allStandings,
+      pairings: allPairings,
+      payload,
+      resolver,
+      siteCards,
+      fingerprints: loadFingerprints(root),
+      dragonEnergy: dragonEnergyByEntity(dragon, resolver),
+    })
+    if (pages.size === 0) throw new Error('no deck pages built')
+    mkdirSync(DECK_PAGES_DIR, { recursive: true })
+    const keep = new Set(['index.json', ...[...pages.keys()].map((s) => `${s}.json`)])
+    for (const f of readdirSync(DECK_PAGES_DIR)) if (f.endsWith('.json') && !keep.has(f)) unlinkSync(resolve(DECK_PAGES_DIR, f))
+    for (const [slug, page] of pages) writeFileSync(resolve(DECK_PAGES_DIR, `${slug}.json`), JSON.stringify(page))
+    writeFileSync(resolve(DECK_PAGES_DIR, 'index.json'), JSON.stringify(index, null, 1) + '\n')
+    for (const deck of payload.decks) {
+      const slug = slugs.get(deck.id)
+      if (slug) deck.slug = slug
+    }
+    writeFileSync(resolve(root, 'public/sitemap.xml'), buildSitemap(siteCards, index))
+    const s = index.stats
+    console.log(
+      `Wrote ${pages.size} deck pages → public/deck-pages (${s.variants} variants from ${s.clusteredLists} 20-card lists; ` +
+        `${s.matchesBothDecksKnown}/${s.matches} matches with both decks known) and updated public/sitemap.xml`,
+    )
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    console.warn(`Deck pages not rebuilt (keeping the previous files): ${msg}`)
+    const previous = readExistingPayload()
+    const bySlug = new Map((previous.decks ?? []).filter((d) => d.slug).map((d) => [d.id, d.slug]))
+    for (const deck of payload.decks) if (bySlug.has(deck.id)) deck.slug = bySlug.get(deck.id)
+  }
+}
+
 async function main() {
   const previous = readExistingPayload()
   const cardIndex = loadCardIndex()
@@ -162,6 +217,7 @@ async function main() {
     }
 
     if (fetchWarnings.length) payload.error = mergeErrors(...fetchWarnings)
+    writeDeckPages(payload)
     writePayload(payload)
     console.log(
       `Wrote ${OUT_PATH} — ${payload.decks.length} decks from ${tournamentsUsed} tournaments in ${SAMPLE_WINDOW_DAYS}d window (${payload.totalDeckEntries} entries)`,

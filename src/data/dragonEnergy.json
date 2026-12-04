@@ -1,0 +1,9 @@
+{
+  "about": "Energy a Dragon Pokémon's attacks need (the game has no Dragon Energy). Used by scripts/deckVariants.js inferEnergy to pick the Energy of a deck code. Hand-checked against the attack costs on the linked card pages; add a card here when a meta deck's ex or Mega Pokémon is a Dragon.",
+  "checked": "2026-12-03",
+  "cards": {
+    "B4-120": { "name": "Mega Rayquaza ex", "energy": ["Fire", "Lightning"], "url": "https://pocket.limitlesstcg.com/cards/B4/120" },
+    "C1-100": { "name": "Mega Dragonite ex", "energy": ["Water", "Lightning"], "url": "https://pocket.limitlesstcg.com/cards/C1/100" },
+    "A1-185": { "name": "Dragonite", "energy": ["Water", "Lightning"], "url": "https://pocket.limitlesstcg.com/cards/A1/185" }
+  }
+}
