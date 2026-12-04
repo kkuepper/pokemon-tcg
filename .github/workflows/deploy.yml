@@ -80,9 +80,14 @@ jobs:
         run: node scripts/buildCardDb.js
 
       # Weekly cron: hard-fail, so the scheduled refresh never silently ships
-      # stale meta data. Push / manual runs: retry once, then deploy with the
-      # committed meta data and a warning, so a Limitless blip doesn't block
-      # code or card database deploys.
+      # stale meta data. Push / manual runs: retry once, then fall back so a
+      # Limitless blip doesn't block code or card database deploys. The cron
+      # deploys its snapshot without committing it, so the fallback first
+      # restores the snapshot that is live on Pages if it is newer than the
+      # committed one (scripts/restoreLiveMeta.js: validated in full before any
+      # file is replaced; otherwise the committed data stays). Either way it
+      # prints a warning naming the source used. If the restore itself crashes,
+      # the meta files are reset from git so the committed data is deployed.
       - name: Refresh meta decks from Limitless
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -95,11 +100,17 @@ jobs:
           echo "::warning::Limitless meta deck refresh failed; retrying once in 60 s."
           sleep 60
           if node scripts/buildMetaDecks.js; then exit 0; fi
-          echo "::warning::Limitless meta deck refresh failed twice; deploying with the committed meta deck data (LIMITLESS_OFFLINE=1)."
-          echo "⚠️ Meta decks not refreshed (Limitless unavailable); deployed the committed data." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::Limitless meta deck refresh failed twice; building with LIMITLESS_OFFLINE=1 from the live Pages snapshot or the committed meta deck data."
+          if ! node scripts/restoreLiveMeta.js; then
+            echo "::warning::Restoring the live meta deck snapshot crashed; resetting to the committed meta deck data."
+            git checkout -- public/meta-decks.json public/deck-pages public/sitemap.xml
+            git clean -fdq -- public/deck-pages
+            echo "⚠️ Meta decks not refreshed (Limitless unavailable); deployed the **committed** data (live snapshot restore crashed)." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      # The meta decks were refreshed (or deliberately kept) above, so the
-      # prebuild must not fetch them again.
+      # The meta decks were refreshed, restored or deliberately kept above, so
+      # the prebuild must not fetch them again. (Its buildCardDb.js rewrites
+      # sitemap.xml from public/deck-pages/index.json, so it matches either.)
       - name: Build
         env:
           LIMITLESS_OFFLINE: '1'
