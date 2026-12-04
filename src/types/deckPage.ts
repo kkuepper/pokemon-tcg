@@ -19,7 +19,6 @@ export type DeckListRow = [string, number]
 
 export interface DeckVariant {
   lists: number
-  exactLists: number
   wins: number
   losses: number
   ties: number

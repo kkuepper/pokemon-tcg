@@ -58,15 +58,19 @@ export function formatDiff(
   ]
 }
 
-/** "54.2%"; "—" without decisive games. */
-export function formatRate(rate: number | null | undefined, digits = 1): string {
+/** "54.2%", always one decimal ("50.0%") so a column of rates lines up; "—" without games. */
+export function formatRate(rate: number | null | undefined): string {
   if (rate == null || Number.isNaN(rate)) return '—'
-  return `${(rate * 100).toFixed(digits).replace(/\.0$/, '')}%`
+  return `${(rate * 100).toFixed(1)}%`
 }
 
-/** wins / (wins + losses); ties don't count. */
-export function matchWinRate(r: { wins: number; losses: number }): number | null {
-  const n = r.wins + r.losses
+/**
+ * wins / games, where games = wins + losses + ties (a tie is a game not won).
+ * The one win-rate definition on the site: /meta-decks (scripts/metaDeckStats.js)
+ * and the deck pages (scripts/deckVariants.js) use it too.
+ */
+export function matchWinRate(r: { wins: number; losses: number; ties?: number }): number | null {
+  const n = r.wins + r.losses + (r.ties ?? 0)
   return n > 0 ? r.wins / n : null
 }
 

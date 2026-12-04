@@ -201,7 +201,7 @@ describe('buildDeckPages', () => {
     const page = pages.get('fire-ex')
     // A and B are 1 card apart: one variant of 3 lists, 28-18
     expect(page.variants).toHaveLength(1)
-    expect(page.variants[0]).toMatchObject({ lists: 3, exactLists: 2, wins: 28, losses: 18, enoughData: true })
+    expect(page.variants[0]).toMatchObject({ lists: 3, wins: 28, losses: 18, enoughData: true })
     expect(page.variants[0].list.reduce((n, [, c]) => n + c, 0)).toBe(20)
     expect(page.variants[0].qr).toBeTruthy()
     expect(page.matchups.rows).toEqual([expect.objectContaining({ opponentSlug: 'water-ex', wins: 1, losses: 1, games: 2, enoughData: false })])

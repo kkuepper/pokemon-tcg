@@ -108,7 +108,7 @@ export function buildCardResolver({ dbCards, extra = [], siteCards }) {
   return { resolve }
 }
 
-/** Decklist → card counts (copies capped at 2 per card, as in the game) plus the card info seen. */
+/** Decklist → card copies (rows of the same card summed) plus the card info seen. */
 export function decklistCounts(decklist, resolver, info) {
   const counts = new Map()
   for (const category of ['pokemon', 'trainer']) {
@@ -256,7 +256,6 @@ export function buildDeckPages({ standings, pairings, payload, resolver, siteCar
       const code = variantDeckCode(v.cards, info, dragonEnergy)
       const out = {
         lists: v.lists,
-        exactLists: v.exactLists,
         wins: v.wins,
         losses: v.losses,
         ties: v.ties,

@@ -26,16 +26,16 @@
 // first list not yet assigned becomes a centroid and every unassigned list
 // within VARIANT_MAX_DISTANCE of it joins that variant. The variant's list
 // is its centroid (the most-played exact list), and its record is the sum of
-// its members'. Lists only join a centroid, never a member, so a variant can
-// never drift further than 2 cards from the list it shows.
+// its members'. Lists only join a centroid, never a member, so every list in
+// a variant is at most 2 card swaps (4 copies changed) from the list it shows.
 //
-// Ranking. Match win rate = wins / (wins + losses); ties are shown but
-// count neither way (they're rare in Pocket's best-of-one swiss and say
-// nothing about which list is better). Variants with at least
-// VARIANT_MIN_GAMES games (wins + losses + ties) are ranked by the Wilson
-// 95% lower bound of that win rate, which prefers 60% over 200 games to 70%
-// over 10. Variants below the threshold are "too little data": ranked after
-// all others, by games played. The first variant is the recommended list.
+// Win rate. One definition site-wide, the same as /meta-decks
+// (metaDeckStats.js): wins / games, where games = wins + losses + ties; a tie
+// is a game that wasn't won. Variants with at least VARIANT_MIN_GAMES games
+// are ranked by the Wilson 95% lower bound of wins over games, which prefers
+// 60% over 200 games to 70% over 10. Variants below the threshold are "too
+// little data": ranked after all others, by games played. The first variant
+// is the recommended list.
 
 export const DECK_SIZE = 20
 export const VARIANT_MAX_DISTANCE = 2
@@ -70,25 +70,35 @@ export function listDistance(a, b) {
   return diff / 2
 }
 
-/** Wilson score interval lower bound for `wins` successes in `n` trials; 0 when n = 0. */
-export function wilsonLowerBound(wins, n, z = WILSON_Z) {
-  if (n <= 0) return 0
+function wilsonBounds(wins, n, z) {
   const p = wins / n
   const z2 = z * z
   const centre = p + z2 / (2 * n)
   const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)
-  return Math.max(0, (centre - margin) / (1 + z2 / n))
+  return [(centre - margin) / (1 + z2 / n), (centre + margin) / (1 + z2 / n)]
 }
 
-/** wins / (wins + losses), null without a decisive game. */
-export function matchWinRate({ wins, losses }) {
-  const n = wins + losses
+/** Wilson score interval lower bound for `wins` successes in `n` trials; 0 when n = 0. */
+export function wilsonLowerBound(wins, n, z = WILSON_Z) {
+  if (n <= 0) return 0
+  return Math.max(0, wilsonBounds(wins, n, z)[0])
+}
+
+/** Wilson score interval upper bound for `wins` successes in `n` trials; 1 when n = 0. */
+export function wilsonUpperBound(wins, n, z = WILSON_Z) {
+  if (n <= 0) return 1
+  return Math.min(1, wilsonBounds(wins, n, z)[1])
+}
+
+/** wins / games (ties count as games, not wins), null without a game. Same as /meta-decks. */
+export function matchWinRate({ wins, losses, ties = 0 }) {
+  const n = wins + losses + ties
   return n > 0 ? wins / n : null
 }
 
 /**
  * @param {Array<{ cards: CardCounts, wins: number, losses: number, ties: number }>} entries one per decklist
- * @returns clusters, most-played first: { key, cards, lists, exactLists, wins, losses, ties, games }
+ * @returns clusters, most-played first: { key, cards, lists, wins, losses, ties, games }
  */
 export function clusterLists(entries, maxDistance = VARIANT_MAX_DISTANCE) {
   /** @type {Map<string, { key: string, cards: CardCounts, lists: number, wins: number, losses: number, ties: number }>} */
@@ -113,13 +123,12 @@ export function clusterLists(entries, maxDistance = VARIANT_MAX_DISTANCE) {
   const clusters = []
   for (const centroid of order) {
     if (assigned.has(centroid.key)) continue
-    const cluster = { key: centroid.key, cards: centroid.cards, lists: 0, exactLists: 0, wins: 0, losses: 0, ties: 0, games: 0 }
+    const cluster = { key: centroid.key, cards: centroid.cards, lists: 0, wins: 0, losses: 0, ties: 0, games: 0 }
     for (const u of order) {
       if (assigned.has(u.key)) continue
       if (u !== centroid && listDistance(centroid.cards, u.cards) > maxDistance) continue
       assigned.add(u.key)
       cluster.lists += u.lists
-      cluster.exactLists += 1
       cluster.wins += u.wins
       cluster.losses += u.losses
       cluster.ties += u.ties
@@ -141,7 +150,7 @@ export function rankVariants(clusters, minGames = VARIANT_MIN_GAMES) {
   const rated = clusters.map((c) => ({
     ...c,
     winRate: matchWinRate(c),
-    wilson: wilsonLowerBound(c.wins, c.wins + c.losses),
+    wilson: wilsonLowerBound(c.wins, c.wins + c.losses + c.ties),
     enoughData: c.games >= minGames,
   }))
   const enough = rated.filter((c) => c.enoughData).sort((a, b) => b.wilson - a.wilson || b.games - a.games || byKey(a, b))
@@ -168,6 +177,9 @@ export function diffLists(base, other) {
 
 /**
  * One archetype's matchup rows against the given opponents (popular decks).
+ * Best matchup: the highest Wilson 95% lower bound of its win rate (a sure
+ * good matchup beats a lucky small sample); worst: the lowest upper bound.
+ * Only rows with at least `minGames` games are candidates.
  * @param {Map<string, { wins: number, losses: number, ties: number }> | undefined} row this deck's results by opponent id
  * @param {Array<{ id: string, name: string, slug: string }>} opponents
  * @returns {{ rows: Array<{ opponentId: string, opponentName: string, opponentSlug: string, wins: number, losses: number, ties: number, games: number, winRate: number | null, enoughData: boolean }>, bestId: string | null, worstId: string | null }}
@@ -188,16 +200,20 @@ export function buildMatchupTable(row, opponents, minGames = MATCHUP_MIN_GAMES) 
       ties: rec.ties,
       games,
       winRate: matchWinRate(rec),
-      enoughData: games >= minGames && rec.wins + rec.losses > 0,
+      enoughData: games >= minGames,
     })
   }
   rows.sort((a, b) => Number(b.enoughData) - Number(a.enoughData) || b.games - a.games || (a.opponentName < b.opponentName ? -1 : 1))
   const ranked = rows.filter((r) => r.enoughData)
   let best = null
   let worst = null
+  let bestLb = -1
+  let worstUb = 2
   for (const r of ranked) {
-    if (!best || r.winRate > best.winRate || (r.winRate === best.winRate && r.games > best.games)) best = r
-    if (!worst || r.winRate < worst.winRate || (r.winRate === worst.winRate && r.games > worst.games)) worst = r
+    const lb = wilsonLowerBound(r.wins, r.games)
+    const ub = wilsonUpperBound(r.wins, r.games)
+    if (lb > bestLb || (lb === bestLb && r.games > best.games)) [best, bestLb] = [r, lb]
+    if (ub < worstUb || (ub === worstUb && r.games > worst.games)) [worst, worstUb] = [r, ub]
   }
   // One qualifying row is both; show it only as best.
   if (best && worst && best === worst) worst = null
@@ -225,10 +241,18 @@ export function isAttackerName(name) {
   return / ex$/i.test(name.trim()) || /^mega /i.test(name.trim())
 }
 
+/** Energy types kept: the top one, plus any with at least this share of the total type weight… */
+export const ENERGY_MIN_SHARE = 1 / 3
+/** …and never more than this many. */
+export const ENERGY_MAX_TYPES = 2
+
 /**
  * The Energy a list most likely selects. Limitless decklists don't record
  * it, so: the types of the list's ex / Mega Pokémon (all its Pokémon if it
- * has none), most copies first, at most 3. Colourless Pokémon need no
+ * has none), each weighted by copies. The heaviest type is always kept;
+ * another type only when it has at least ENERGY_MIN_SHARE of the total
+ * weight (a single splashed ex in a list of 2-ofs doesn't add an Energy),
+ * at most ENERGY_MAX_TYPES, heaviest first. Colourless Pokémon need no
  * Energy of their own. Dragon Pokémon have no Dragon Energy (the game
  * offers none); their attack costs come from `dragonEnergy` (card entity →
  * Energy values, hand-checked) and without an entry the Energy is unknown.
@@ -252,7 +276,12 @@ export function inferEnergy(pokemon, dragonEnergy = {}) {
       }
       for (const v of values) weight.set(v, (weight.get(v) ?? 0) + p.count)
     }
-    return [...weight.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([v]) => v).slice(0, 3)
+    const total = [...weight.values()].reduce((s, w) => s + w, 0)
+    return [...weight.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+      .filter(([, w], i) => i === 0 || w >= total * ENERGY_MIN_SHARE)
+      .slice(0, ENERGY_MAX_TYPES)
+      .map(([v]) => v)
   }
   const attackers = pokemon.filter((p) => isAttackerName(p.name))
   let energy = attackers.length ? pick(attackers) : []
@@ -276,19 +305,37 @@ export function kebab(name) {
 /**
  * Page slugs for archetypes: kebab-case of the Limitless label; when two
  * labels give the same slug, each of them uses its Limitless deck id instead.
+ * Any slug still taken (a deck id that kebab-cases to another deck's name,
+ * two ids that differ only in punctuation) gets -2, -3, … in list order, so
+ * every deck has its own page.
  * @param {Array<{ id: string, name: string }>} decks
  * @returns {Map<string, string>} deck id → slug
  */
 export function deckSlugs(decks) {
   const byName = new Map()
   for (const d of decks) {
-    const s = kebab(d.name) || kebab(d.id)
+    const s = kebab(d.name) || kebab(d.id) || 'deck'
     if (!byName.has(s)) byName.set(s, [])
     byName.get(s).push(d)
   }
-  const out = new Map()
+  const wanted = new Map()
   for (const [s, group] of byName) {
-    for (const d of group) out.set(d.id, group.length > 1 ? kebab(d.id) : s)
+    for (const d of group) wanted.set(d.id, group.length > 1 ? kebab(d.id) || s : s)
+  }
+  // Names that kept their own slug claim it first; fallbacks and repeats get a suffix.
+  const taken = new Set()
+  for (const [s, group] of byName) if (group.length === 1) taken.add(s)
+  const out = new Map()
+  for (const d of decks) {
+    if (out.has(d.id)) continue
+    const base = wanted.get(d.id)
+    const own = byName.get(base)?.length === 1 && byName.get(base)[0] === d
+    let slug = base
+    if (!own) {
+      for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`
+      taken.add(slug)
+    }
+    out.set(d.id, slug)
   }
   return out
 }

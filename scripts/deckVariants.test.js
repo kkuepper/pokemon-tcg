@@ -8,8 +8,10 @@ import {
   listDistance,
   listKey,
   rankVariants,
+  matchWinRate,
   VARIANT_MIN_GAMES,
   wilsonLowerBound,
+  wilsonUpperBound,
 } from './deckVariants.js'
 
 /** 20-card list from { card: copies }. */
@@ -51,9 +53,9 @@ describe('clusterLists', () => {
     expect(clusters).toHaveLength(2)
     const [main, other] = clusters
     expect(main.key).toBe(listKey(L(BASE)))
-    expect(main).toMatchObject({ lists: 5, exactLists: 3, wins: 7, losses: 7, ties: 1, games: 15 })
+    expect(main).toMatchObject({ lists: 5, wins: 7, losses: 7, ties: 1, games: 15 })
     expect(other.key).toBe(listKey(L(far)))
-    expect(other).toMatchObject({ lists: 2, exactLists: 1, wins: 7, losses: 1, games: 8 })
+    expect(other).toMatchObject({ lists: 2, wins: 7, losses: 1, games: 8 })
   })
 
   it('only joins the centroid, never a member (no chaining past 2 cards)', () => {
@@ -82,18 +84,36 @@ describe('wilsonLowerBound', () => {
   it('prefers a large sample at 60% to a small one at 70%', () => {
     expect(wilsonLowerBound(120, 200)).toBeGreaterThan(wilsonLowerBound(7, 10))
   })
+
+  it('upper bound mirrors the lower bound', () => {
+    expect(wilsonUpperBound(0, 0)).toBe(1)
+    expect(wilsonUpperBound(5, 10)).toBeCloseTo(1 - wilsonLowerBound(5, 10), 6)
+    expect(wilsonUpperBound(30, 100)).toBeCloseTo(0.3958, 3)
+  })
+})
+
+describe('win rate: wins ÷ all games, ties included (same as /meta-decks)', () => {
+  it('Mega Charizard Y ex Entei ex recommended list, 164-160-10: 49.1%, not 50.6%', () => {
+    const r = { wins: 164, losses: 160, ties: 10 }
+    expect(matchWinRate(r)).toBeCloseTo(164 / 334, 10)
+    expect((matchWinRate(r) * 100).toFixed(1)).toBe('49.1')
+    const [v] = rankVariants([{ key: 'x', ...r, games: 334, lists: 1 }])
+    expect(v.winRate).toBeCloseTo(0.491, 3)
+    expect(v.wilson).toBeCloseTo(wilsonLowerBound(164, 334), 10)
+    expect(v.wilson).toBeCloseTo(0.4378, 4)
+  })
 })
 
 describe('rankVariants', () => {
   const v = (key, wins, losses, ties = 0, lists = 1) => ({ key, wins, losses, ties, games: wins + losses + ties, lists })
 
-  it('ranks by Wilson lower bound; ties count neither way', () => {
-    const ranked = rankVariants([v('small', 21, 9), v('big', 120, 80), v('tied', 20, 10, 30)])
-    // LB: 120/200 → 0.531, 21/30 → 0.521, 20/30 (+30 ties) → 0.488
-    expect(ranked.map((r) => r.key)).toEqual(['big', 'small', 'tied'])
+  it('ranks by Wilson lower bound of wins over all games; ties count as games, not wins', () => {
+    const ranked = rankVariants([v('small', 21, 9), v('big', 120, 80), v('tied', 20, 10, 30), v('few-ties', 20, 8, 2)])
+    // LB: 120/200 → 0.531, 21/30 → 0.521, 20/30 → 0.488, 20/60 → 0.223
+    expect(ranked.map((r) => r.key)).toEqual(['big', 'small', 'few-ties', 'tied'])
     const tied = ranked.find((r) => r.key === 'tied')
-    expect(tied.winRate).toBeCloseTo(20 / 30)
-    expect(tied.wilson).toBeCloseTo(wilsonLowerBound(20, 30))
+    expect(tied.winRate).toBeCloseTo(20 / 60)
+    expect(tied.wilson).toBeCloseTo(wilsonLowerBound(20, 60))
   })
 
   it(`puts variants under ${VARIANT_MIN_GAMES} games after the rest, labelled too little data, by games`, () => {
@@ -133,7 +153,7 @@ describe('buildMatchupTable', () => {
   it('greys out low-sample rows and picks best/worst only from rows with enough games', () => {
     const row = new Map([
       ['a', { wins: 8, losses: 4, ties: 0 }], // 66.7%, 12 games
-      ['b', { wins: 3, losses: 9, ties: 1 }], // 25%, 13 games
+      ['b', { wins: 3, losses: 9, ties: 1 }], // 3/13, 13 games
       ['c', { wins: 5, losses: 0, ties: 0 }], // 100% but 5 games
       ['d', { wins: 0, losses: 6, ties: 0 }], // 0% but 6 games
     ])
@@ -141,7 +161,22 @@ describe('buildMatchupTable', () => {
     expect(t.bestId).toBe('a')
     expect(t.worstId).toBe('b')
     expect(t.rows.map((r) => [r.opponentId, r.enoughData])).toEqual([['b', true], ['a', true], ['d', false], ['c', false]])
-    expect(t.rows.find((r) => r.opponentId === 'b').winRate).toBe(0.25)
+    expect(t.rows.find((r) => r.opponentId === 'b').winRate).toBe(3 / 13)
+  })
+
+  it('best by Wilson lower bound and worst by upper bound, not by raw win rate', () => {
+    const row = new Map([
+      ['a', { wins: 9, losses: 1, ties: 0 }], // 90% over 10: LB 0.596
+      ['b', { wins: 70, losses: 30, ties: 0 }], // 70% over 100: LB 0.604 → best
+      ['c', { wins: 1, losses: 9, ties: 0 }], // 10% over 10: UB 0.404
+      ['d', { wins: 30, losses: 70, ties: 0 }], // 30% over 100: UB 0.396 → worst
+    ])
+    expect(buildMatchupTable(row, opponents, 10)).toMatchObject({ bestId: 'b', worstId: 'd' })
+  })
+
+  it('ties count as games: 10 games of which 4 ties is enough data', () => {
+    const t = buildMatchupTable(new Map([['a', { wins: 3, losses: 3, ties: 4 }]]), opponents, 10)
+    expect(t.rows[0]).toMatchObject({ games: 10, winRate: 0.3, enoughData: true })
   })
 
   it('no best or worst without enough games; one qualifying row is only best', () => {
@@ -172,6 +207,28 @@ describe('inferEnergy', () => {
     ])).toEqual([5])
   })
 
+  it('drops types with under a third of the weight, and never picks more than 2', () => {
+    // Dedenne ex Indeedee ex, variant 2: Lightning 2, Grass 1, Psychic 1 → Lightning only (was all three).
+    expect(inferEnergy([
+      { name: 'Dedenne ex', count: 2, element: 'lightning' },
+      { name: 'Oricorio', count: 2, element: 'lightning' },
+      { name: 'Indeedee ex', count: 1, element: 'psychic' },
+      { name: 'Teal Mask Ogerpon ex', count: 1, element: 'grass' },
+    ])).toEqual([4])
+    // Variant 1: Dedenne ex ×2, Indeedee ex ×2 → both.
+    expect(inferEnergy([
+      { name: 'Dedenne ex', count: 2, element: 'lightning' },
+      { name: 'Indeedee ex', count: 2, element: 'psychic' },
+      { name: 'Oricorio', count: 2, element: 'lightning' },
+    ])).toEqual([4, 5])
+    // Three equal types: still only two.
+    expect(inferEnergy([
+      { name: 'A ex', count: 2, element: 'fire' },
+      { name: 'B ex', count: 2, element: 'water' },
+      { name: 'C ex', count: 2, element: 'grass' },
+    ])).toEqual([1, 2])
+  })
+
   it('Dragon attackers need a hand-checked entry; without one the Energy is unknown', () => {
     const rayquaza = { name: 'Mega Rayquaza ex', count: 2, element: 'dragon', entityId: 123 }
     expect(inferEnergy([rayquaza, { name: 'Dratini', count: 2, element: 'dragon' }])).toBeNull()
@@ -191,5 +248,24 @@ describe('deckSlugs', () => {
     expect(slugs.get('mega-x-b1')).toBe('mega-x-b1')
     expect(slugs.get('mega-x-c1')).toBe('mega-x-c1')
     expect(slugs.get('flabebe-b1')).toBe('flabebe')
+  })
+
+  it('never gives two decks the same slug', () => {
+    const decks = [
+      { id: 'mega-x-b1', name: 'Mega X B1' }, // its own name slug: mega-x-b1
+      { id: 'mega-x-b1.', name: 'Mega X' }, // clash → id fallback, which is taken → -2
+      { id: 'mega-x-c1', name: 'Mega X' },
+      { id: 'pikachu', name: 'Raichu' }, // its own name slug: raichu
+      { id: 'raichu', name: 'Pikachu ex' },
+      { id: 'raichu-2', name: 'Pikachu ex' }, // clash → ids raichu (taken) → raichu-2, raichu-2 (taken) → raichu-2-2
+    ]
+    const slugs = deckSlugs(decks)
+    expect(slugs.get('mega-x-b1')).toBe('mega-x-b1')
+    expect(slugs.get('mega-x-b1.')).toBe('mega-x-b1-2')
+    expect(slugs.get('mega-x-c1')).toBe('mega-x-c1')
+    expect(slugs.get('pikachu')).toBe('raichu')
+    expect(slugs.get('raichu')).toBe('raichu-2')
+    expect(slugs.get('raichu-2')).toBe('raichu-2-2')
+    expect(new Set(slugs.values()).size).toBe(slugs.size)
   })
 })
