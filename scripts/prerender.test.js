@@ -164,7 +164,7 @@ describe('prerender', () => {
     // The full working title ("… (Free Cards Included)", 75 chars) is over the 65 limit.
     expect(meta.title).toBe('Pokémon TCG Pocket Meta Decks: Best Decks & F2P Cost')
     expect(meta.title.length).toBeLessThanOrEqual(65)
-    // Marketing copy: current meta first, F2P cost second. 136 chars, so only the cap is checked.
+    // Marketing copy: current meta first, F2P cost second. 156 chars; only the cap is checked.
     expect(meta.description.length).toBeLessThanOrEqual(160)
     for (const words of ['meta', 'play share', 'win rate', 'limitless', 'cost']) {
       expect(meta.description.toLowerCase()).toContain(words)
@@ -538,40 +538,37 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/tracker"[^>]*class="[^"]*bg-blue-600/)
   })
 
-  it('/meta-decks: one H1, intro, ranked decks with true cost, free cards, win rate as a side note, key cards linking to card pages', async () => {
+  it('/meta-decks: one H1, intro, decks ranked by strength with likely range and F2P cost, each row linking to its deck page', async () => {
     const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
     const html = await render('/meta-decks', null, { metaDecks: summary, now: Date.parse('2026-12-02T12:00:00Z') })
     expect(h1s(html)).toEqual(['Pokémon TCG Pocket meta decks'])
     expect(html).not.toContain('Pack Odds Calculator')
     const t = text(html)
-    expect(t).toContain('The decks winning right now, from the last 7 days of')
+    expect(t).toContain('Which decks win the most right now, from the last 7 days of')
     expect(t).toContain('Limitless Play')
-    expect(t).toContain('Each one also shows its free-to-play cost after free cards.')
-    expect(t).toContain('Current meta')
-    expect(t).toContain('Cheapest to build')
-    expect(t).toMatch(/F2P: about \d+ weeks · Best pack — /)
-    expect(t).toMatch(/about [\d,]+ packs · 9 in 10 need at most [\d,]+/)
-    expect(t).toContain('Play share')
-    expect(t).toContain('Win rate')
-    expect(t).toContain('estimated pull rates')
-    expect(t).toMatch(/Try free: rental until Dec 15/)
-    expect(t).toMatch(/Limitless Play/)
-    expect(t).toContain('How we count')
-    expect(t).toMatch(/Free now: .*Rare Candy ×1.* \(solo battles, until Jan 27\)/)
-    expect(t).toMatch(/Poké Ball[^(]*\(shop\)/)
+    for (const tab of ['Strongest', 'Most played', 'Cheapest to build']) expect(t).toContain(tab)
+    expect(t).toContain('Strongest decks')
+    expect(t).toContain('How strength works')
+    expect(t).toContain('How we count the F2P cost')
+    expect(t).toMatch(/F2P: about \d+ weeks · about [\d,]+ packs/)
+    expect(t).toMatch(/Strength \d+(\.\d)?% likely \d+–\d+%/)
+    expect(t).toContain('raw win rate')
+    // The list is about strength now: no free-card or rental lines.
+    expect(t).not.toContain('Free now')
+    expect(t).not.toContain('Try free')
     // No collection in the static page: the tracker prompt, not a missing-only cost.
-    expect(t).toContain('Track your cards for a missing-only cost')
+    expect(t).toContain('Track your cards to see your cost for missing cards only.')
     expect(html).toContain('href="https://tcgpocketmeta.com/tier-list"')
     expect(html).toContain('href="https://pokebase.app/pokemon-tcg-pocket/decks"')
-    // Silver Ocean rentals start Dec 16 01:00 UTC; deck missions never unlock rentals.
-    expect(t).not.toContain('Lugia ex Deck')
-    expect(t.toLowerCase()).not.toContain('unlock')
     expect(t).toContain(`${summary.tournamentCount} tournaments`)
-    const top = summary.decks.find((d) => d.meetsSampleGate)
-    expect(t).toContain(top.name)
-    expect(t).toContain(`${(top.winRate * 100).toFixed(1).replace(/\.0$/, '')}%`)
-    const linked = top.highlightCards.find((c) => c.path)
-    expect(html).toContain(`href="/pokemon-tcg${linked.path}"`)
+    // Strongest first; every ranked row is a link to its deck page.
+    const ranked = summary.decks.filter((d) => d.strengthRank).sort((a, b) => a.strengthRank - b.strengthRank)
+    expect(ranked.length).toBeGreaterThan(5)
+    expect(t.indexOf(ranked[0].name)).toBeLessThan(t.indexOf(ranked[1].name))
+    expect(t.indexOf(ranked[1].name)).toBeLessThan(t.indexOf(ranked[ranked.length - 1].name))
+    for (const d of ranked) expect(html).toContain(`href="/pokemon-tcg/meta-decks/${d.slug}"`)
+    expect(t).toContain(`${(ranked[0].strength * 100).toFixed(1)}%`)
+    expect(t).toMatch(/\d+ more decks with too few games to rate/)
     expect(t).not.toContain('Loading meta deck data')
     // UTC, en-US: the browser prints the same date
     expect(t).toMatch(/Updated [A-Z][a-z]{2} \d{1,2}, \d{4}/)

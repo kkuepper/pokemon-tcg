@@ -16,6 +16,10 @@
 //     0 disables that check; zero tournaments in the window still fails.
 //   LIMITLESS_REFRESH_BUDGET_MS (default 600000 = 10 min): wall-clock budget
 //     for the whole refresh. Past it the run fails, keeps every file and exits 1.
+//   LIMITLESS_HISTORY_BACKFILL=1 lets deck strength's match history cache
+//     (scripts/matchHistory.js) fill even if that means waiting out the rate
+//     limit: ~5 min per 20 tournaments, so give it a larger budget, e.g.
+//     LIMITLESS_HISTORY_BACKFILL=1 LIMITLESS_REFRESH_BUDGET_MS=2400000
 
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -68,6 +72,7 @@ export async function runBuildMetaDecks({
       maxListPages: Number(env.LIMITLESS_MAX_LIST_PAGES || 30),
       minTournaments,
       budgetMs,
+      historyBackfill: env.LIMITLESS_HISTORY_BACKFILL === '1',
       log,
     })
     if (result.ok) return 0

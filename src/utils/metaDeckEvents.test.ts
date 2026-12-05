@@ -11,6 +11,8 @@ import {
   META_DECK_CLICK_TRACKER,
   META_DECK_EVENT_NAMES,
   META_SORT_COST,
+  META_SORT_PLAYED,
+  META_DECK_OPEN,
   PALMETA_EVENT_NAME,
   trackMetaDeckCount,
 } from './metaDeckEvents'
@@ -64,6 +66,8 @@ describe('meta-decks Palmeta events', () => {
       META_DECK_CLICK_CARD,
       META_DECK_CLICK_LIMITLESS,
       META_SORT_COST,
+      META_SORT_PLAYED,
+      META_DECK_OPEN,
       META_DECK_QR_VIEW,
       META_DECK_QR_SAVE,
       META_DECK_VARIANT_OPEN,
@@ -79,6 +83,8 @@ describe('meta-decks Palmeta events', () => {
     expect(META_DECK_CLICK_CARD).toBe('meta_deck_click_card')
     expect(META_DECK_CLICK_LIMITLESS).toBe('meta_deck_click_limitless')
     expect(META_SORT_COST).toBe('meta_sort_cost')
+    expect(META_SORT_PLAYED).toBe('meta_sort_played')
+    expect(META_DECK_OPEN).toBe('meta_deck_open')
     expect([META_DECK_QR_VIEW, META_DECK_QR_SAVE, META_DECK_VARIANT_OPEN, META_DECK_MATCHUP_CLICK, DECK_PAGE_TRACKER_BUILD, DECK_PAGE_TRACKER_MISSING]).toEqual([
       'meta_deck_qr_view',
       'meta_deck_qr_save',

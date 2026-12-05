@@ -154,7 +154,7 @@ describe('deck code QR round trip', () => {
       }
     }
     expect(checked).toBeGreaterThan(20)
-  })
+  }, 30_000) // scans every committed QR code: ~1 s alone, over 5 s next to the rest of the suite
 })
 
 describe('buildDeckPages', () => {

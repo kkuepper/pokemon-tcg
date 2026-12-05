@@ -45,6 +45,10 @@ At runtime, `src/composables/useCardDb.ts` fetches `cards.json` once (singleton 
 
 Single catch-all route `/:slug?`. Slug format: `{kebab-card-name}-{card-id}` (e.g., `charizard-ex-a1-025`). Slug conversion helpers live in `App.vue`.
 
+### Meta decks
+
+`scripts/buildMetaDecks.js` fetches the last 7 days of Limitless tournaments and writes `public/meta-decks.json` and `public/deck-pages/`. `scripts/metaDeckStats.js` aggregates them; `scripts/deckStrength.js` adds the luck-adjusted strength `/meta-decks` ranks by, fitted on five weeks of matches that `scripts/matchHistory.js` keeps in `.cache/limitless-history/` (method and validation: `docs/deck-strength.md`). `scripts/metaDeckSummary.js` slims that into `public/meta-decks-summary.json`, which `src/views/MetaDecksView.vue` renders.
+
 ### Analytics
 
 PostHog is initialized in `main.ts`. Tracking calls are scattered across `CardSearch.vue` and `MultiPackSimulator.vue` — check existing event names before adding new ones.

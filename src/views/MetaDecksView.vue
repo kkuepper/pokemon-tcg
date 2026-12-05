@@ -8,44 +8,29 @@ import { useTracker } from '../composables/useTracker'
 import { applyPageMeta } from '../utils/pageMeta'
 import { INITIAL_META_DECKS_KEY, INITIAL_NOW_KEY } from '../utils/initialCard'
 import { FREE_CARDS, metaDecksMeta, roundPacks, sortMetaDecks, type MetaSort } from '../utils/metaDecksMeta'
-import {
-  deckCost,
-  formatF2pWeeks,
-  formatUntil,
-  freeNowGroups,
-  formatFreeNowGroup,
-  liveFreeCards,
-  liveRentals,
-  packsSaved,
-  primeDeckCache,
-  rentalForDeck,
-  shopOnly,
-  SIM_RUNS,
-  type DeckCost,
-  type RentalEntry,
-} from '../utils/deckCost'
+import { deckCost, formatF2pWeeks, liveFreeCards, primeDeckCache, SIM_RUNS, type DeckCost } from '../utils/deckCost'
 import { PACK_POINT_CAP, PACK_POINTS_PER_PACK } from '../utils/packPoints'
 import {
-  META_DECK_CLICK_CARD,
   META_DECK_CLICK_LIMITLESS,
   META_DECK_CLICK_TRACKER,
+  META_DECK_OPEN,
   META_SORT_COST,
+  META_SORT_PLAYED,
   trackMetaDeckCount,
 } from '../utils/metaDeckEvents'
-import type { MetaDeck, MetaDeckKeyCard, MetaDeckListItem, MetaDeckOtherCard } from '../types/metaDeck'
+import type { MetaDeckKeyCard, MetaDeckListItem } from '../types/metaDeck'
 
 const route = useRoute()
 const router = useRouter()
 
 // On a prerendered /meta-decks the deck list is inlined in the HTML (see
 // utils/initialCard.ts), so the first render matches the static page.
-const { payload, loading, loadError, fullDecks, fullError, loadFull } = useMetaDecks(inject(INITIAL_META_DECKS_KEY, null))
-const expandedId = ref<string | null>(null)
+const { payload, loading, loadError } = useMetaDecks(inject(INITIAL_META_DECKS_KEY, null))
 
-// "Now" decides which free cards and rentals are live. The first render uses
-// the build time (the prerender passes the same value), so it matches the
-// static HTML; after mount it's the visitor's clock, so a page built before
-// an expiry or a rental start corrects itself.
+// "Now" decides which free cards are live. The first render uses the build
+// time (the prerender passes the same value), so it matches the static HTML;
+// after mount it's the visitor's clock, so a page built before an expiry
+// corrects itself.
 const now = shallowRef(new Date(inject(INITIAL_NOW_KEY, null) ?? __BUILD_TIME__))
 // Tracked cards live in this browser (localStorage / account), never in the
 // static HTML: only read after mount so the first render matches it.
@@ -56,17 +41,12 @@ const owned = computed(() => (mounted.value && ownedIds.value.size > 0 ? ownedId
 const liveFree = computed(() => liveFreeCards(FREE_CARDS.freeCards, now.value))
 /** Changes only when an entry starts or ends, not on every clock tick. */
 const liveFreeKey = computed(() => liveFree.value.map(e => `${e.id}:${e.start}`).join())
-const rentals = computed(() => liveRentals(FREE_CARDS.rentals, now.value))
 
 interface DeckCosts {
-  /** Live free cards not subtracted; shop cards still free. */
-  raw: DeckCost
   /** Free cards subtracted. */
   free: DeckCost
   /** Free and tracked cards subtracted; null without a collection, undefined while it's being worked out. */
   mine: DeckCost | null | undefined
-  saved: number
-  freeLines: ReturnType<typeof freeNowGroups>
 }
 
 // The build simulated every deck at its own "now" (costCache), so the first
@@ -87,11 +67,10 @@ function recompute() {
   }
   primeDeckCache(data.costCache)
   const free = liveFree.value
-  const raw = shopOnly(free)
   const mine = owned.value
   const order = [...data.decks.filter(d => d.meetsSampleGate), ...data.decks.filter(d => !d.meetsSampleGate)].filter(d => d.buildList?.length)
   const next = new Map(costs.value)
-  // Until the job is done, keep the old numbers (no layout shift) and mark "Your cost" as pending.
+  // Until the job is done, keep the old numbers (no layout shift) and mark "your cost" as pending.
   if (mine && mounted.value && costs.value.size) {
     const pending = new Map(costs.value)
     for (const [k, v] of pending) pending.set(k, { ...v, mine: undefined })
@@ -103,14 +82,9 @@ function recompute() {
     const started = performance.now()
     while (i < order.length) {
       const deck = order[i++]
-      const withFree = deckCost(deck.buildList!, table, { free })
-      const rawCost = deckCost(deck.buildList!, table, { free: raw })
       next.set(deck.id, {
-        raw: rawCost,
-        free: withFree,
+        free: deckCost(deck.buildList!, table, { free }),
         mine: mine ? deckCost(deck.buildList!, table, { free, owned: mine }) : null,
-        saved: packsSaved(rawCost, withFree),
-        freeLines: freeNowGroups(withFree),
       })
       if (mounted.value && performance.now() - started > SLICE_MS) break
     }
@@ -129,22 +103,13 @@ function costOf(deck: MetaDeckListItem): DeckCosts | null {
   return costs.value.get(deck.id) ?? null
 }
 
-function rentalOf(deck: MetaDeckListItem): RentalEntry | null {
-  return rentalForDeck(deck.highlightCards, rentals.value)
-}
-
 /**
- * Flag "estimated pull rates" on the deck when expansions with estimated
- * rates are a real part of the cost (≥ 25% of the packs), or when a key card
- * is priced in one of those sets. "Per expansion" flags every such set.
+ * Flag "estimated pull rates" when expansions with estimated rates are a real
+ * part of the cost (≥ 25% of the packs), or when a key card is priced in one.
  */
-function mostlyEstimated(cost: DeckCost): boolean {
-  const est = cost.sets.filter(s => s.estimated).reduce((n, s) => n + s.packs, 0)
-  return est > 0 && est >= 0.25 * cost.packs
-}
-
 function showsEstimated(cost: DeckCost, deck: MetaDeckListItem): boolean {
-  if (mostlyEstimated(cost)) return true
+  const est = cost.sets.filter(s => s.estimated).reduce((n, s) => n + s.packs, 0)
+  if (est > 0 && est >= 0.25 * cost.packs) return true
   const estimatedSets = new Set(cost.sets.filter(s => s.estimated).map(s => s.set))
   if (estimatedSets.size === 0) return false
   return deck.highlightCards.some((h) => {
@@ -159,17 +124,21 @@ function aboutPacks(n: number): string {
   return `about ${roundPacks(n).toLocaleString('en-US')}`
 }
 
-function formatPoints(n: number): string {
-  return roundPacks(n).toLocaleString('en-US')
-}
-
 const decks = computed(() => payload.value?.decks ?? [])
 
-// First render always uses the default "current meta" order so it matches the
-// prerendered HTML. After mount, ?sort=cost switches to cheapest-to-build.
-const sortMode = computed<MetaSort>(() =>
-  mounted.value && route.query.sort === 'cost' ? 'cost' : 'meta',
-)
+// First render always uses the default order (strongest) so it matches the
+// prerendered HTML. After mount, ?sort=played / ?sort=cost pick the other tabs.
+const sortMode = computed<MetaSort>(() => {
+  if (!mounted.value) return 'strength'
+  const q = route.query.sort
+  return q === 'played' || q === 'cost' ? q : 'strength'
+})
+
+const TABS: { mode: MetaSort; label: string; short?: string }[] = [
+  { mode: 'strength', label: 'Strongest' },
+  { mode: 'played', label: 'Most played' },
+  { mode: 'cost', label: 'Cheapest to build', short: 'Cheapest' },
+]
 
 function packsOf(deck: MetaDeckListItem): number | undefined {
   return costs.value.get(deck.id)?.free.packs
@@ -179,30 +148,63 @@ const rankedDecks = computed(() =>
   sortMetaDecks(decks.value.filter((d) => d.meetsSampleGate), sortMode.value, packsOf),
 )
 const lowSampleDecks = computed(() =>
-  sortMetaDecks(decks.value.filter((d) => !d.meetsSampleGate), sortMode.value, packsOf),
+  sortMetaDecks(decks.value.filter((d) => !d.meetsSampleGate), 'played'),
 )
 
+/** Snapshots from before strength existed: rank by raw win rate, no bars. */
+const hasStrength = computed(() => rankedDecks.value.some((d) => d.strength != null))
+
 function setSort(mode: MetaSort) {
-  if (mode === 'cost' && sortMode.value !== 'cost') trackMetaDeckCount(META_SORT_COST)
+  if (mode === sortMode.value) return
+  if (mode === 'cost') trackMetaDeckCount(META_SORT_COST)
+  if (mode === 'played') trackMetaDeckCount(META_SORT_PLAYED)
   const query = { ...route.query }
-  if (mode === 'cost') query.sort = 'cost'
-  else delete query.sort
+  if (mode === 'strength') delete query.sort
+  else query.sort = mode
   void router.replace({ query, hash: route.hash })
 }
 
-function onMetaClick(kind: 'tracker' | 'card' | 'limitless') {
-  const name = kind === 'tracker' ? META_DECK_CLICK_TRACKER : kind === 'card' ? META_DECK_CLICK_CARD : META_DECK_CLICK_LIMITLESS
-  trackMetaDeckCount(name)
+function onMetaClick(kind: 'tracker' | 'limitless' | 'open') {
+  trackMetaDeckCount(kind === 'tracker' ? META_DECK_CLICK_TRACKER : kind === 'limitless' ? META_DECK_CLICK_LIMITLESS : META_DECK_OPEN)
 }
 const bannerError = computed(() => payload.value?.error ?? loadError.value)
 
 const rankMinGames = computed(() => payload.value?.rankMinGames ?? 25)
 const rankMinEntries = computed(() => payload.value?.rankMinEntries ?? 5)
 const windowDays = computed(() => payload.value?.sampleWindowDays ?? 7)
+/** "8 in 10" for the 0.8 interval. */
+const intervalWords = computed(() => `${Math.round((payload.value?.strengthInterval ?? 0.8) * 10)} in 10`)
+/** What strength learned from beyond this week (scripts/matchHistory.js); null for one-week snapshots. */
+const strengthHistory = computed(() => {
+  const h = payload.value?.strengthHistory
+  if (!h || h.tournaments <= (payload.value?.tournamentCount ?? 0)) return null
+  return { ...h, weeks: Math.round(h.days / 7) }
+})
 
-function formatPct(rate: number | null, digits = 1): string {
+/** One decimal, always ("50.0%" next to "49.7%"). */
+function formatPct(rate: number | null | undefined): string {
   if (rate == null || Number.isNaN(rate)) return '—'
-  return `${(rate * 100).toFixed(digits).replace(/\.0$/, '')}%`
+  return `${(rate * 100).toFixed(1)}%`
+}
+
+/** "52–58%" */
+function formatRange(low: number, high: number): string {
+  return `${Math.round(low * 100)}–${Math.round(high * 100)}%`
+}
+
+// One scale for every bar, symmetric around 50% and wide enough for every
+// likely range: ±10 points on a typical week.
+const halfScale = computed(() => {
+  let dev = 0.05
+  for (const d of rankedDecks.value) {
+    for (const v of [d.strengthLow, d.strengthHigh]) if (v != null) dev = Math.max(dev, Math.abs(v - 0.5))
+  }
+  return Math.ceil(dev * 20 - 1e-9) / 20
+})
+
+function barPos(rate: number): number {
+  const h = halfScale.value
+  return Math.min(100, Math.max(0, ((rate - (0.5 - h)) / (2 * h)) * 100))
 }
 
 // Fixed locale and time zone: the prerendered HTML and the browser must
@@ -221,32 +223,14 @@ function formatFetched(iso: string | undefined): string {
   }
 }
 
-function cardImageUrl(card: MetaDeckKeyCard | MetaDeckOtherCard): string | null {
+function cardImageUrl(card: MetaDeckKeyCard): string | null {
   if (card.imageSet == null || card.imageNum == null) return null
   return `${import.meta.env.BASE_URL}images/cards/${card.imageSet}/${card.imageNum}.webp`
 }
 
-/** Full stats for an expanded deck (matchups, other cards); null until meta-decks.json has loaded. */
-function fullDeck(id: string): MetaDeck | null {
-  return fullDecks.value?.get(id) ?? null
-}
-
-function toggleExpand(id: string) {
-  expandedId.value = expandedId.value === id ? null : id
-  if (expandedId.value) void loadFull()
-}
-
-function formatMatchupLine(rows: MetaDeck['matchups']['favorable']) {
-  return rows
-    .map((m) => `${m.opponentName} ${formatPct(m.winRate)} · n=${m.games}`)
-    .join(' · ')
-}
-
-// Fetch the expanded-view details in the background so opening a deck is instant.
 onMounted(() => {
   now.value = new Date()
   mounted.value = true
-  void loadFull()
 })
 
 watchEffect(() => {
@@ -260,7 +244,6 @@ const STAT_SITES = [
 const SOURCES = [
   { label: 'Bulbapedia: Missions', href: 'https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)' },
   { label: 'Bulbapedia: Promo-A shop cards', href: 'https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)' },
-  { label: 'Pokémon: rental decks FAQ', href: 'https://support.pokemon.com/hc/en-us/articles/30330309361172-Pok%C3%A9mon-TCG-Pocket-Gameplay-FAQ' },
   { label: 'Bulbapedia: Pack points', href: 'https://bulbapedia.bulbagarden.net/wiki/Pack_point' },
   { label: 'Bulbapedia: Rarity', href: 'https://bulbapedia.bulbagarden.net/wiki/Rarity_(TCG_Pocket)' },
   { label: 'Polygon: pack point exchange rates', href: 'https://www.polygon.com/pokemon-tcg-pocket-guides/498088/pack-points-how-to-get-exchange-rates/' },
@@ -270,13 +253,13 @@ const SOURCES = [
 
 <template>
   <div class="min-h-screen bg-gray-50">
-    <SiteHeader active="meta" subtitle="The current meta, plus what each deck costs a free-to-play player to build." />
+    <SiteHeader active="meta" subtitle="The strongest decks right now, plus what each costs a free-to-play player to build." />
 
     <main class="max-w-6xl mx-auto px-4 py-6 space-y-4">
       <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
         <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Pokémon TCG Pocket meta decks</h1>
         <p class="text-sm text-gray-600 mt-1">
-          The decks winning right now, from the last {{ windowDays }} days of
+          Which decks win the most right now, from the last {{ windowDays }} days of
           <a
             href="https://play.limitlesstcg.com/decks?game=pocket"
             target="_blank"
@@ -284,21 +267,8 @@ const SOURCES = [
             class="text-blue-600 underline hover:text-blue-800"
             @click="onMetaClick('limitless')"
           >Limitless Play</a>
-          events. Each one also shows its free-to-play cost after free cards.
-        </p>
-        <p class="text-xs text-gray-500 mt-1">
-          Public
-          <a
-            href="https://play.limitlesstcg.com/decks?game=pocket"
-            target="_blank"
-            rel="noopener"
-            class="text-blue-600 underline hover:text-blue-800"
-            @click="onMetaClick('limitless')"
-          >Limitless Play</a>
-          events (CUSTOM excluded). For win rates and tiers, see
-          <template v-for="(site, i) in STAT_SITES" :key="site.href">
-            <a :href="site.href" target="_blank" rel="noopener" class="text-blue-600 underline hover:text-blue-800">{{ site.label }}</a>{{ i < STAT_SITES.length - 1 ? ' or ' : '.' }}
-          </template>
+          events. Strength is a deck's expected win rate against this week's decks, with the luck of
+          who played it, who they faced and what they drew taken out. Each deck also shows its free-to-play cost.
         </p>
         <p
           v-if="payload && !loading"
@@ -308,29 +278,70 @@ const SOURCES = [
           {{ payload.totalDeckEntries }} lists ·
           Ranked when ≥{{ rankMinGames }} games &amp; ≥{{ rankMinEntries }} lists ·
           Updated {{ formatFetched(payload.fetchedAt) }}
+          <template v-if="strengthHistory">
+            <br />Strength from {{ strengthHistory.matches.toLocaleString('en-US') }} matches in {{ strengthHistory.tournaments }} tournaments over {{ strengthHistory.weeks }} weeks
+          </template>
         </p>
         <div
-          class="mt-3 inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-sm"
+          class="mt-3 inline-flex flex-wrap rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-sm"
           role="group"
           aria-label="Sort decks"
         >
           <button
+            v-for="tab in TABS"
+            :key="tab.mode"
             type="button"
-            class="rounded-md px-3 min-h-11 font-medium transition-colors"
-            :class="sortMode === 'meta' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
-            :aria-pressed="sortMode === 'meta'"
-            @click="setSort('meta')"
-          >Current meta</button>
-          <button
-            type="button"
-            class="rounded-md px-3 min-h-11 font-medium transition-colors"
-            :class="sortMode === 'cost' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
-            :aria-pressed="sortMode === 'cost'"
-            @click="setSort('cost')"
-          >Cheapest to build</button>
+            class="rounded-md px-2.5 sm:px-3 min-h-11 font-medium transition-colors"
+            :class="sortMode === tab.mode ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
+            :aria-pressed="sortMode === tab.mode"
+            @click="setSort(tab.mode)"
+          >
+            <template v-if="tab.short"><span class="sm:hidden">{{ tab.short }}</span><span class="hidden sm:inline">{{ tab.label }}</span></template>
+            <template v-else>{{ tab.label }}</template>
+          </button>
         </div>
-        <details class="mt-2 text-xs text-gray-600 group">
-          <summary class="cursor-pointer select-none text-blue-700 font-medium">How we count</summary>
+        <details class="mt-3 text-xs text-gray-600">
+          <summary class="cursor-pointer select-none text-blue-700 font-medium">How strength works</summary>
+          <div class="mt-2 space-y-1.5">
+            <p>
+              <strong>Why not win rate?</strong> A deck's raw win rate mixes the deck with luck: who piloted it (strong players
+              win with anything), who they happened to be paired against, and what they drew. Over one week a deck plays a few
+              hundred games at most, and luck alone moves a win rate by several points. Checked on tournaments it hadn't seen,
+              raw win rate predicted deck-against-deck results worse than a coin flip.
+            </p>
+            <p>
+              <strong>The model.</strong> We fit one model to every match: each result depends on both decks, both players'
+              skill (players who enter several events are tracked across them), and how those two decks match up. Every effect
+              starts at average and only moves as far as the games back it up, so a 3–0 start barely counts and one star player
+              can't carry a deck.
+            </p>
+            <p v-if="strengthHistory">
+              <strong>More than one week.</strong> One week is too little to tell most decks apart, so strength also learns
+              from the {{ strengthHistory.weeks - 1 }} weeks before: what we already know about a deck and its matchups carries
+              over, and this week's games refine it.<template v-if="strengthHistory.halfLifeDays">
+              A match counts half as much for every {{ strengthHistory.halfLifeDays }} days of age.</template>
+              Play share, lists and win rates on this page are still this week's.
+            </p>
+            <p>
+              <strong>Strength</strong> is the deck's chance to win a match against this week's field, both sides played by an
+              average player: its matchups weighted by how often you meet each deck (a mirror counts as 50%). Across the field
+              it averages 50%.
+            </p>
+            <p>
+              <strong>Likely range.</strong> We refit the model 100 times on resampled matches; {{ intervalWords }} results land
+              inside the bar, the dot is the best estimate. Bars that overlap a lot are too close to call: the games so far
+              can't tell those decks apart.
+            </p>
+            <p>
+              Other views of the same events:
+              <template v-for="(site, i) in STAT_SITES" :key="site.href">
+                <a :href="site.href" target="_blank" rel="noopener" class="text-blue-600 underline hover:text-blue-800">{{ site.label }}</a>{{ i < STAT_SITES.length - 1 ? ' or ' : '.' }}
+              </template>
+            </p>
+          </div>
+        </details>
+        <details class="mt-1 text-xs text-gray-600">
+          <summary class="cursor-pointer select-none text-blue-700 font-medium">How we count the F2P cost</summary>
           <div class="mt-2 space-y-1.5">
             <p>
               <strong>Deck list:</strong> every card in at least half of the deck's tournament lists, at its usual copy count (1–2), up to 20 cards.
@@ -350,22 +361,18 @@ const SOURCES = [
               Each pack goes to the booster with the most points' worth of missing cards.
             </p>
             <p>
-              <strong>About N packs</strong> is the median of {{ SIM_RUNS.toLocaleString('en-US') }} simulated players (half need fewer, half more);
-              <strong>9 in 10 players</strong> need at most the second number. <strong>Weeks</strong> = packs ÷ 14: one free pack every
-              12 hours, no hourglasses, no paid or event packs. Sets marked <em>estimated pull rates</em> have no datamined rates yet
-              (we estimate them from the in-game offering rates). <strong>Most packs from</strong>: the booster most of those packs go to.
+              <strong>About N packs</strong> is the median of {{ SIM_RUNS.toLocaleString('en-US') }} simulated players (half need fewer, half more).
+              <strong>Weeks</strong> = packs ÷ 14: one free pack every 12 hours, no hourglasses, no paid or event packs. Decks marked
+              <em>estimated pull rates</em> lean on sets without datamined rates yet (we estimate them from the in-game offering rates).
             </p>
             <p>
-              <strong>Free cards</strong> are only cards you keep: solo battle mission rewards while they run, and Promo-A
-              cards from the shop (2 Shop Tickets each). Mission cards stop counting after their end date; Trainer cards count
-              in any printing. Promo packs (random card) and rental decks (you don't keep the cards) are not subtracted.
-              <strong>Without free cards</strong> is the same count with the mission cards still to get; shop cards stay free
-              there too (you buy them with shop tickets, never from packs). Cards only from promos or missions that have
-              ended are listed as not counted. Free-card list checked {{ formatFetched(FREE_CARDS.checked) }}.
+              <strong>Free cards</strong> are subtracted: solo battle mission rewards while they run, and Promo-A cards from the shop
+              (2 Shop Tickets each). Promo packs (random card) and rental decks (you don't keep the cards) are not. Free-card list
+              checked {{ formatFetched(FREE_CARDS.checked) }}.
             </p>
             <p>
               <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so a card
-              tracked in any printing counts as all the copies the deck runs. Assumes you have enough copies of cards you've tracked.
+              tracked in any printing counts as all the copies the deck runs.
             </p>
             <p>
               Sources:
@@ -397,259 +404,144 @@ const SOURCES = [
       </div>
 
       <template v-else>
-        <section class="space-y-2">
-          <h2 class="text-sm font-semibold text-gray-700 px-1">{{ sortMode === 'cost' ? 'Cheapest to build' : 'Current meta' }}</h2>
-          <p class="text-xs text-gray-500 px-1 -mt-1">{{ sortMode === 'cost' ? 'Ranked by true F2P cost (median packs), then play share.' : 'Ranked by play share, then win rate. Data from Limitless Play.' }}</p>
-          <div class="space-y-2">
-            <article
-              v-for="deck in rankedDecks"
-              :key="deck.id"
-              class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden"
-            >
-              <div class="flex items-stretch">
-              <!-- Key cards link to their odds pages; the rest of the row expands the deck. -->
-              <div class="flex gap-1.5 shrink-0 pl-3 sm:pl-4 pt-3 items-center">
-                <component
-                  :is="card.path ? RouterLink : 'div'"
-                  v-for="(card, i) in deck.highlightCards"
-                  :key="`${deck.id}-${i}`"
-                  v-bind="card.path ? { to: card.path, title: `${card.name} pack odds` } : {}"
-                  class="block w-10 sm:w-14 rounded-md overflow-hidden border border-gray-200 bg-gray-100 shadow-sm"
-                  :class="card.path ? 'hover:ring-2 hover:ring-blue-400' : ''"
-                  @click="card.path ? onMetaClick('card') : undefined"
-                >
-                  <img
-                    v-if="cardImageUrl(card)"
-                    :src="cardImageUrl(card)!"
-                    :alt="card.name"
-                    class="w-full aspect-[367/512] object-cover"
-                    loading="lazy"
-                  />
+        <section class="space-y-2" aria-labelledby="deck-list-heading">
+          <div class="px-1">
+            <h2 id="deck-list-heading" class="text-sm font-semibold text-gray-700">
+              {{ sortMode === 'cost' ? 'Cheapest to build' : sortMode === 'played' ? 'Most played' : 'Strongest decks' }}
+            </h2>
+            <p class="text-xs text-gray-500 mt-0.5">
+              <template v-if="sortMode === 'cost'">Ranked by F2P cost (median packs after free cards), then strength.</template>
+              <template v-else-if="sortMode === 'played'">Ranked by play share: the share of this week's tournament lists running the deck.</template>
+              <template v-else-if="hasStrength">Ranked by strength, the expected win rate against this week's decks with luck taken out.</template>
+              <template v-else>Ranked by win rate (strength isn't available for this snapshot).</template>
+              <template v-if="!owned">{{ ' ' }}<RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800" @click="onMetaClick('tracker')">Track your cards</RouterLink> to see your cost for missing cards only.
+              </template>
+            </p>
+            <p v-if="hasStrength" class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="relative inline-block w-8 h-2.5" aria-hidden="true">
+                  <span class="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-blue-200" />
+                  <span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 size-2.5 rounded-full bg-blue-600 ring-2 ring-white" />
+                </span>
+                Best estimate and likely range ({{ intervalWords }})
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block w-px h-3 bg-gray-400" aria-hidden="true" />
+                50%: even against the field
+              </span>
+              <span>Scale {{ Math.round((0.5 - halfScale) * 100) }}–{{ Math.round((0.5 + halfScale) * 100) }}%</span>
+            </p>
+          </div>
+
+          <ol class="space-y-2">
+            <li v-for="(deck, i) in rankedDecks" :key="deck.id">
+              <component
+                :is="deck.slug ? RouterLink : 'div'"
+                v-bind="deck.slug ? { to: `/meta-decks/${deck.slug}` } : {}"
+                class="group flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-2 sm:gap-4 bg-white rounded-xl border border-gray-200 shadow-sm px-3 py-3 sm:px-4 transition"
+                :class="deck.slug ? 'hover:border-blue-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-500' : ''"
+                @click="deck.slug ? onMetaClick('open') : undefined"
+              >
+                <span class="w-5 sm:w-6 shrink-0 text-right text-sm font-semibold text-gray-400 tabular-nums">{{ i + 1 }}</span>
+                <div class="flex gap-1 shrink-0" aria-hidden="true">
                   <div
-                    v-else
-                    class="aspect-[367/512] flex items-center justify-center text-[8px] text-gray-400 px-0.5 text-center leading-tight"
+                    v-for="(card, ci) in deck.highlightCards.slice(0, 2)"
+                    :key="`${deck.id}-${ci}`"
+                    class="w-8 sm:w-11 rounded overflow-hidden border border-gray-200 bg-gray-100"
                   >
-                    {{ card.name }}
+                    <img
+                      v-if="cardImageUrl(card)"
+                      :src="cardImageUrl(card)!"
+                      alt=""
+                      class="w-full aspect-[367/512] object-cover"
+                      loading="lazy"
+                    />
+                    <div v-else class="aspect-[367/512]" />
                   </div>
-                </component>
-              </div>
-              <button
-                type="button"
-                class="flex-1 min-w-0 text-left px-3 pt-3 pb-1 sm:px-4 hover:bg-gray-50/80 transition-colors"
-                :aria-expanded="expandedId === deck.id"
-                @click="toggleExpand(deck.id)"
-              >
-                <div class="flex items-start justify-between gap-2">
-                  <h3 class="font-semibold text-gray-900 leading-snug text-pretty">{{ deck.name }}</h3>
-                  <span
-                    class="text-gray-400 shrink-0 text-xs"
-                    aria-hidden="true"
-                  >{{ expandedId === deck.id ? '▲' : '▼' }}</span>
                 </div>
-                <dl class="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 text-xs">
-                  <div>
-                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Win rate</dt>
-                    <dd class="font-semibold text-gray-900 tabular-nums text-base">{{ formatPct(deck.winRate) }}</dd>
-                  </div>
-                  <div>
-                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Play share</dt>
-                    <dd class="font-semibold text-gray-900 tabular-nums text-base">{{ formatPct(deck.playShare) }}</dd>
-                  </div>
-                  <div class="col-span-2 sm:col-span-1">
-                    <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Sample · Limitless Play</dt>
-                    <dd class="font-semibold text-gray-900 tabular-nums">{{ deck.games }}g · {{ deck.deckEntries }} lists</dd>
-                  </div>
-                </dl>
-              </button>
-              </div>
-              <!-- Cost is secondary: a small tag under the meta stats. -->
-              <div v-if="costOf(deck)" class="px-3 sm:px-4 pb-3 text-xs">
-                <p class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-gray-700">
-                  <span class="whitespace-nowrap">{{ formatF2pWeeks(costOf(deck)!.free.packs) }}</span>
-                  <span v-if="costOf(deck)!.free.packs > 0 && costOf(deck)!.free.bestPack" class="min-w-0">· Best pack — {{ costOf(deck)!.free.bestPack!.label }}</span>
-                  <span v-if="showsEstimated(costOf(deck)!.free, deck)" class="whitespace-nowrap">· <span class="rounded bg-amber-50 border border-amber-200 text-amber-800 px-1 text-[10px]">estimated pull rates</span></span>
-                </p>
-                <p class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-gray-500 tabular-nums">
-                  <span class="whitespace-nowrap">{{ aboutPacks(costOf(deck)!.free.packs) }} packs</span>
-                  <span v-if="costOf(deck)!.free.packs > 0" class="whitespace-nowrap">· 9 in 10 need at most {{ roundPacks(costOf(deck)!.free.p90).toLocaleString('en-US') }}</span>
-                  <span v-if="costOf(deck)!.free.points > 0" class="whitespace-nowrap">· about {{ formatPoints(costOf(deck)!.free.points) }} pack points spent</span>
-                </p>
-                <p v-if="costOf(deck)!.freeLines.length" class="mt-1.5 text-emerald-900">
-                  <strong>Free now:</strong>
-                  {{ costOf(deck)!.freeLines.map(formatFreeNowGroup).join(' · ') }}
-                </p>
-                <p v-if="rentalOf(deck)" class="mt-1 text-violet-900">
-                  <span
-                    class="rounded bg-violet-50 border border-violet-200 px-1 font-semibold"
-                    :title="`${rentalOf(deck)!.deck}: rental deck, unlimited uses until ${formatUntil(rentalOf(deck)!.end)}. You don't keep the cards.`"
-                  >Try free: rental until {{ formatUntil(rentalOf(deck)!.end) }}</span>{{ ' ' }}<span class="text-[11px] text-gray-500">{{ rentalOf(deck)!.deck }}, you don't keep the cards</span>
-                </p>
-                <!-- Same one line with or without a collection: no shift after mount. -->
-                <p class="mt-1 text-[11px] text-gray-500 tabular-nums">
-                  <template v-if="costOf(deck)!.mine">
-                    Your cost: <strong class="text-gray-900">{{ aboutPacks(costOf(deck)!.mine!.packs) }} packs</strong> (missing cards only)
-                  </template>
-                  <template v-else-if="costOf(deck)!.mine === undefined">Your cost: working it out…</template>
-                  <template v-else>
-                    <RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800" @click="onMetaClick('tracker')">Track your cards</RouterLink> for a missing-only cost
-                  </template>
-                </p>
-                <details v-if="costOf(deck)!.free.sets.length" class="mt-1 text-[11px] text-gray-600">
-                  <summary class="cursor-pointer select-none text-blue-700">Per expansion</summary>
-                  <ul class="mt-1 space-y-0.5 tabular-nums">
-                    <li v-for="set in costOf(deck)!.free.sets" :key="set.set">
-                      {{ set.name }}: {{ aboutPacks(set.packs) }} packs, pull or buy for {{ set.value.toLocaleString('en-US') }} points
-                      <span v-if="set.estimated" class="text-amber-700">(estimated pull rates)</span>
-                    </li>
-                  </ul>
-                  <p class="mt-1 text-gray-500">Medians per expansion; the deck total is the median of the sum, so they don't add up exactly.</p>
-                </details>
-                <p v-if="costOf(deck)!.free.notInPacks.length" class="mt-1 text-[11px] text-gray-500">
-                  Not counted (promo or mission only): {{ costOf(deck)!.free.notInPacks.map(r => `${r.name} ×${r.need}`).join(', ') }}
-                </p>
-              </div>
-
-              <p v-if="deck.slug" class="px-3 sm:px-4 pb-3 -mt-1 text-xs">
-                <RouterLink :to="`/meta-decks/${deck.slug}`" class="font-medium text-blue-600 underline hover:text-blue-800">{{ deck.name }} deck: best list, QR code + matchups</RouterLink>
-              </p>
-
-              <div
-                v-if="expandedId === deck.id"
-                class="border-t border-gray-100 px-4 py-4 space-y-4 bg-gray-50/50"
-              >
-                <p v-if="!fullDeck(deck.id)" class="text-xs text-gray-400">{{ fullError ?? 'Loading deck details…' }}</p>
-                <template v-else>
-                <p class="text-xs text-gray-500">
-                  {{ deck.deckEntries }} lists ·
-                  Consistency {{ deck.consistencyScore ?? '—' }}<span v-if="deck.consistencyScore != null">/100</span> ·
-                  Brick risk proxy {{ deck.brickRiskScore ?? '—' }}<span v-if="deck.brickRiskScore != null">/100</span>
-                  <span v-if="deck.consistencyScore != null"> · {{ deck.consistencySample }} pilots</span>
-                </p>
-
-                <div v-if="fullDeck(deck.id)!.matchups.hasData">
-                  <h4 class="text-xs font-semibold text-gray-700 mb-1">Matchup bias</h4>
-                  <p v-if="fullDeck(deck.id)!.matchups.favorable.length" class="text-xs text-gray-700">
-                    <span class="text-green-700 font-medium">Favors </span>{{ formatMatchupLine(fullDeck(deck.id)!.matchups.favorable) }}
+                <div class="min-w-0 flex-1">
+                  <h3 class="font-semibold text-gray-900 leading-snug text-pretty" :class="deck.slug ? 'group-hover:text-blue-700' : ''">{{ deck.name }}</h3>
+                  <p class="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-gray-500 tabular-nums">
+                    <span :class="sortMode === 'played' ? 'font-semibold text-gray-900' : ''">{{ formatPct(deck.playShare) }} of lists</span>
+                    <span>· {{ deck.games.toLocaleString('en-US') }} games</span>
+                    <span v-if="hasStrength">· {{ formatPct(deck.winRate) }} raw win rate</span>
                   </p>
-                  <p v-if="fullDeck(deck.id)!.matchups.unfavorable.length" class="text-xs text-gray-700 mt-1">
-                    <span class="text-red-700 font-medium">Struggles </span>{{ formatMatchupLine(fullDeck(deck.id)!.matchups.unfavorable) }}
+                  <p v-if="costOf(deck)" class="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-gray-600 tabular-nums">
+                    <span :class="sortMode === 'cost' ? 'font-semibold text-gray-900' : ''">{{ formatF2pWeeks(costOf(deck)!.free.packs) }}</span>
+                    <span v-if="costOf(deck)!.free.packs > 0">· {{ aboutPacks(costOf(deck)!.free.packs) }} packs</span>
+                    <span v-if="showsEstimated(costOf(deck)!.free, deck)" class="text-amber-800">· estimated pull rates</span>
+                    <span v-if="costOf(deck)!.mine">· you: {{ aboutPacks(costOf(deck)!.mine!.packs) }} packs</span>
+                    <span v-else-if="costOf(deck)!.mine === undefined" class="text-gray-400">· you: working it out…</span>
                   </p>
                 </div>
-                <p v-else class="text-xs text-gray-400">Not enough paired games for matchup bias (5+ per pairing).</p>
 
-                <div v-if="fullDeck(deck.id)!.otherCards.length">
-                  <h4 class="text-xs font-semibold text-gray-700 mb-2">Other cards in lists</h4>
-                  <p class="text-[10px] text-gray-400 mb-2">% of lists that included the card · average copies when present.</p>
-                  <ul class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                    <li
-                      v-for="card in fullDeck(deck.id)!.otherCards.slice(0, 16)"
-                      :key="`${deck.id}-${card.name}-${card.category}`"
-                      class="flex gap-2 items-center bg-white rounded-lg border border-gray-200 p-1.5"
-                    >
-                      <div class="w-10 shrink-0 rounded overflow-hidden border border-gray-100 bg-gray-100">
-                        <img
-                          v-if="cardImageUrl(card)"
-                          :src="cardImageUrl(card)!"
-                          :alt="card.name"
-                          class="w-full aspect-[367/512] object-cover"
-                          loading="lazy"
-                        />
-                        <div
-                          v-else
-                          class="aspect-[367/512] flex items-center justify-center text-[7px] text-gray-400 p-0.5 text-center"
-                        >
-                          {{ card.name }}
-                        </div>
-                      </div>
-                      <div class="min-w-0 text-[10px] leading-snug">
-                        <p class="font-medium text-gray-800 truncate">{{ card.name }}</p>
-                        <p class="text-gray-500">{{ Math.round(card.listRate * 100) }}% · ~{{ card.avgCount.toFixed(1) }}</p>
-                      </div>
-                    </li>
-                  </ul>
+                <!-- Strength: number, then the likely range on one shared scale. -->
+                <div v-if="hasStrength && deck.strength != null" class="w-full sm:w-44 lg:w-60 shrink-0">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <span class="text-[10px] uppercase tracking-wide text-gray-500">Strength</span>
+                    <span class="text-base font-semibold text-gray-900 tabular-nums">{{ formatPct(deck.strength) }}</span>
+                  </div>
+                  <div
+                    v-if="deck.strengthLow != null && deck.strengthHigh != null"
+                    class="relative h-3 mt-0.5"
+                    role="img"
+                    :aria-label="`Strength ${formatPct(deck.strength)}, likely ${formatRange(deck.strengthLow, deck.strengthHigh)}`"
+                    :title="`Best estimate ${formatPct(deck.strength)}; likely ${formatRange(deck.strengthLow, deck.strengthHigh)}`"
+                  >
+                    <div class="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 rounded-full bg-gray-100" />
+                    <div
+                      class="absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-blue-200"
+                      :style="{ left: `${barPos(deck.strengthLow)}%`, width: `${barPos(deck.strengthHigh) - barPos(deck.strengthLow)}%` }"
+                    />
+                    <div class="absolute top-0 bottom-0 w-px bg-gray-500" :style="{ left: `${barPos(0.5)}%` }" />
+                    <div
+                      class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 size-2.5 rounded-full bg-blue-600 ring-2 ring-white"
+                      :style="{ left: `${barPos(deck.strength)}%` }"
+                    />
+                  </div>
+                  <p v-if="deck.strengthLow != null && deck.strengthHigh != null" class="mt-0.5 text-[11px] text-gray-500 tabular-nums text-right">
+                    likely {{ formatRange(deck.strengthLow, deck.strengthHigh) }}
+                  </p>
                 </div>
-                </template>
-              </div>
-            </article>
-          </div>
+                <div v-else class="w-full sm:w-44 lg:w-60 shrink-0 flex items-baseline justify-between gap-2">
+                  <span class="text-[10px] uppercase tracking-wide text-gray-500">Win rate</span>
+                  <span class="text-base font-semibold text-gray-900 tabular-nums">{{ formatPct(deck.winRate) }}</span>
+                </div>
+                <span
+                  v-if="deck.slug"
+                  class="hidden sm:block shrink-0 text-lg leading-none text-gray-300 group-hover:text-blue-600"
+                  aria-hidden="true"
+                >›</span>
+              </component>
+            </li>
+          </ol>
         </section>
 
-        <section v-if="lowSampleDecks.length" class="space-y-2 pt-4">
-          <h2 class="text-sm font-semibold text-gray-500 px-1">
-            Insufficient sample (&lt;{{ rankMinGames }} games or &lt;{{ rankMinEntries }} lists)
-          </h2>
-          <div class="space-y-2 opacity-90">
-            <article
-              v-for="deck in lowSampleDecks"
-              :key="deck.id"
-              class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden"
-            >
-              <div class="flex items-stretch">
-              <div class="flex gap-1 shrink-0 pl-3 py-2 items-center">
-                <component
-                  :is="card.path ? RouterLink : 'div'"
-                  v-for="(card, i) in deck.highlightCards"
-                  :key="`${deck.id}-low-${i}`"
-                  v-bind="card.path ? { to: card.path, title: `${card.name} pack odds` } : {}"
-                  class="block w-10 rounded overflow-hidden border border-gray-200"
-                  @click="card.path ? onMetaClick('card') : undefined"
-                >
-                  <img
-                    v-if="cardImageUrl(card)"
-                    :src="cardImageUrl(card)!"
-                    :alt="card.name"
-                    class="w-full aspect-[367/512] object-cover"
-                    loading="lazy"
-                  />
-                </component>
-              </div>
-              <button
-                type="button"
-                class="flex-1 min-w-0 text-left px-3 py-2 flex gap-3 items-center hover:bg-gray-50/80"
-                :aria-expanded="expandedId === deck.id"
-                @click="toggleExpand(deck.id)"
-              >
-                <div class="flex-1 min-w-0 text-sm">
-                  <p class="font-medium text-gray-800 leading-snug text-pretty">{{ deck.name }}</p>
-                  <p class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-gray-500 tabular-nums">
-                    <span class="whitespace-nowrap">{{ formatPct(deck.winRate) }} win</span>
-                    <span class="whitespace-nowrap">· {{ formatPct(deck.playShare) }} play share</span>
-                    <span class="whitespace-nowrap">· {{ deck.games }}g · {{ deck.deckEntries }} lists</span>
-                    <template v-if="costOf(deck)">
-                      <span class="whitespace-nowrap">· {{ formatF2pWeeks(costOf(deck)!.free.packs) }}</span>
-                      <span v-if="costOf(deck)!.free.packs > 0 && costOf(deck)!.free.bestPack" class="min-w-0">· Best pack — {{ costOf(deck)!.free.bestPack!.label }}</span>
-                    </template>
-                  </p>
-                </div>
-              </button>
-              </div>
-              <p v-if="deck.slug" class="px-3 pb-2 text-xs">
-                <RouterLink :to="`/meta-decks/${deck.slug}`" class="text-blue-600 underline hover:text-blue-800">Deck page</RouterLink>
-              </p>
-              <div
-                v-if="expandedId === deck.id"
-                class="border-t border-gray-100 px-4 py-3 text-xs text-gray-600 bg-gray-50/50 space-y-2"
-              >
-                <p v-if="!fullDeck(deck.id)" class="text-gray-400">{{ fullError ?? 'Loading deck details…' }}</p>
-                <template v-else>
-                <div v-if="fullDeck(deck.id)!.matchups.hasData">
-                  <p v-if="fullDeck(deck.id)!.matchups.favorable.length">
-                    <span class="text-green-700 font-medium">Favors </span>{{ formatMatchupLine(fullDeck(deck.id)!.matchups.favorable) }}
-                  </p>
-                  <p v-if="fullDeck(deck.id)!.matchups.unfavorable.length" class="mt-1">
-                    <span class="text-red-700 font-medium">Struggles </span>{{ formatMatchupLine(fullDeck(deck.id)!.matchups.unfavorable) }}
-                  </p>
-                </div>
-                <ul v-if="fullDeck(deck.id)!.otherCards.length" class="grid grid-cols-2 gap-1 text-[10px]">
-                  <li v-for="card in fullDeck(deck.id)!.otherCards.slice(0, 8)" :key="card.name">
-                    {{ card.name }} ({{ Math.round(card.listRate * 100) }}%)
-                  </li>
-                </ul>
-                </template>
-              </div>
-            </article>
-          </div>
-        </section>
+        <details v-if="lowSampleDecks.length" class="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm">
+          <summary class="cursor-pointer select-none text-gray-700 font-medium">
+            {{ lowSampleDecks.length }} more decks with too few games to rate
+            <span class="font-normal text-gray-500">(&lt;{{ rankMinGames }} games or &lt;{{ rankMinEntries }} lists)</span>
+          </summary>
+          <p class="mt-2 text-xs text-gray-500">Raw results only: too little data to separate the deck from its pilots' luck.</p>
+          <table class="mt-2 w-full text-xs tabular-nums">
+            <thead>
+              <tr class="text-left text-gray-500">
+                <th scope="col" class="py-1 pr-2 font-medium">Deck</th>
+                <th scope="col" class="py-1 px-2 font-medium text-right">Lists</th>
+                <th scope="col" class="py-1 px-2 font-medium text-right">Games</th>
+                <th scope="col" class="py-1 pl-2 font-medium text-right">Win rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="deck in lowSampleDecks" :key="deck.id" class="border-t border-gray-100">
+                <td class="py-1 pr-2 text-gray-800">{{ deck.name }}</td>
+                <td class="py-1 px-2 text-right text-gray-600">{{ deck.deckEntries }}</td>
+                <td class="py-1 px-2 text-right text-gray-600">{{ deck.games }}</td>
+                <td class="py-1 pl-2 text-right text-gray-600">{{ formatPct(deck.winRate) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
       </template>
 
       <p class="text-xs text-center text-gray-400">

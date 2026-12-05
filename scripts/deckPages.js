@@ -296,6 +296,9 @@ export function buildDeckPages({ standings, pairings, payload, resolver, siteCar
       games: deck.games,
       deckEntries: deck.deckEntries,
       playShare: deck.playShare,
+      ...(deck.strength != null
+        ? { strength: deck.strength, strengthLow: deck.strengthLow, strengthHigh: deck.strengthHigh, strengthRank: deck.strengthRank, strengthRanked: payload.strengthRanked }
+        : {}),
       highlightCards: (deck.highlightCards ?? []).slice(0, 3).map((c) => {
         const site = c.cardId ? siteCards.find((s) => s.id === c.cardId) : null
         return {

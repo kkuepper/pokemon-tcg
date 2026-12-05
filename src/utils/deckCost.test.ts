@@ -436,20 +436,23 @@ describe('metaDecks title and description', () => {
 
   it('uses Marketing\'s static description: current meta first, F2P cost second, ≤ 160 chars', () => {
     const d = metaDecksMeta(summary, NOW).description
-    expect(d).toBe('The current Pokémon TCG Pocket meta, ranked by play share and win rate from Limitless, plus what each deck costs a free player to build.')
+    expect(d).toBe('The current Pokémon TCG Pocket meta: decks ranked by luck-adjusted win rate, plus play share from Limitless and what each deck costs a free player to build.')
     expect(d.length).toBeLessThanOrEqual(DESCRIPTION_MAX)
     expect(d.toLowerCase()).toContain('meta')
     expect(d.toLowerCase()).toContain('limitless')
     expect(d.toLowerCase()).toMatch(/cost|build/)
   })
 
-  it('sorts current meta by play share then win rate, and cheapest by packs', () => {
+  it('sorts strongest by strength, most played by play share, cheapest by packs', () => {
     const decks = [
-      { name: 'High win, rare', playShare: 0.01, winRate: 0.6 },
-      { name: 'Popular', playShare: 0.1, winRate: 0.5 },
-      { name: 'Also popular, better win', playShare: 0.1, winRate: 0.55 },
+      { name: 'High win, rare', playShare: 0.01, winRate: 0.6, strength: 0.52 },
+      { name: 'Popular', playShare: 0.1, winRate: 0.5, strength: 0.49 },
+      { name: 'Also popular, better win', playShare: 0.1, winRate: 0.55, strength: 0.54 },
     ]
-    expect(sortMetaDecks(decks, 'meta').map(d => d.name)).toEqual([
+    expect(sortMetaDecks(decks, 'strength').map(d => d.name)).toEqual([
+      'Also popular, better win', 'High win, rare', 'Popular',
+    ])
+    expect(sortMetaDecks(decks, 'played').map(d => d.name)).toEqual([
       'Also popular, better win', 'Popular', 'High win, rare',
     ])
     const packs: Record<string, number> = { 'High win, rare': 50, Popular: 200, 'Also popular, better win': 200 }
@@ -457,4 +460,13 @@ describe('metaDecks title and description', () => {
       'High win, rare', 'Also popular, better win', 'Popular',
     ])
   })
+
+  it('falls back to raw win rate for snapshots without strength', () => {
+    const decks = [
+      { name: 'Lower', playShare: 0.2, winRate: 0.45 },
+      { name: 'Higher', playShare: 0.1, winRate: 0.55 },
+    ]
+    expect(sortMetaDecks(decks, 'strength').map(d => d.name)).toEqual(['Higher', 'Lower'])
+  })
+
 })

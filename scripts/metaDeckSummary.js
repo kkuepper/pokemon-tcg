@@ -14,11 +14,11 @@ import { cardToSlug, uniqueCards } from './seoMeta.js'
 
 const HEADER_FIELDS = [
   'game', 'fetchedAt', 'tournamentCount', 'sampleWindowDays', 'sampleWindowStart', 'rankMinGames',
-  'rankMinEntries', 'totalDeckEntries', 'totalMatches', 'refreshFailedAt', 'source', 'error',
+  'rankMinEntries', 'totalDeckEntries', 'totalMatches', 'strengthInterval', 'strengthRanked', 'strengthHistory', 'refreshFailedAt', 'source', 'error',
 ]
 const DECK_FIELDS = [
   'id', 'slug', 'name', 'playShare', 'winRate', 'games', 'deckEntries', 'consistencyScore', 'brickRiskScore',
-  'consistencySample', 'meetsSampleGate',
+  'consistencySample', 'meetsSampleGate', 'strength', 'strengthLow', 'strengthHigh', 'strengthRank',
 ]
 
 /** A card is in a deck's core list when at least this share of lists runs it. */
