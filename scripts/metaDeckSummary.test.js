@@ -50,12 +50,14 @@ describe('buildMetaDeckSummary', () => {
     // Same "now" as the build that wrote it, so the same free cards are live in the cost cache.
     const costs = { precompute: precomputeCosts, now: new Date(committed.costsAt) }
     expect(committed).toEqual(buildMetaDeckSummary(full, realCards, loadFingerprints(new URL('..', import.meta.url).pathname), costs))
-  })
+  }, 30_000) // re-simulates every deck's cost: ~4 s alone, more next to the rest of the suite
 
-  it('caches the raw and free-card cost of every deck, keyed by simulation', () => {
+  it('caches the free-card cost of every deck, keyed by simulation', () => {
     const committed = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
     const entries = Object.values(committed.costCache)
-    expect(entries.length).toBeGreaterThan(committed.decks.length)
+    // Decks with the same build list share an entry.
+    expect(entries.length).toBeGreaterThan(committed.decks.length / 2)
+    expect(entries.length).toBeLessThanOrEqual(committed.decks.filter((d) => d.buildList?.length).length)
     for (const e of entries) {
       expect(e.p90).toBeGreaterThanOrEqual(e.packs)
       for (const s of e.sets) expect(s.points).toBeLessThanOrEqual(s.value)

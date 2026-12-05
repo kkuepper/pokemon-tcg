@@ -7,7 +7,7 @@
   "metaDecks": {
     "path": "/meta-decks",
     "title": "Pokémon TCG Pocket Meta Decks: Best Decks & F2P Cost",
-    "description": "The current Pokémon TCG Pocket meta, ranked by play share and win rate from Limitless, plus what each deck costs a free player to build."
+    "description": "The current Pokémon TCG Pocket meta: decks ranked by luck-adjusted win rate, plus play share from Limitless and what each deck costs a free player to build."
   },
   "tracker": {
     "path": "/tracker",

@@ -198,9 +198,19 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
               </p>
             </div>
           </div>
-          <dl class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2 text-xs">
+          <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs" :class="page.strength != null ? 'sm:grid-cols-5' : 'sm:grid-cols-4'">
+            <div v-if="page.strength != null">
+              <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Strength</dt>
+              <dd class="font-semibold text-gray-900 tabular-nums text-base">
+                {{ formatRate(page.strength) }}<span v-if="page.strengthRank" class="ml-1 text-xs font-normal text-gray-500">#{{ page.strengthRank }}<template v-if="page.strengthRanked"> of {{ page.strengthRanked }}</template></span>
+              </dd>
+              <dd v-if="page.strengthLow != null && page.strengthHigh != null" class="text-[11px] text-gray-500 tabular-nums">
+                likely {{ Math.round(page.strengthLow * 100) }}–{{ Math.round(page.strengthHigh * 100) }}%
+                · <RouterLink to="/meta-decks" class="text-blue-600 underline hover:text-blue-800">ranking</RouterLink>
+              </dd>
+            </div>
             <div>
-              <dt class="text-gray-500 uppercase tracking-wide text-[10px]">Win rate</dt>
+              <dt class="text-gray-500 uppercase tracking-wide text-[10px]">{{ page.strength != null ? 'Raw win rate' : 'Win rate' }}</dt>
               <dd class="font-semibold text-gray-900 tabular-nums text-base">{{ formatRate(matchWinRate(page)) }}</dd>
             </div>
             <div>

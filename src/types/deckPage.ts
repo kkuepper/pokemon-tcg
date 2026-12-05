@@ -70,6 +70,13 @@ export interface DeckPageData {
   games: number
   deckEntries: number
   playShare: number | null
+  /** Luck-adjusted strength (see MetaDeck.strength); absent in older snapshots. */
+  strength?: number
+  strengthLow?: number
+  strengthHigh?: number
+  strengthRank?: number
+  /** How many decks are ranked by strength. */
+  strengthRanked?: number
   highlightCards: DeckKeyCard[]
   clusteredLists: number
   variantCount: number

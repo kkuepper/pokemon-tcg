@@ -100,7 +100,7 @@ export function createFetchJson({
     }
   }
 
-  return async function fetchJson(path) {
+  async function fetchJson(path) {
     const url = `${api}${path}`
     let last = ''
     let lastStatus
@@ -149,4 +149,13 @@ export function createFetchJson({
     }
     throw new LimitlessFetchError(`Limitless API ${path}: ${last} (gave up after ${maxAttempts} attempts)`, { status: lastStatus })
   }
+
+  /** Requests that can start now without a rate-limit wait (match history backfill uses only these). */
+  fetchJson.available = () => {
+    if (!(rateLimitMax > 0)) return Infinity
+    const now = clock()
+    while (recent.length && recent[0] <= now - rateLimitWindowMs) recent.shift()
+    return rateLimitMax - recent.length
+  }
+  return fetchJson
 }
