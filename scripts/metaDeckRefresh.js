@@ -31,12 +31,11 @@ import { resolve } from 'path'
 import {
   aggregateMetaDecks,
   buildCardIndex,
-  enrichPairingsWithDecks,
-  playerDeckMapFromStandings,
   SAMPLE_WINDOW_DAYS,
   windowCutoff,
 } from './metaDeckStats.js'
 import { buildCardResolver, buildDeckPages, dragonEnergyByEntity } from './deckPages.js'
+import { tournamentResults } from './multiDeck.js'
 import {
   compactTournament,
   HISTORY_BACKFILL_MAX_REQUESTS,
@@ -133,9 +132,10 @@ export async function fetchTournamentList(fetchJson, { now = new Date(), maxList
 }
 
 /**
- * Standings and pairings for each tournament. Throws on the first request
- * that still fails after retries, or on a malformed response (the run fails
- * either way, so no more requests are made).
+ * Standings and pairings for each tournament, multi-deck events split into
+ * one row per registered deck and one pairing per game (scripts/multiDeck.js).
+ * Throws on the first request that still fails after retries, or on a
+ * malformed response (the run fails either way, so no more requests are made).
  */
 export async function fetchTournamentDetails(fetchJson, tournaments) {
   const standings = []
@@ -153,8 +153,9 @@ export async function fetchTournamentDetails(fetchJson, tournaments) {
     }
     if (!Array.isArray(s)) throw new Error(`${where}: standings are not an array`)
     if (!Array.isArray(p)) throw new Error(`${where}: pairings are not an array`)
-    standings.push(...s)
-    pairings.push(...enrichPairingsWithDecks(p, playerDeckMapFromStandings(s)).map((x) => ({ ...x, _date: t.date, _tournament: t.id })))
+    const results = tournamentResults(s, p)
+    standings.push(...results.standings)
+    pairings.push(...results.pairings.map((x) => ({ ...x, _date: t.date, _tournament: t.id })))
     records.push(compactTournament(t, s, p))
   }
   return { standings, pairings, records }
@@ -335,14 +336,14 @@ export async function refreshMetaDecks({
   const s = index.stats
   log(
     `Wrote ${pages.size} deck pages → public/deck-pages (${s.variants} variants from ${s.clusteredLists} 20-card lists; ` +
-      `${s.matchesBothDecksKnown}/${s.matches} matches with both decks known) and updated public/sitemap.xml`,
+      `${s.matchesBothDecksKnown}/${s.matches} results with both decks known) and updated public/sitemap.xml`,
   )
   log(
     `Wrote public/meta-decks.json — ${payload.decks.length} decks from ${data.tournaments.length} tournaments in ${SAMPLE_WINDOW_DAYS}d window (${payload.totalDeckEntries} entries)`,
   )
   const sh = payload.strengthHistory
   log(
-    `Strength from ${sh.matches} matches in ${sh.tournaments} tournaments over ${sh.days}d (${history.records.length} older from the history cache, ` +
+    `Strength from ${sh.matches} results in ${sh.tournaments} tournaments over ${sh.days}d (${history.records.length} older from the history cache, ` +
       `${history.fetched} fetched for it, ${history.missing} not cached yet, ${history.relabeled} with refreshed deck labels)`,
   )
   return { ok: true, decks: payload.decks.length, pages: pages.size, tournaments: data.tournaments.length }

@@ -14,6 +14,10 @@
  * brickRiskScore = 100 - consistencyScore.
  *
  * Ranked list gate (default): MIN_RANK_GAMES match results and MIN_RANK_ENTRIES lists.
+ *
+ * Multi-deck events (scripts/multiDeck.js) arrive with one standings row per
+ * registered deck and one pairing per game, so there a "match result" is a
+ * game played with that deck and every registered deck is an entry.
  */
 
 import { BOOTSTRAP_RUNS, deckStrengths, recordMatches, STRENGTH_INTERVAL, strengthMatches } from './deckStrength.js'
@@ -23,7 +27,7 @@ export const MIN_GAMES_FOR_CONSISTENCY = 3
 export const CONSISTENCY_STDDEV_CAP = 0.25
 export const MIN_MATCHUP_GAMES = 5
 export const SAMPLE_WINDOW_DAYS = 7
-/** Minimum aggregate match results (standings W+L+T) to appear in the ranked list. */
+/** Minimum aggregate match results (standings W+L+T; games in multi-deck events) to appear in the ranked list. */
 export const MIN_RANK_GAMES = 25
 /** Minimum decklist count to appear in the ranked list. */
 export const MIN_RANK_ENTRIES = 5
@@ -595,31 +599,6 @@ export function computeConsistency(rates) {
     brickRiskScore: 100 - consistencyScore,
     consistencySample: rates.length,
   }
-}
-
-/**
- * Attach deck ids to pairings using per-tournament player → deck map.
- * @param {PairingEntry[]} pairings
- * @param {Map<string, string>} playerToDeck
- */
-export function enrichPairingsWithDecks(pairings, playerToDeck) {
-  return pairings.map((p) => ({
-    ...p,
-    _deck1: p.player1 ? playerToDeck.get(p.player1) : undefined,
-    _deck2: p.player2 ? playerToDeck.get(p.player2) : undefined,
-  }))
-}
-
-/**
- * @param {StandingEntry[]} standings
- * @returns {Map<string, string>}
- */
-export function playerDeckMapFromStandings(standings) {
-  const map = new Map()
-  for (const row of standings) {
-    if (row.player && row.deck?.id) map.set(row.player, row.deck.id)
-  }
-  return map
 }
 
 /** @param {string | number} winner @param {string} player1 @param {string} player2 */

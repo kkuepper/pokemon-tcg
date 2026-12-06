@@ -6,8 +6,11 @@
 // A finished tournament never changes, so each one is fetched once and kept
 // in a cache directory as a compact record: its date and its matches
 // [player, player, deck, deck, result], players as short hashes (identity is
-// all the model needs). Locally the cache lives in .cache/ (gitignored); in CI
-// the deploy workflow keeps it with actions/cache.
+// all the model needs). Multi-deck events (scripts/multiDeck.js) are kept game
+// by game, [player, player, deck, deck, result, slot, slot] with the deck slot
+// each player used, so their labels can be re-read like any other. Locally the
+// cache lives in .cache/ (gitignored); in CI the deploy workflow keeps it with
+// actions/cache.
 //
 // Requests: a tournament in the current window is fetched anyway and cached
 // once it has settled. Older ones missing from the cache (first run, lost
@@ -32,6 +35,7 @@
 import { createHash } from 'crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import { deckLabels, labelFor, tournamentResults } from './multiDeck.js'
 
 /** How far back strength looks. */
 export const HISTORY_DAYS = 35
@@ -45,7 +49,10 @@ export const HISTORY_MAX_REQUESTS = 40
 export const HISTORY_BACKFILL_MAX_REQUESTS = 400
 /** A cached record's deck labels are re-read from Limitless once they are this old. */
 export const RELABEL_AFTER_DAYS = 7
-const RECORD_VERSION = 1
+// 2: multi-deck events game by game. Version 1 records stay usable when they
+// have deck labels; one without any is most likely a multi-deck event cached
+// before version 2 (every deck unknown) and is fetched again.
+const RECORD_VERSION = 2
 
 /**
  * Formats with their own rules and decks. A blocklist, not an allowlist: if
@@ -80,28 +87,20 @@ export function pairingResult(p) {
   return null
 }
 
-/** Deck label by hashed player, from a tournament's standings. */
-function decksByPlayerKey(standings) {
-  const deckOf = new Map()
-  for (const s of standings) if (s?.player && s.deck?.id) deckOf.set(playerKey(s.player), s.deck.id)
-  return deckOf
-}
-
 /**
  * @param {{ id: string, date: string }} tournament
- * @param {Array<{ player?: string, deck?: { id?: string } | null }>} standings
- * @param {Array<object>} pairings
+ * @param {Array<Record<string, any>>} standings  as Limitless returns them
+ * @param {Array<Record<string, any>>} pairings   as Limitless returns them
  * @param {string} [labeledAt]  when the standings (deck labels) were fetched; default: the tournament's date
  */
 export function compactTournament(tournament, standings, pairings, labeledAt) {
-  const deckOf = decksByPlayerKey(standings)
   const matches = []
-  for (const p of pairings) {
+  for (const p of tournamentResults(standings, pairings).pairings) {
     const y = pairingResult(p)
     if (y == null) continue
-    const k1 = playerKey(p.player1)
-    const k2 = playerKey(p.player2)
-    matches.push([k1, k2, deckOf.get(k1) ?? null, deckOf.get(k2) ?? null, y])
+    const m = [playerKey(p.player1), playerKey(p.player2), p._deck1 ?? null, p._deck2 ?? null, y]
+    if (p._game != null) m.push(p._slot1 ?? null, p._slot2 ?? null)
+    matches.push(m)
   }
   return { v: RECORD_VERSION, id: tournament.id, date: tournament.date, ...(labeledAt ? { labeledAt } : {}), matches }
 }
@@ -113,8 +112,15 @@ const labeledSlots = (matches) => matches.reduce((n, m) => n + (m[2] ? 1 : 0) + 
  * label clearly fewer of its players (an incomplete response, not a rename).
  */
 export function relabelRecord(record, standings, labeledAt) {
-  const deckOf = decksByPlayerKey(standings)
-  const matches = record.matches.map(([p1, p2, , , y]) => [p1, p2, deckOf.get(p1) ?? null, deckOf.get(p2) ?? null, y])
+  const labels = deckLabels(standings, playerKey)
+  const matches = record.matches.map(([p1, p2, , , y, ...slots]) => [
+    p1,
+    p2,
+    labelFor(labels, p1, slots.length ? slots[0] : undefined),
+    labelFor(labels, p2, slots.length ? slots[1] : undefined),
+    y,
+    ...slots,
+  ])
   if (labeledSlots(matches) < 0.9 * labeledSlots(record.matches)) return null
   return { ...record, labeledAt, matches }
 }
@@ -126,7 +132,8 @@ function labelTime(r) {
 }
 
 function isRecord(r) {
-  return r != null && r.v === RECORD_VERSION && typeof r.id === 'string' && !Number.isNaN(Date.parse(r.date)) && Array.isArray(r.matches)
+  if (r == null || typeof r.id !== 'string' || Number.isNaN(Date.parse(r.date)) || !Array.isArray(r.matches)) return false
+  return r.v === RECORD_VERSION || (r.v === 1 && labeledSlots(r.matches) > 0)
 }
 
 /** The record in `file`; null if unreadable, outdated or misnamed. */

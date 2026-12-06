@@ -486,7 +486,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
               <div class="mt-2 space-y-1.5">
                 <p>Every 20-card tournament list of this archetype is a set of cards and copies. Printings of the same card (alternate and full arts, reprints) count as one card; cards with the same name but different attacks stay apart.</p>
                 <p>Two lists are as far apart as the number of card swaps that turn one into the other: one Sabrina in place of one Poké Ball is 1 swap (2 copies changed); −2 Poké Ball +1 Sabrina +1 Rocky Helmet is 2 swaps. Starting from the most-played exact list, every list within {{ page.variantMaxDistance }} swaps of it joins its variant; then the most-played list left starts the next one.</p>
-                <p>Win rate is wins ÷ games over the players’ full tournament records, where a tie counts as a game but not a win (the same as on the meta decks page). Variants with at least {{ page.variantMinGames }} games are ranked by the Wilson 95% lower bound of that rate, so a big sample at 55% beats a handful of games at 70%. The top one is the recommended list.</p>
+                <p>Win rate is wins ÷ games over the players’ full tournament records (in multi-deck events, where players bring two decks, the games played with this one), where a tie counts as a game but not a win (the same as on the meta decks page). Variants with at least {{ page.variantMinGames }} games are ranked by the Wilson 95% lower bound of that rate, so a big sample at 55% beats a handful of games at 70%. The top one is the recommended list.</p>
               </div>
             </details>
           </section>

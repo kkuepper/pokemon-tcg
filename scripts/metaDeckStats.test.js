@@ -3,13 +3,11 @@ import {
   aggregateMetaDecks,
   buildCardIndex,
   computeConsistency,
-  enrichPairingsWithDecks,
   invertDeckOutcome,
   meetsRankGate,
   MIN_RANK_ENTRIES,
   MIN_RANK_GAMES,
   outcomeForPlayer,
-  playerDeckMapFromStandings,
   recordPairingMatchups,
   SAMPLE_WINDOW_DAYS,
   selectTournamentsInWindow,
@@ -18,6 +16,7 @@ import {
   sortDecksForDisplay,
   windowCutoff,
 } from './metaDeckStats.js'
+import { tournamentResults } from './multiDeck.js'
 
 describe('computeConsistency', () => {
   it('returns null when fewer than two samples', () => {
@@ -528,14 +527,10 @@ describe('aggregateMetaDecks', () => {
         deck: { id: 'deck-b', name: 'Deck B', icons: [] },
       },
     ]
-    const playerDecks = playerDeckMapFromStandings(standings)
-    const pairings = enrichPairingsWithDecks(
-      [
-        { player1: 'a', player2: 'c', winner: 'a' },
-        { player1: 'b', player2: 'c', winner: 'c' },
-      ],
-      playerDecks,
-    )
+    const { pairings } = tournamentResults(standings, [
+      { player1: 'a', player2: 'c', winner: 'a' },
+      { player1: 'b', player2: 'c', winner: 'c' },
+    ])
     const result = aggregateMetaDecks(standings, pairings, {
       game: 'POCKET',
       fetchedAt: '2026-01-01T00:00:00.000Z',
@@ -563,14 +558,13 @@ describe('aggregateMetaDecks', () => {
         deck: { id: 'deck-b', name: 'Deck B', icons: [] },
       },
     ]
-    const playerDecks = playerDeckMapFromStandings(standings)
-    const pairings = enrichPairingsWithDecks(
+    const { pairings } = tournamentResults(
+      standings,
       Array.from({ length: 5 }, () => ({
         player1: 'a',
         player2: 'b',
         winner: 'a',
       })),
-      playerDecks,
     )
     const result = aggregateMetaDecks(standings, pairings, {
       game: 'POCKET',
@@ -609,8 +603,7 @@ describe('aggregateMetaDecks strength', () => {
     pairings.push({ player1: 'tiny0', player2: 'loser0', winner: 'tiny0' })
     rec('tiny0').wins += 1
     rec('loser0').losses += 1
-    const playerDecks = playerDeckMapFromStandings(standings)
-    const result = aggregateMetaDecks(standings, enrichPairingsWithDecks(pairings, playerDecks), { game: 'POCKET', fetchedAt: '2026-01-01T00:00:00.000Z', tournamentCount: 1 }, null, { strengthRuns: 10 })
+    const result = aggregateMetaDecks(standings, tournamentResults(standings, pairings).pairings, { game: 'POCKET', fetchedAt: '2026-01-01T00:00:00.000Z', tournamentCount: 1 }, null, { strengthRuns: 10 })
     const byId = new Map(result.decks.map((d) => [d.id, d]))
     expect(result.strengthInterval).toBe(0.8)
     expect(result.strengthRanked).toBe(2)

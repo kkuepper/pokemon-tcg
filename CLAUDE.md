@@ -47,7 +47,7 @@ Single catch-all route `/:slug?`. Slug format: `{kebab-card-name}-{card-id}` (e.
 
 ### Meta decks
 
-`scripts/buildMetaDecks.js` fetches the last 7 days of Limitless tournaments and writes `public/meta-decks.json` and `public/deck-pages/`. `scripts/metaDeckStats.js` aggregates them; `scripts/deckStrength.js` adds the luck-adjusted strength `/meta-decks` ranks by, fitted on five weeks of matches that `scripts/matchHistory.js` keeps in `.cache/limitless-history/` (method and validation: `docs/deck-strength.md`). `scripts/metaDeckSummary.js` slims that into `public/meta-decks-summary.json`, which `src/views/MetaDecksView.vue` renders.
+`scripts/buildMetaDecks.js` fetches the last 7 days of Limitless tournaments and writes `public/meta-decks.json` and `public/deck-pages/`. `scripts/multiDeck.js` splits multi-deck events (two decks per player, picked per game) into one entry per deck and one result per game; `scripts/metaDeckStats.js` aggregates them; `scripts/deckStrength.js` adds the luck-adjusted strength `/meta-decks` ranks by, fitted on five weeks of matches that `scripts/matchHistory.js` keeps in `.cache/limitless-history/` (method and validation: `docs/deck-strength.md`). `scripts/metaDeckSummary.js` slims that into `public/meta-decks-summary.json`, which `src/views/MetaDecksView.vue` renders.
 
 ### Analytics
 

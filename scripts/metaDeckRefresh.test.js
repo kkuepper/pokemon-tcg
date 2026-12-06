@@ -432,6 +432,54 @@ describe('createFetchJson', () => {
   })
 })
 
+describe('multi-deck events', () => {
+  // Every player registers DECK (slot 1) and WATER (slot 2) and picks one per game.
+  const WATER = { id: 'water-b1', name: 'Water ex' }
+  const MULTI_PLAYERS = ['a', 'b', 'c', 'd', 'e', 'f']
+  const multiStandings = (id) =>
+    MULTI_PLAYERS.map((p) => ({ player: `${id}-${p}`, decks: { 1: DECK, 2: WATER }, decklists: { 1: LIST, 2: LIST }, record: { wins: 9, losses: 9, ties: 0 } }))
+  // Per match: DECK beats WATER twice (once from each seat), then a WATER mirror.
+  const multiPairings = (id) =>
+    [0, 2, 4].map((i) => {
+      const [p1, p2] = [`${id}-${MULTI_PLAYERS[i]}`, `${id}-${MULTI_PLAYERS[i + 1]}`]
+      return { round: 1, phase: 1, table: i / 2 + 1, player1: p1, player2: p2, winner: p1, games: { 1: { p1deck: '1', p2deck: '2', winner: p1 }, 2: { p1deck: '2', p2deck: '1', winner: p2 }, 3: { p1deck: '2', p2deck: '2', winner: p1 } } }
+    })
+  const serveMulti = (path) => {
+    const m = path.match(/^\/tournaments\/((?:old)?multi[^/]*)\/(standings|pairings)$/)
+    return m ? json(m[2] === 'standings' ? multiStandings(m[1]) : multiPairings(m[1])) : null
+  }
+
+  it('counts each registered deck as an entry and each game for the deck it was played with', async () => {
+    const multi = { id: 'multi1', date: new Date(NOW.getTime() - 30 * 60_000).toISOString(), format: null }
+    const { impl } = fakeLimitless(serveMulti, [multi, ...TOURNAMENTS])
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+    expect(result.ok).toBe(true)
+    const payload = JSON.parse(readFileSync(paths.out, 'utf8'))
+    const byId = new Map(payload.decks.map((d) => [d.id, d]))
+    // 13 two-player events (5-5 each) plus six players' slot 1 (2-0 per match).
+    expect(byId.get(DECK.id)).toMatchObject({ deckEntries: 32, wins: 71, losses: 65, games: 136 })
+    expect(byId.get(WATER.id)).toMatchObject({ deckEntries: 6, wins: 3, losses: 9, games: 12 })
+    expect(payload.totalDeckEntries).toBe(38)
+    // Mirrors teach no matchup: the two DECK-vs-WATER games of each match do.
+    expect(payload.totalMatches).toBe(6)
+    expect(byId.get(DECK.id).matchups.favorable).toEqual([expect.objectContaining({ opponentId: WATER.id, wins: 6, losses: 0 })])
+  })
+
+  it('caches an older multi-deck event game by game, with the slot each player used', async () => {
+    const old = { id: 'oldmulti1', date: new Date(NOW.getTime() - 10 * 86400e3).toISOString(), format: null }
+    const { impl } = fakeLimitless(serveMulti, [...BIG, old])
+    expect((await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })).ok).toBe(true)
+    const record = JSON.parse(readFileSync(join(paths.historyCache, 'oldmulti1.json'), 'utf8'))
+    expect(record.v).toBe(2)
+    expect(record.matches).toHaveLength(9)
+    expect(record.matches.slice(0, 3).map(([, , d1, d2, y, s1, s2]) => [d1, d2, y, s1, s2])).toEqual([
+      [DECK.id, WATER.id, 1, '1', '2'],
+      [WATER.id, DECK.id, 0, '2', '1'],
+      [WATER.id, WATER.id, 1, '2', '2'],
+    ])
+  })
+})
+
 describe('match history for deck strength', () => {
   const daysAgo = (d) => new Date(NOW.getTime() - d * 86400e3).toISOString()
   const OLDER = [
