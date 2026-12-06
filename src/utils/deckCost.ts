@@ -144,15 +144,6 @@ export function liveFreeCards(entries: readonly FreeCardEntry[], now: Date): Fre
   return entries.filter(e => e.sourceType !== 'rental' && e.sourceType !== 'promo_pack' && isLive(e, now))
 }
 
-/**
- * What the raw cost ("without free cards") still takes off: the shop cards
- * (Poké Ball, Professor's Research…). They are bought with shop tickets, never
- * pulled, so pricing them from packs (a crown Poké Ball) would inflate it.
- */
-export function shopOnly(entries: readonly FreeCardEntry[]): FreeCardEntry[] {
-  return entries.filter(e => e.sourceType === 'shop')
-}
-
 export function liveRentals(rentals: readonly RentalEntry[], now: Date): RentalEntry[] {
   return rentals.filter(r => isLive(r, now))
 }
@@ -497,7 +488,7 @@ export interface DeckCost {
 }
 
 export interface DeckCostOptions {
-  /** Live free entries subtracted per copy; shopOnly(live) for the raw cost. */
+  /** Live free entries subtracted per copy. */
   free?: readonly FreeCardEntry[]
   /** Tracked card ids; each distinct owned printing counts as one copy, capped at the deck's count. */
   owned?: ReadonlySet<string> | null
@@ -663,11 +654,6 @@ export function deckCost(list: readonly BuildListEntry[], table: CostTable, opts
   }
 }
 
-/** Packs the free cards save: raw − true, never negative. */
-export function packsSaved(raw: DeckCost, withFree: DeckCost): number {
-  return Math.max(0, raw.packs - withFree.packs)
-}
-
 /** Weeks on the free pack timer (one pack every 12 h = 14 a week). */
 export function packsToWeeks(packs: number): number {
   return packs / FREE_PACKS_PER_WEEK
@@ -729,61 +715,4 @@ export function rentalForDeck(cards: readonly RentalMatchCard[], rentals: readon
     }
   }
   return null
-}
-
-/**
- * "Jan 27": the last day an entry is live, in Pacific time (the zone the
- * game's announcements use). Fixed locale and zone so the prerendered page
- * and the browser print the same text.
- */
-export function formatUntil(end: string | null, withYear = false): string {
-  if (!end) return 'permanent'
-  return new Date(Date.parse(end) - 1).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(withYear ? { year: 'numeric' } : {}),
-    timeZone: 'America/Los_Angeles',
-  })
-}
-
-/** The source as the deck card prints it: `short` if set ("solo battles", "shop"), else `source`. */
-export function shortSource(entry: FreeCardEntry): string {
-  return entry.short ?? entry.source
-}
-
-/** One "Free now" group: cards from the same source and end date. */
-export interface FreeNowGroup {
-  /** "Sabrina", or "Rare Candy ×1" when only some of the deck's copies are free. */
-  cards: string[]
-  source: string
-  /** "Jan 27", or "permanent". */
-  until: string
-  url: string
-}
-
-/**
- * "Free now: Sabrina (solo battles, until Jan 27) · Poké Ball, Professor's
- * Research (shop)": the deck's free copies grouped by source and end date,
- * each card under its longest-lasting source.
- */
-export function freeNowGroups(cost: DeckCost): FreeNowGroup[] {
-  const groups: FreeNowGroup[] = []
-  for (const r of cost.rows) {
-    if (r.free <= 0) continue
-    // Prefer the permanent source; otherwise the one that lasts longest.
-    const src = [...r.freeSources].sort((a, b) => (b.end ? Date.parse(b.end) : Infinity) - (a.end ? Date.parse(a.end) : Infinity))[0]
-    const source = shortSource(src)
-    const until = formatUntil(src.end)
-    const name = r.free < r.copies ? `${r.name} ×${r.free}` : r.name
-    const g = groups.find(x => x.source === source && x.until === until)
-    if (g) g.cards.push(name)
-    else groups.push({ cards: [name], source, until, url: src.url })
-  }
-  // Time-limited first: that's the news.
-  return groups.sort((a, b) => Number(a.until === 'permanent') - Number(b.until === 'permanent'))
-}
-
-/** "Sabrina (solo battles, until Jan 27)" */
-export function formatFreeNowGroup(g: FreeNowGroup): string {
-  return `${g.cards.join(', ')} (${g.source}${g.until === 'permanent' ? '' : `, until ${g.until}`})`
 }

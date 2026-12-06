@@ -28,7 +28,7 @@ function gamesOf(pairings) {
 describe('strengthMatches', () => {
   it('keeps decided matches and ties, skips byes and unreported results', () => {
     const rows = strengthMatches([
-      { player1: 'a', player2: 'b', winner: 'a', _deck1: 'x', _deck2: 'y' },
+      { player1: 'a', player2: 'b', winner: 'a', _deck1: 'x', _deck2: 'y', _tournament: 't1' },
       { player1: 'a', player2: 'b', winner: 'b', _deck1: 'x' },
       { player1: 'a', player2: 'b', winner: 0 },
       { player1: 'a', winner: -1, _deck1: 'x' },
@@ -38,9 +38,9 @@ describe('strengthMatches', () => {
     ])
     const [a, b] = [playerKey('a'), playerKey('b')]
     expect(rows).toEqual([
-      { p1: a, p2: b, d1: 'x', d2: 'y', y: 1, w: 1 },
-      { p1: a, p2: b, d1: 'x', d2: null, y: 0, w: 1 },
-      { p1: a, p2: b, d1: null, d2: null, y: 0.5, w: 1 },
+      { p1: a, p2: b, d1: 'x', d2: 'y', y: 1, w: 1, g: 't1' },
+      { p1: a, p2: b, d1: 'x', d2: null, y: 0, w: 1, g: null },
+      { p1: a, p2: b, d1: null, d2: null, y: 0.5, w: 1, g: null },
     ])
   })
 })
@@ -126,6 +126,15 @@ describe('deckStrengths', () => {
     expect(mean).toBeCloseTo(0.5, 2)
   })
 
+  it('resamples whole tournaments: one tournament leaves nothing to resample', () => {
+    const pairings = [...series('a', 'b', 25, 15), ...series('b', 'c', 20, 20), ...series('a', 'c', 12, 10)]
+    const games = gamesOf(pairings)
+    const oneEvent = deckStrengths(strengthMatches(pairings.map((p) => ({ ...p, _tournament: 'only' }))), games, { runs: 20 })
+    for (const { strength, low, high } of oneEvent.values()) expect([low, high]).toEqual([strength, strength])
+    const twoEvents = deckStrengths(strengthMatches(pairings.map((p, i) => ({ ...p, _tournament: `t${i % 2}` }))), games, { runs: 20 })
+    for (const { low, high } of twoEvents.values()) expect(high).toBeGreaterThan(low)
+  })
+
   it('handles no games and decks without matches', () => {
     expect(deckStrengths([], new Map()).size).toBe(0)
     const s = deckStrengths([], new Map([['lonely', 3]]), { runs: 5 })
@@ -157,9 +166,9 @@ describe('history and recency', () => {
   it('reads cached records with the same player keys as live pairings', () => {
     const now = new Date('2026-12-05T00:00:00Z')
     const live = strengthMatches([{ player1: 'ann', player2: 'bob', winner: 'ann', _deck1: 'x', _deck2: 'y', _date: '2026-12-04T00:00:00Z' }], { now })
-    const cached = recordMatches([{ date: '2026-11-20T00:00:00Z', matches: [[playerKey('ann'), playerKey('bob'), 'x', 'y', 0.5]] }], { now, halfLife: 7 })
+    const cached = recordMatches([{ id: 't9', date: '2026-11-20T00:00:00Z', matches: [[playerKey('ann'), playerKey('bob'), 'x', 'y', 0.5]] }], { now, halfLife: 7 })
     expect(cached[0].p1).toBe(live[0].p1)
-    expect(cached[0]).toMatchObject({ d1: 'x', d2: 'y', y: 0.5 })
+    expect(cached[0]).toMatchObject({ d1: 'x', d2: 'y', y: 0.5, g: 't9' })
     expect(cached[0].w).toBeCloseTo(0.5 ** (15 / 7))
   })
 

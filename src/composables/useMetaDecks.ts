@@ -1,22 +1,15 @@
 import { ref, shallowRef } from 'vue'
-import type { MetaDeck, MetaDeckSummary, MetaDecksPayload } from '../types/metaDeck'
+import type { MetaDeckSummary } from '../types/metaDeck'
 
-// Two files:
-//   meta-decks-summary.json  the deck list (scripts/metaDeckSummary.js). On a
-//                            prerendered /meta-decks, main.ts loads it before
-//                            mounting (loadMetaDeckSummary) so the first render
-//                            matches the static page. The build-time prerender
-//                            passes it in as `initial`.
-//   meta-decks.json          the full stats (every card in every list,
-//                            matchups), only needed when a deck is expanded.
+// The deck list: meta-decks-summary.json (scripts/metaDeckSummary.js). On a
+// prerendered /meta-decks, main.ts loads it before mounting
+// (loadMetaDeckSummary) so the first render matches the static page. The
+// build-time prerender passes it in as `initial`. A deck's details live on its
+// own page (public/deck-pages/).
 const payload = shallowRef<MetaDeckSummary | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 let loadPromise: Promise<void> | null = null
-
-const fullDecks = shallowRef<Map<string, MetaDeck> | null>(null)
-const fullError = ref<string | null>(null)
-let fullPromise: Promise<void> | null = null
 
 const base = import.meta.env.BASE_URL
 
@@ -50,21 +43,6 @@ export function loadMetaDeckSummary(): Promise<void> {
   return payload.value ? Promise.resolve() : fetchSummary()
 }
 
-/** Full per-deck stats for the expanded view. Safe to call repeatedly. */
-function loadFull() {
-  if (fullPromise) return fullPromise
-  fullPromise = (async () => {
-    try {
-      const full = await fetchJson<MetaDecksPayload>('meta-decks.json')
-      fullDecks.value = new Map(full.decks.map((d) => [d.id, d]))
-    } catch (e) {
-      fullError.value = e instanceof Error ? e.message : 'Failed to load deck details'
-      fullPromise = null
-    }
-  })()
-  return fullPromise
-}
-
 export function useMetaDecks(initial: MetaDeckSummary | null = null) {
   if (!payload.value && initial) {
     payload.value = initial
@@ -72,5 +50,5 @@ export function useMetaDecks(initial: MetaDeckSummary | null = null) {
   }
   // The build-time prerender always passes the summary; it never fetches.
   if (!payload.value && loading.value && !import.meta.env.SSR) void fetchSummary()
-  return { payload, loading, loadError, fullDecks, fullError, loadFull, refresh: fetchSummary }
+  return { payload, loading, loadError, refresh: fetchSummary }
 }

@@ -26,9 +26,11 @@
  * refine it. A match can carry a weight (w); with HISTORY_HALF_LIFE_DAYS null
  * every match counts the same, which predicted best.
  *
- * The likely range is a bootstrap: refit on the matches resampled with
+ * The likely range is a bootstrap: refit on the tournaments resampled with
  * replacement BOOTSTRAP_RUNS times (seeded, so a build is reproducible) and
- * take the middle STRENGTH_INTERVAL of the strengths.
+ * take the middle STRENGTH_INTERVAL of the strengths. Whole tournaments, not
+ * single matches: a tournament's matches share players and pairings, so
+ * resampling them one by one would make the ranges look tighter than they are.
  */
 
 import { HISTORY_HALF_LIFE_DAYS, pairingResult, playerKey, recencyWeight } from './matchHistory.js'
@@ -44,14 +46,21 @@ export const STRENGTH_PRIORS = Object.freeze({ deck: 0.3, player: 0.3, matchup: 
 export const BOOTSTRAP_RUNS = 100
 /** Share of bootstrap strengths inside the likely range (10th to 90th percentile). */
 export const STRENGTH_INTERVAL = 0.8
+/**
+ * Each bootstrap refit starts from the full fit and stops once no parameter
+ * moves by more than this. Checked on Oct 24 – Dec 4, 2026 (142 tournaments):
+ * range ends match refits to 1e-7 within 0.01 points, in under half the sweeps.
+ */
+export const BOOTSTRAP_TOL = 1e-4
 const BOOTSTRAP_SEED = 20261204
 const UNKNOWN_DECK = '\u0000unknown'
 
 const sigmoid = (x) => 1 / (1 + Math.exp(-x))
 
 /**
- * @typedef {{ p1: string, p2: string, d1: string | null, d2: string | null, y: number, w: number }} StrengthMatch
- * y is player 1's result; w the match's weight (recency).
+ * @typedef {{ p1: string, p2: string, d1: string | null, d2: string | null, y: number, w: number, g?: string | null }} StrengthMatch
+ * y is player 1's result; w the match's weight (recency); g its tournament,
+ * which the bootstrap resamples as a whole (none: the match on its own).
  */
 
 /** Weight of a match played on `date`, seen from `now` (1 without both). */
@@ -63,8 +72,8 @@ function weightAt(date, now, halfLife) {
 
 /**
  * Matches from enriched Limitless pairings (metaDeckStats.enrichPairingsWithDecks,
- * `_date` from the refresh). Byes and unreported results are skipped.
- * @param {Array<{ player1?: string, player2?: string, winner?: string | number, _deck1?: string, _deck2?: string, _date?: string }>} pairings
+ * `_date` and `_tournament` from the refresh). Byes and unreported results are skipped.
+ * @param {Array<{ player1?: string, player2?: string, winner?: string | number, _deck1?: string, _deck2?: string, _date?: string, _tournament?: string }>} pairings
  * @param {{ now?: Date | null, halfLife?: number }} [opts]
  * @returns {StrengthMatch[]}
  */
@@ -73,14 +82,14 @@ export function strengthMatches(pairings, { now = null, halfLife = HISTORY_HALF_
   for (const p of pairings) {
     const y = pairingResult(p)
     if (y == null) continue
-    out.push({ p1: playerKey(p.player1), p2: playerKey(p.player2), d1: p._deck1 || null, d2: p._deck2 || null, y, w: weightAt(p._date, now, halfLife) })
+    out.push({ p1: playerKey(p.player1), p2: playerKey(p.player2), d1: p._deck1 || null, d2: p._deck2 || null, y, w: weightAt(p._date, now, halfLife), g: p._tournament ?? null })
   }
   return out
 }
 
 /**
  * Matches from cached tournament records (scripts/matchHistory.js).
- * @param {Array<{ date: string, matches: Array<[string, string, string | null, string | null, number]> }>} records
+ * @param {Array<{ id: string, date: string, matches: Array<[string, string, string | null, string | null, number]> }>} records
  * @param {{ now?: Date | null, halfLife?: number }} [opts]
  * @returns {StrengthMatch[]}
  */
@@ -88,7 +97,7 @@ export function recordMatches(records, { now = null, halfLife = HISTORY_HALF_LIF
   const out = []
   for (const r of records) {
     const w = weightAt(r.date, now, halfLife)
-    for (const [p1, p2, d1, d2, y] of r.matches) out.push({ p1, p2, d1: d1 || null, d2: d2 || null, y, w })
+    for (const [p1, p2, d1, d2, y] of r.matches) out.push({ p1, p2, d1: d1 || null, d2: d2 || null, y, w, g: r.id })
   }
   return out
 }
@@ -136,7 +145,8 @@ function prepare(matches, priors) {
 /**
  * Maximum a posteriori fit by coordinate-wise Newton steps (each parameter in
  * turn, the others held), until no parameter moves by more than `tol`. The
- * objective is convex, so this converges; on real data in ~15 sweeps.
+ * objective is convex, so this converges: on five weeks of real data in ~50
+ * sweeps from zero, ~15–20 for a bootstrap refit (BOOTSTRAP_TOL, from the full fit).
  */
 function solve(model, { weights = null, init = null, tol = 1e-7, maxSweeps = 1000 } = {}) {
   const { precision, terms, uses, y } = model
@@ -278,10 +288,14 @@ function quantile(sorted, p) {
  * field: games played per deck, standings W+L+T).
  * @param {StrengthMatch[]} matches  this window's and older matches (strengthMatches, recordMatches)
  * @param {Map<string, number>} gamesByDeck
- * @param {{ runs?: number, interval?: number, priors?: typeof STRENGTH_PRIORS, seed?: number }} [opts]
+ * @param {{ runs?: number, interval?: number, priors?: typeof STRENGTH_PRIORS, seed?: number, tol?: number }} [opts]
  * @returns {Map<string, { strength: number, low: number, high: number }>}
  */
-export function deckStrengths(matches, gamesByDeck, { runs = BOOTSTRAP_RUNS, interval = STRENGTH_INTERVAL, priors = STRENGTH_PRIORS, seed = BOOTSTRAP_SEED } = {}) {
+export function deckStrengths(
+  matches,
+  gamesByDeck,
+  { runs = BOOTSTRAP_RUNS, interval = STRENGTH_INTERVAL, priors = STRENGTH_PRIORS, seed = BOOTSTRAP_SEED, tol = BOOTSTRAP_TOL } = {},
+) {
   const total = [...gamesByDeck.values()].reduce((a, b) => a + b, 0)
   const out = new Map()
   if (total === 0) return out
@@ -293,12 +307,26 @@ export function deckStrengths(matches, gamesByDeck, { runs = BOOTSTRAP_RUNS, int
   const best = strengthsOf(theta)
   const samples = decks.map(() => new Float64Array(runs))
   const random = seededRandom(seed)
+  // Resampling unit: a tournament, or a match without one.
+  const groupOf = new Int32Array(matches.length)
+  const groups = new Map()
+  matches.forEach((m, k) => {
+    const key = m.g == null ? k : `g:${m.g}`
+    let gi = groups.get(key)
+    if (gi === undefined) {
+      gi = groups.size
+      groups.set(key, gi)
+    }
+    groupOf[k] = gi
+  })
+  const draws = new Float64Array(groups.size)
   const weights = new Float64Array(matches.length)
   let done = 0
   for (let run = 0; run < runs && matches.length > 0; run++) {
-    weights.fill(0)
-    for (let k = 0; k < matches.length; k++) weights[Math.floor(random() * matches.length)] += 1
-    const s = strengthsOf(solve(model, { weights, init: theta, tol: 1e-4 }))
+    draws.fill(0)
+    for (let k = 0; k < draws.length; k++) draws[Math.floor(random() * draws.length)] += 1
+    for (let k = 0; k < matches.length; k++) weights[k] = draws[groupOf[k]]
+    const s = strengthsOf(solve(model, { weights, init: theta, tol }))
     for (let i = 0; i < decks.length; i++) samples[i][run] = s[i]
     done += 1
   }

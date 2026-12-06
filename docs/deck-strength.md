@@ -25,7 +25,9 @@ did *worse* than a coin flip (see Validation).
 
 ## The model
 
-Every Limitless match (standard format; byes skipped, a tie = half a win):
+Every Limitless match (standard play: every format but CUSTOM and NOEX, see
+`NON_STANDARD_FORMATS`; a label we haven't seen is kept and logged; byes
+skipped, a tie = half a win):
 
 ```
 logit P(player i with deck A beats player j with deck B)
@@ -53,8 +55,13 @@ often you meet it), and the mirror at 50%. Field-weighted strengths average
 50%.
 
 **Likely range** = 10th–90th percentile of strength over 100 bootstrap refits
-(matches resampled with replacement, fixed seed so builds are reproducible).
-~10 s per build. Overlapping ranges mean the data can't tell those decks apart.
+(tournaments resampled with replacement, fixed seed so builds are
+reproducible). Whole tournaments, because a tournament's matches share players
+and pairings: resampling single matches made the ranges ~8% narrower (4.05 vs
+4.38 points on average, Oct 24 – Dec 4). Each refit starts from the full fit
+and stops at a step of 1e-4 (`BOOTSTRAP_TOL`, ~15–20 sweeps); its range ends
+match refits to 1e-7 within 0.01 points. ~10 s per build. Overlapping ranges
+mean the data can't tell those decks apart.
 
 Decks below the sample gate (25 games, 5 lists this week) get a strength too,
 but the page only ranks the gated ones (`strengthRank`).
@@ -88,9 +95,15 @@ the deploy workflow keeps it with `actions/cache`.
   scheduled deploy and the manual `history_backfill` input, with a 40-minute
   budget) waits out the rate limit and fills a cold cache in one run.
 - History is best effort: a failing request stops the backfill, never the
-  refresh. The payload's `strengthHistory` says how much went in, and the
-  page shows it.
-- Records more than a week older than the window are pruned.
+  refresh. The payload's `strengthHistory` says how much went in (`days`:
+  back to the oldest tournament actually used, so a cold cache shows as such),
+  and the page shows it.
+- Deck labels can go stale: Limitless may recategorize a tournament's lists
+  later. Requests left over refresh a record's labels once they are a week old
+  (`RELABEL_AFTER_DAYS`; standings only, one request, players matched by
+  hash), stalest first. In practice that is the weekly backfill run.
+- Records more than a week older than the window are pruned, as are files
+  that are no usable record and `.tmp` files from an interrupted write.
 
 ## Validation
 

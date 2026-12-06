@@ -47,6 +47,7 @@ import {
   isStandardFormat,
   loadHistory,
   pruneHistoryCache,
+  unfamiliarFormats,
   writeHistoryRecord,
 } from './matchHistory.js'
 import { loadFingerprints } from './metaDeckSummary.js'
@@ -82,6 +83,19 @@ export function refreshPaths(root) {
     /** Finished tournaments for deck strength (scripts/matchHistory.js); not committed. */
     historyCache: resolve(root, '.cache/limitless-history'),
   }
+}
+
+/**
+ * Days back to the oldest tournament strength learned from, at most
+ * HISTORY_DAYS: what the page claims, so a cold cache isn't shown as five weeks.
+ */
+export function historySpanDays(tournaments, now) {
+  let oldest = now.getTime()
+  for (const t of tournaments) {
+    const d = Date.parse(t.date)
+    if (d < oldest) oldest = d
+  }
+  return Math.min(HISTORY_DAYS, Math.max(1, Math.ceil((now.getTime() - oldest) / 86400e3)))
 }
 
 function readJsonOrNull(path) {
@@ -140,7 +154,7 @@ export async function fetchTournamentDetails(fetchJson, tournaments) {
     if (!Array.isArray(s)) throw new Error(`${where}: standings are not an array`)
     if (!Array.isArray(p)) throw new Error(`${where}: pairings are not an array`)
     standings.push(...s)
-    pairings.push(...enrichPairingsWithDecks(p, playerDeckMapFromStandings(s)).map((x) => ({ ...x, _date: t.date })))
+    pairings.push(...enrichPairingsWithDecks(p, playerDeckMapFromStandings(s)).map((x) => ({ ...x, _date: t.date, _tournament: t.id })))
     records.push(compactTournament(t, s, p))
   }
   return { standings, pairings, records }
@@ -201,6 +215,10 @@ export async function refreshMetaDecks({
   } catch (err) {
     return fetchFailed(err)
   }
+  const odd = unfamiliarFormats([...list.tournaments, ...(list.older ?? [])])
+  if (odd.length > 0) {
+    log(`Counting tournament format${odd.length === 1 ? '' : 's'} ${odd.join(', ')} as standard play (scripts/matchHistory.js NON_STANDARD_FORMATS lists the ones left out)`)
+  }
   // Sanity gate on the list itself, before any standings/pairings requests.
   const found = list.tournaments.length
   if (found === 0) return fail(`no eligible Pokémon TCG Pocket tournaments in the last ${SAMPLE_WINDOW_DAYS} days, so the tournament list looks broken`)
@@ -226,13 +244,13 @@ export async function refreshMetaDecks({
     data.tournaments.forEach((t, i) => {
       if (!isSettled(t, now)) return
       try {
-        writeHistoryRecord(cacheDir, data.records[i])
+        writeHistoryRecord(cacheDir, { ...data.records[i], labeledAt: now.toISOString() })
       } catch (err) {
         log(`Match history: could not cache ${t.id} (${err instanceof Error ? err.message : String(err)})`)
       }
     })
   }
-  let history = { records: [], fetched: 0, missing: 0 }
+  let history = { records: [], fetched: 0, missing: 0, relabeled: 0 }
   try {
     history = await loadHistory({
       fetchJson: budgetedFetchJson,
@@ -240,6 +258,7 @@ export async function refreshMetaDecks({
       maxRequests: historyBackfill ? HISTORY_BACKFILL_MAX_REQUESTS : HISTORY_MAX_REQUESTS,
       older: list.older ?? [],
       cacheDir,
+      now,
       stop: () => clock() - started > budgetMs * 0.75,
       log,
     })
@@ -274,7 +293,7 @@ export async function refreshMetaDecks({
       { history: history.records, now },
     )
     payload.strengthHistory = {
-      days: HISTORY_DAYS,
+      days: historySpanDays([...data.tournaments, ...history.records], now),
       halfLifeDays: HISTORY_HALF_LIFE_DAYS,
       tournaments: data.tournaments.length + history.records.length,
       matches: data.records.reduce((n, r) => n + r.matches.length, 0) + history.records.reduce((n, r) => n + r.matches.length, 0),
@@ -323,8 +342,8 @@ export async function refreshMetaDecks({
   )
   const sh = payload.strengthHistory
   log(
-    `Strength from ${sh.matches} matches in ${sh.tournaments} tournaments over ${HISTORY_DAYS}d (${history.records.length} older from the history cache, ` +
-      `${history.fetched} fetched for it, ${history.missing} not cached yet)`,
+    `Strength from ${sh.matches} matches in ${sh.tournaments} tournaments over ${sh.days}d (${history.records.length} older from the history cache, ` +
+      `${history.fetched} fetched for it, ${history.missing} not cached yet, ${history.relabeled} with refreshed deck labels)`,
   )
   return { ok: true, decks: payload.decks.length, pages: pages.size, tournaments: data.tournaments.length }
 }

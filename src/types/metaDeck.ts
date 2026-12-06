@@ -77,6 +77,8 @@ export interface MetaDecksPayload {
   totalMatches?: number
   /** Share of bootstrap refits inside strengthLow…strengthHigh (0.8). */
   strengthInterval?: number
+  /** Bootstrap refits behind strengthLow…strengthHigh. */
+  strengthRuns?: number
   /** Decks with a strengthRank. */
   strengthRanked?: number
   /** What strength was fitted on: this window plus older cached weeks (scripts/matchHistory.js). */

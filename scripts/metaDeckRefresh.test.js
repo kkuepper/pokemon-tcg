@@ -450,7 +450,8 @@ describe('match history for deck strength', () => {
     expect(calls.some((p) => p.includes('tooold') || p.includes('noex1'))).toBe(false)
     const payload = JSON.parse(readFileSync(paths.out, 'utf8'))
     expect(payload.tournamentCount).toBe(13)
-    expect(payload.strengthHistory).toMatchObject({ days: 35, halfLifeDays: null, tournaments: 15, missing: 0 })
+    // days: back to the oldest tournament used (old2), not the full HISTORY_DAYS.
+    expect(payload.strengthHistory).toMatchObject({ days: 20, halfLifeDays: null, tournaments: 15, missing: 0 })
     expect(readdirSync(paths.historyCache).sort()).toEqual(['old1.json', 'old2.json'])
 
     // Next run: the older weeks come from the cache.

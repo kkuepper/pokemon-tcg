@@ -85,9 +85,12 @@ jobs:
       # learn from older weeks without refetching them (scripts/matchHistory.js).
       # A new entry every run (actions/cache never overwrites a key), restored
       # from the newest. If it is evicted, strength uses what the refresh can
-      # backfill and the cache fills again over the next runs.
-      - name: Cache Limitless match history
-        uses: actions/cache@v4
+      # backfill and the cache fills again over the next runs. Restored here and
+      # saved right after the refresh, even if a step fails, so a long backfill
+      # is never thrown away.
+      - name: Restore Limitless match history
+        id: history-cache
+        uses: actions/cache/restore@v4
         with:
           path: .cache/limitless-history
           key: limitless-history-${{ github.run_id }}-${{ github.run_attempt }}
@@ -137,6 +140,14 @@ jobs:
             git clean -fdq -- public/deck-pages
             echo "⚠️ Meta decks not refreshed (Limitless unavailable); deployed the **committed** data (live snapshot restore crashed)." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # Whatever the refresh fetched stays cached, even when it failed.
+      - name: Save Limitless match history
+        if: always() && steps.history-cache.outcome == 'success' && hashFiles('.cache/limitless-history/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/limitless-history
+          key: ${{ steps.history-cache.outputs.cache-primary-key }}
 
       # The meta decks were refreshed, restored or deliberately kept above, so
       # the prebuild must not fetch them again. (Its buildCardDb.js rewrites

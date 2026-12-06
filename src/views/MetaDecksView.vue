@@ -174,12 +174,24 @@ const rankMinEntries = computed(() => payload.value?.rankMinEntries ?? 5)
 const windowDays = computed(() => payload.value?.sampleWindowDays ?? 7)
 /** "8 in 10" for the 0.8 interval. */
 const intervalWords = computed(() => `${Math.round((payload.value?.strengthInterval ?? 0.8) * 10)} in 10`)
-/** What strength learned from beyond this week (scripts/matchHistory.js); null for one-week snapshots. */
+/** Bootstrap refits behind the likely range. */
+const strengthRuns = computed(() => payload.value?.strengthRuns ?? 100)
+/** "9 days" under two weeks, else "5 weeks". */
+function formatSpan(days: number): string {
+  if (days < 14) return `${days} day${days === 1 ? '' : 's'}`
+  return `${Math.round(days / 7)} weeks`
+}
+/**
+ * What strength learned from beyond this week (scripts/matchHistory.js); null
+ * for one-week snapshots. `days` is how far back the data actually goes.
+ */
 const strengthHistory = computed(() => {
   const h = payload.value?.strengthHistory
   if (!h || h.tournaments <= (payload.value?.tournamentCount ?? 0)) return null
-  return { ...h, weeks: Math.round(h.days / 7) }
+  return { ...h, span: formatSpan(h.days), before: formatSpan(Math.max(1, h.days - windowDays.value)) }
 })
+/** ", learned from the last 5 weeks" (an interpolation, so the sentence has no fragment markers). */
+const strengthLearnedFrom = computed(() => (strengthHistory.value ? `, learned from the last ${strengthHistory.value.span}` : ''))
 
 /** One decimal, always ("50.0%" next to "49.7%"). */
 function formatPct(rate: number | null | undefined): string {
@@ -259,7 +271,7 @@ const SOURCES = [
       <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
         <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Pokémon TCG Pocket meta decks</h1>
         <p class="text-sm text-gray-600 mt-1">
-          Which decks win the most right now, from the last {{ windowDays }} days of
+          Which decks win the most right now, from
           <a
             href="https://play.limitlesstcg.com/decks?game=pocket"
             target="_blank"
@@ -267,8 +279,8 @@ const SOURCES = [
             class="text-blue-600 underline hover:text-blue-800"
             @click="onMetaClick('limitless')"
           >Limitless Play</a>
-          events. Strength is a deck's expected win rate against this week's decks, with the luck of
-          who played it, who they faced and what they drew taken out. Each deck also shows its free-to-play cost.
+          events: play share and lists from the last {{ windowDays }} days. Strength is a deck's expected win rate against
+          this week's decks{{ strengthLearnedFrom }}, with the luck of who played it, who they faced and what they drew taken out. Each deck also shows its free-to-play cost.
         </p>
         <p
           v-if="payload && !loading"
@@ -279,7 +291,7 @@ const SOURCES = [
           Ranked when ≥{{ rankMinGames }} games &amp; ≥{{ rankMinEntries }} lists ·
           Updated {{ formatFetched(payload.fetchedAt) }}
           <template v-if="strengthHistory">
-            <br />Strength from {{ strengthHistory.matches.toLocaleString('en-US') }} matches in {{ strengthHistory.tournaments }} tournaments over {{ strengthHistory.weeks }} weeks
+            <br />Strength from {{ strengthHistory.matches.toLocaleString('en-US') }} matches in {{ strengthHistory.tournaments }} tournaments over {{ strengthHistory.span }}
           </template>
         </p>
         <div
@@ -317,7 +329,7 @@ const SOURCES = [
             </p>
             <p v-if="strengthHistory">
               <strong>More than one week.</strong> One week is too little to tell most decks apart, so strength also learns
-              from the {{ strengthHistory.weeks - 1 }} weeks before: what we already know about a deck and its matchups carries
+              from the {{ strengthHistory.before }} before: what we already know about a deck and its matchups carries
               over, and this week's games refine it.<template v-if="strengthHistory.halfLifeDays">
               A match counts half as much for every {{ strengthHistory.halfLifeDays }} days of age.</template>
               Play share, lists and win rates on this page are still this week's.
@@ -328,7 +340,7 @@ const SOURCES = [
               it averages 50%.
             </p>
             <p>
-              <strong>Likely range.</strong> We refit the model 100 times on resampled matches; {{ intervalWords }} results land
+              <strong>Likely range.</strong> We refit the model {{ strengthRuns }} times on resampled tournaments; {{ intervalWords }} results land
               inside the bar, the dot is the best estimate. Bars that overlap a lot are too close to call: the games so far
               can't tell those decks apart.
             </p>

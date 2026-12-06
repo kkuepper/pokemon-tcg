@@ -16,7 +16,7 @@
  * Ranked list gate (default): MIN_RANK_GAMES match results and MIN_RANK_ENTRIES lists.
  */
 
-import { deckStrengths, recordMatches, STRENGTH_INTERVAL, strengthMatches } from './deckStrength.js'
+import { BOOTSTRAP_RUNS, deckStrengths, recordMatches, STRENGTH_INTERVAL, strengthMatches } from './deckStrength.js'
 import { isStandardFormat } from './matchHistory.js'
 
 export const MIN_GAMES_FOR_CONSISTENCY = 3
@@ -233,6 +233,7 @@ export function aggregateMetaDecks(standings, pairings, meta, cardIndex = null, 
     totalDeckEntries: totalDecks,
     totalMatches,
     strengthInterval: STRENGTH_INTERVAL,
+    strengthRuns: opts.strengthRuns ?? BOOTSTRAP_RUNS,
     strengthRanked: rankedCount,
     decks: sortDecksForDisplay(deckList),
   }

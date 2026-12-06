@@ -3,21 +3,15 @@ import { readFileSync } from 'fs'
 import {
   deckCost,
   formatF2pTag,
-  formatFreeNowGroup,
   formatFreeTime,
-  formatUntil,
   FREE_PACKS_PER_WEEK,
-  freeNowGroups,
   isLive,
   mulberry32,
-  packsSaved,
   packsToWeeks,
   pullChance,
   quantile,
-  shopOnly,
   simulateSet,
   SIM_RUNS,
-  type DeckCost,
   liveFreeCards,
   liveRentals,
   rentalForDeck,
@@ -200,24 +194,9 @@ describe('deckCost', () => {
     const cost = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE, { free: live })
     expect(cost.rows.find(r => r.key === 'A3-144')).toMatchObject({ copies: 2, free: 1, need: 1 })
     expect(cost.freeCopies).toBe(1)
-    const raw = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE, { free: shopOnly(live) })
+    const raw = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE)
     expect(cost.packs).toBeLessThanOrEqual(raw.packs)
     expect(cost.sets.find(s => s.set === 'A3')!.value).toBeLessThan(raw.sets.find(s => s.set === 'A3')!.value)
-    expect(freeNowGroups(cost)).toEqual([{ cards: ['Rare Candy ×1'], source: 'Solo battle missions', until: 'Jan 27', url: MISSION_URL }])
-  })
-
-  it('raw keeps shop cards free: the crown Poké Ball is never priced', () => {
-    const free = [SHOP_BALL, entry({})]
-    const raw = deckCost([['A2b-111', 2], ['B1-071', 2]], TABLE, { free: shopOnly(free) })
-    expect(raw.rows[0]).toMatchObject({ free: 2, need: 0 })
-    expect(raw.sets.map(s => s.set)).toEqual(['B1'])
-    expect(shopOnly(free)).toEqual([SHOP_BALL])
-  })
-
-  it('"Free now" groups by source with short labels, time-limited first', () => {
-    const sab = entry({ short: 'solo battles', quantity: 2 })
-    const groups = freeNowGroups(deckCost([['A2b-111', 2], ['A3-144', 2]], TABLE, { free: [SHOP_BALL, sab] }))
-    expect(groups.map(formatFreeNowGroup)).toEqual(['Rare Candy (solo battles, until Jan 27)', 'Poké Ball (shop)'])
   })
 
   it('never frees more copies than the deck runs, and adds up two sources', () => {
@@ -238,15 +217,13 @@ describe('deckCost', () => {
     expect(formatFreeTime(cost.packs)).toBe('no packs needed')
   })
 
-  it('free cards never make the deck cost more (savings ≥ 0)', () => {
+  it('free cards never make the deck cost more', () => {
     const lists: [string, number][][] = [[['B1-073', 2], ['A3-144', 2]], [['A3-144', 1]], [['B1-071', 2], ['A2b-111', 1]]]
     for (const list of lists) {
       const raw = deckCost(list, TABLE, { free: [SHOP_BALL] })
       const withFree = deckCost(list, TABLE, { free: [SHOP_BALL, entry({ quantity: 2 })] })
       expect(withFree.packs).toBeLessThanOrEqual(raw.packs)
-      expect(packsSaved(raw, withFree)).toBeGreaterThanOrEqual(0)
     }
-    expect(packsSaved({ packs: 10 } as DeckCost, { packs: 12 } as DeckCost)).toBe(0)
   })
 
   it('owning one printing of a 2-of covers both copies (the tracker stores have-it, not counts)', () => {
@@ -386,13 +363,6 @@ describe('expiry', () => {
     expect(FREE_CARDS.freeCards.filter(l => l.sourceType === 'elite_gift').every(l => !isLive(l, NOW))).toBe(true)
     // Ids in the card DB format (Promo-A isn't in the DB; matched by Trainer name).
     for (const f of FREE_CARDS.freeCards) expect(f.id).toMatch(/^(P-A|[A-C]\d[a-z]?)-\d{3}$/)
-  })
-
-  it('the end date prints as the last live day in Pacific time', () => {
-    expect(formatUntil('2027-01-28T00:00:00Z')).toBe('Jan 27')
-    expect(formatUntil('2026-12-16T01:00:00Z')).toBe('Dec 15')
-    expect(formatUntil('2027-01-28T00:59:00Z', true)).toBe('Jan 27, 2027')
-    expect(formatUntil(null)).toBe('permanent')
   })
 })
 
