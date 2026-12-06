@@ -584,3 +584,45 @@ describe('aggregateMetaDecks', () => {
     expect(deckB?.matchups.unfavorable.some((m) => m.opponentId === 'deck-a')).toBe(true)
   })
 })
+
+describe('aggregateMetaDecks strength', () => {
+  it('adds strength and its range to every deck and ranks the gated ones', () => {
+    const deck = (id) => ({ id, name: id.toUpperCase(), icons: [] })
+    const standings = []
+    const pairings = []
+    // Two gated decks (≥25 games, ≥5 lists) and one small one.
+    const lists = { winner: 8, loser: 8, tiny: 1 }
+    for (const [id, n] of Object.entries(lists)) {
+      for (let i = 0; i < n; i++) standings.push({ player: `${id}${i}`, deck: deck(id), record: { wins: 0, losses: 0, ties: 0 } })
+    }
+    const rec = (player) => standings.find((s) => s.player === player).record
+    for (let r = 0; r < 4; r++) {
+      for (let i = 0; i < 8; i++) {
+        const a = `winner${i}`
+        const b = `loser${(i + r) % 8}`
+        const win = (i + r) % 4 !== 0
+        pairings.push({ player1: a, player2: b, winner: win ? a : b })
+        rec(a)[win ? 'wins' : 'losses'] += 1
+        rec(b)[win ? 'losses' : 'wins'] += 1
+      }
+    }
+    pairings.push({ player1: 'tiny0', player2: 'loser0', winner: 'tiny0' })
+    rec('tiny0').wins += 1
+    rec('loser0').losses += 1
+    const playerDecks = playerDeckMapFromStandings(standings)
+    const result = aggregateMetaDecks(standings, enrichPairingsWithDecks(pairings, playerDecks), { game: 'POCKET', fetchedAt: '2026-01-01T00:00:00.000Z', tournamentCount: 1 }, null, { strengthRuns: 10 })
+    const byId = new Map(result.decks.map((d) => [d.id, d]))
+    expect(result.strengthInterval).toBe(0.8)
+    expect(result.strengthRanked).toBe(2)
+    expect(byId.get('winner').strengthRank).toBe(1)
+    expect(byId.get('loser').strengthRank).toBe(2)
+    expect(byId.get('tiny').strengthRank).toBeUndefined()
+    expect(byId.get('tiny').strength).toBeGreaterThan(0.5)
+    for (const d of result.decks) {
+      expect(d.strengthLow).toBeLessThanOrEqual(d.strength)
+      expect(d.strengthHigh).toBeGreaterThanOrEqual(d.strength)
+    }
+    expect(byId.get('winner').strength).toBeGreaterThan(0.5)
+    expect(byId.get('loser').strength).toBeLessThan(0.5)
+  })
+})

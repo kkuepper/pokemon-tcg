@@ -115,6 +115,7 @@ beforeEach(() => {
     out: join(dir, 'meta-decks.json'),
     deckPagesDir: join(dir, 'deck-pages'),
     sitemap: join(dir, 'sitemap.xml'),
+    historyCache: join(dir, 'history'),
   }
   mkdirSync(paths.deckPagesDir)
   writeFileSync(paths.out, PREVIOUS.out)
@@ -428,5 +429,68 @@ describe('createFetchJson', () => {
     expect(parseRetryAfter('Thu, 03 Dec 2026 12:00:30 GMT', Date.parse('2026-12-03T12:00:00Z'))).toBe(30_000)
     expect(parseRetryAfter(null)).toBeNull()
     expect(parseRetryAfter('soon')).toBeNull()
+  })
+})
+
+describe('match history for deck strength', () => {
+  const daysAgo = (d) => new Date(NOW.getTime() - d * 86400e3).toISOString()
+  const OLDER = [
+    { id: 'old1', date: daysAgo(10), format: null },
+    { id: 'old2', date: daysAgo(20), format: null },
+    { id: 'tooold', date: daysAgo(40), format: null },
+  ]
+  const NOEX = { id: 'noex1', date: daysAgo(1), format: 'NOEX' }
+
+  it('fits strength on older cached weeks too, and skips NOEX events', async () => {
+    const { impl, calls } = fakeLimitless(undefined, [...BIG, NOEX, ...OLDER])
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: () => {} })
+    expect(result.ok).toBe(true)
+    expect(calls).toContain('/tournaments/old1/pairings')
+    expect(calls).toContain('/tournaments/old2/pairings')
+    expect(calls.some((p) => p.includes('tooold') || p.includes('noex1'))).toBe(false)
+    const payload = JSON.parse(readFileSync(paths.out, 'utf8'))
+    expect(payload.tournamentCount).toBe(13)
+    // days: back to the oldest tournament used (old2), not the full HISTORY_DAYS.
+    expect(payload.strengthHistory).toMatchObject({ days: 20, halfLifeDays: null, tournaments: 15, missing: 0 })
+    expect(readdirSync(paths.historyCache).sort()).toEqual(['old1.json', 'old2.json'])
+
+    // Next run: the older weeks come from the cache.
+    const again = fakeLimitless(undefined, [...BIG, NOEX, ...OLDER])
+    expect((await refreshMetaDecks({ fetchJson: makeFetchJson(again.impl), paths, now: NOW, log: () => {} })).ok).toBe(true)
+    expect(again.calls.some((p) => p.startsWith('/tournaments/old'))).toBe(false)
+  })
+
+  it('a cold cache: normal runs backfill only free requests, backfill mode waits out the rate limit', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `hist${i}`, date: daysAgo(8 + i), format: null }))
+    const clientWithClock = (impl) => {
+      let t = 0
+      const sleeps = []
+      const fetchJson = createFetchJson({ api: API, fetchImpl: impl, clock: () => t, sleep: async (ms) => { sleeps.push(ms); t += ms }, delayMs: 0, log: () => {} })
+      return { fetchJson, sleeps, clock: () => t }
+    }
+    const normal = fakeLimitless(undefined, [...BIG, ...many])
+    const n = clientWithClock(normal.impl)
+    expect((await refreshMetaDecks({ fetchJson: n.fetchJson, paths, now: NOW, clock: n.clock, log: () => {} })).ok).toBe(true)
+    const first = JSON.parse(readFileSync(paths.out, 'utf8')).strengthHistory
+    expect(n.sleeps).toEqual([])
+    expect(normal.calls.length).toBeLessThanOrEqual(RATE_LIMIT_MAX)
+    expect(first.missing).toBeGreaterThan(0)
+
+    const backfill = fakeLimitless(undefined, [...BIG, ...many])
+    const b = clientWithClock(backfill.impl)
+    const result = await refreshMetaDecks({ fetchJson: b.fetchJson, paths, now: NOW, clock: b.clock, budgetMs: 40 * 60_000, historyBackfill: true, log: () => {} })
+    expect(result.ok).toBe(true)
+    expect(JSON.parse(readFileSync(paths.out, 'utf8')).strengthHistory).toMatchObject({ tournaments: 25, missing: 0 })
+    expect(readdirSync(paths.historyCache)).toHaveLength(12)
+  })
+
+  it('a failing history request leaves strength on what it has and the refresh succeeds', async () => {
+    const { impl } = fakeLimitless((path) => (path.startsWith('/tournaments/old1/') ? json('{}', 502) : null), [...BIG, ...OLDER])
+    const logs = []
+    const result = await refreshMetaDecks({ fetchJson: makeFetchJson(impl), paths, now: NOW, log: (m) => logs.push(m) })
+    expect(result.ok).toBe(true)
+    const payload = JSON.parse(readFileSync(paths.out, 'utf8'))
+    expect(payload.strengthHistory).toMatchObject({ tournaments: 13, missing: 2 })
+    expect(logs.join('\n')).toMatch(/Match history: tournament old1 failed/)
   })
 })

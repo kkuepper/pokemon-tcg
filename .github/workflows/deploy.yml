@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
+    inputs:
+      history_backfill:
+        description: 'Fill the deck strength match history cache (may take ~30 min)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -76,6 +81,22 @@ jobs:
       - name: Test
         run: npm test
 
+      # Finished Limitless tournaments, kept between runs so deck strength can
+      # learn from older weeks without refetching them (scripts/matchHistory.js).
+      # A new entry every run (actions/cache never overwrites a key), restored
+      # from the newest. If it is evicted, strength uses what the refresh can
+      # backfill and the cache fills again over the next runs. Restored here and
+      # saved right after the refresh, even if a step fails, so a long backfill
+      # is never thrown away.
+      - name: Restore Limitless match history
+        id: history-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/limitless-history
+          key: limitless-history-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            limitless-history-
+
       # The meta deck refresh (Limitless API) runs on its own so that only it is
       # retried, never the type-check or Vite build. It needs public/cards.json
       # from the floated card database, hence the card DB step first. The
@@ -94,9 +115,15 @@ jobs:
       # file is replaced; otherwise the committed data stays). Either way it
       # prints a warning naming the source used. If the restore itself crashes,
       # the meta files are reset from git so the committed data is deployed.
+      # The weekly run (and a manual run with history_backfill) may wait out the
+      # Limitless rate limit to fill the match history cache that deck strength
+      # learns from (scripts/matchHistory.js), so it gets a 40-minute budget.
+      # Push runs only use free requests and stay within 10 minutes.
       - name: Refresh meta decks from Limitless
         env:
           EVENT_NAME: ${{ github.event_name }}
+          LIMITLESS_HISTORY_BACKFILL: ${{ (github.event_name == 'schedule' || inputs.history_backfill) && '1' || '0' }}
+          LIMITLESS_REFRESH_BUDGET_MS: ${{ (github.event_name == 'schedule' || inputs.history_backfill) && '2400000' || '600000' }}
         run: |
           if node scripts/buildMetaDecks.js; then exit 0; fi
           if [ "$EVENT_NAME" = "schedule" ]; then
@@ -113,6 +140,14 @@ jobs:
             git clean -fdq -- public/deck-pages
             echo "⚠️ Meta decks not refreshed (Limitless unavailable); deployed the **committed** data (live snapshot restore crashed)." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # Whatever the refresh fetched stays cached, even when it failed.
+      - name: Save Limitless match history
+        if: always() && steps.history-cache.outcome == 'success' && hashFiles('.cache/limitless-history/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/limitless-history
+          key: ${{ steps.history-cache.outputs.cache-primary-key }}
 
       # The meta decks were refreshed, restored or deliberately kept above, so
       # the prebuild must not fetch them again. (Its buildCardDb.js rewrites

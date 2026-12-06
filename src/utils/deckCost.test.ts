@@ -3,21 +3,15 @@ import { readFileSync } from 'fs'
 import {
   deckCost,
   formatF2pTag,
-  formatFreeNowGroup,
   formatFreeTime,
-  formatUntil,
   FREE_PACKS_PER_WEEK,
-  freeNowGroups,
   isLive,
   mulberry32,
-  packsSaved,
   packsToWeeks,
   pullChance,
   quantile,
-  shopOnly,
   simulateSet,
   SIM_RUNS,
-  type DeckCost,
   liveFreeCards,
   liveRentals,
   rentalForDeck,
@@ -200,24 +194,9 @@ describe('deckCost', () => {
     const cost = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE, { free: live })
     expect(cost.rows.find(r => r.key === 'A3-144')).toMatchObject({ copies: 2, free: 1, need: 1 })
     expect(cost.freeCopies).toBe(1)
-    const raw = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE, { free: shopOnly(live) })
+    const raw = deckCost([['B1-073', 2], ['A3-144', 2]], TABLE)
     expect(cost.packs).toBeLessThanOrEqual(raw.packs)
     expect(cost.sets.find(s => s.set === 'A3')!.value).toBeLessThan(raw.sets.find(s => s.set === 'A3')!.value)
-    expect(freeNowGroups(cost)).toEqual([{ cards: ['Rare Candy ×1'], source: 'Solo battle missions', until: 'Jan 27', url: MISSION_URL }])
-  })
-
-  it('raw keeps shop cards free: the crown Poké Ball is never priced', () => {
-    const free = [SHOP_BALL, entry({})]
-    const raw = deckCost([['A2b-111', 2], ['B1-071', 2]], TABLE, { free: shopOnly(free) })
-    expect(raw.rows[0]).toMatchObject({ free: 2, need: 0 })
-    expect(raw.sets.map(s => s.set)).toEqual(['B1'])
-    expect(shopOnly(free)).toEqual([SHOP_BALL])
-  })
-
-  it('"Free now" groups by source with short labels, time-limited first', () => {
-    const sab = entry({ short: 'solo battles', quantity: 2 })
-    const groups = freeNowGroups(deckCost([['A2b-111', 2], ['A3-144', 2]], TABLE, { free: [SHOP_BALL, sab] }))
-    expect(groups.map(formatFreeNowGroup)).toEqual(['Rare Candy (solo battles, until Jan 27)', 'Poké Ball (shop)'])
   })
 
   it('never frees more copies than the deck runs, and adds up two sources', () => {
@@ -238,15 +217,13 @@ describe('deckCost', () => {
     expect(formatFreeTime(cost.packs)).toBe('no packs needed')
   })
 
-  it('free cards never make the deck cost more (savings ≥ 0)', () => {
+  it('free cards never make the deck cost more', () => {
     const lists: [string, number][][] = [[['B1-073', 2], ['A3-144', 2]], [['A3-144', 1]], [['B1-071', 2], ['A2b-111', 1]]]
     for (const list of lists) {
       const raw = deckCost(list, TABLE, { free: [SHOP_BALL] })
       const withFree = deckCost(list, TABLE, { free: [SHOP_BALL, entry({ quantity: 2 })] })
       expect(withFree.packs).toBeLessThanOrEqual(raw.packs)
-      expect(packsSaved(raw, withFree)).toBeGreaterThanOrEqual(0)
     }
-    expect(packsSaved({ packs: 10 } as DeckCost, { packs: 12 } as DeckCost)).toBe(0)
   })
 
   it('owning one printing of a 2-of covers both copies (the tracker stores have-it, not counts)', () => {
@@ -387,13 +364,6 @@ describe('expiry', () => {
     // Ids in the card DB format (Promo-A isn't in the DB; matched by Trainer name).
     for (const f of FREE_CARDS.freeCards) expect(f.id).toMatch(/^(P-A|[A-C]\d[a-z]?)-\d{3}$/)
   })
-
-  it('the end date prints as the last live day in Pacific time', () => {
-    expect(formatUntil('2027-01-28T00:00:00Z')).toBe('Jan 27')
-    expect(formatUntil('2026-12-16T01:00:00Z')).toBe('Dec 15')
-    expect(formatUntil('2027-01-28T00:59:00Z', true)).toBe('Jan 27, 2027')
-    expect(formatUntil(null)).toBe('permanent')
-  })
 })
 
 describe('rentals', () => {
@@ -436,20 +406,23 @@ describe('metaDecks title and description', () => {
 
   it('uses Marketing\'s static description: current meta first, F2P cost second, ≤ 160 chars', () => {
     const d = metaDecksMeta(summary, NOW).description
-    expect(d).toBe('The current Pokémon TCG Pocket meta, ranked by play share and win rate from Limitless, plus what each deck costs a free player to build.')
+    expect(d).toBe('The current Pokémon TCG Pocket meta: decks ranked by luck-adjusted win rate, plus play share from Limitless and what each deck costs a free player to build.')
     expect(d.length).toBeLessThanOrEqual(DESCRIPTION_MAX)
     expect(d.toLowerCase()).toContain('meta')
     expect(d.toLowerCase()).toContain('limitless')
     expect(d.toLowerCase()).toMatch(/cost|build/)
   })
 
-  it('sorts current meta by play share then win rate, and cheapest by packs', () => {
+  it('sorts strongest by strength, most played by play share, cheapest by packs', () => {
     const decks = [
-      { name: 'High win, rare', playShare: 0.01, winRate: 0.6 },
-      { name: 'Popular', playShare: 0.1, winRate: 0.5 },
-      { name: 'Also popular, better win', playShare: 0.1, winRate: 0.55 },
+      { name: 'High win, rare', playShare: 0.01, winRate: 0.6, strength: 0.52 },
+      { name: 'Popular', playShare: 0.1, winRate: 0.5, strength: 0.49 },
+      { name: 'Also popular, better win', playShare: 0.1, winRate: 0.55, strength: 0.54 },
     ]
-    expect(sortMetaDecks(decks, 'meta').map(d => d.name)).toEqual([
+    expect(sortMetaDecks(decks, 'strength').map(d => d.name)).toEqual([
+      'Also popular, better win', 'High win, rare', 'Popular',
+    ])
+    expect(sortMetaDecks(decks, 'played').map(d => d.name)).toEqual([
       'Also popular, better win', 'Popular', 'High win, rare',
     ])
     const packs: Record<string, number> = { 'High win, rare': 50, Popular: 200, 'Also popular, better win': 200 }
@@ -457,4 +430,13 @@ describe('metaDecks title and description', () => {
       'High win, rare', 'Also popular, better win', 'Popular',
     ])
   })
+
+  it('falls back to raw win rate for snapshots without strength', () => {
+    const decks = [
+      { name: 'Lower', playShare: 0.2, winRate: 0.45 },
+      { name: 'Higher', playShare: 0.1, winRate: 0.55 },
+    ]
+    expect(sortMetaDecks(decks, 'strength').map(d => d.name)).toEqual(['Higher', 'Lower'])
+  })
+
 })

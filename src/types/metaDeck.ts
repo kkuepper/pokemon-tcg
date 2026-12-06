@@ -50,6 +50,17 @@ export interface MetaDeck {
   consistencySample: number
   matchups: MetaDeckMatchups
   meetsSampleGate: boolean
+  /**
+   * Expected win rate against the window's field for an average pilot, with
+   * pilot skill, pairings and luck modelled out (scripts/deckStrength.js).
+   * Absent in snapshots from before it existed.
+   */
+  strength?: number | null
+  /** Likely range of `strength` (payload.strengthInterval of bootstrap refits). */
+  strengthLow?: number | null
+  strengthHigh?: number | null
+  /** 1 = strongest, among decks passing the sample gate. */
+  strengthRank?: number
   /** Deck page slug when the archetype has a page (scripts/deckPages.js). */
   slug?: string
 }
@@ -64,6 +75,14 @@ export interface MetaDecksPayload {
   rankMinEntries?: number
   totalDeckEntries: number
   totalMatches?: number
+  /** Share of bootstrap refits inside strengthLow…strengthHigh (0.8). */
+  strengthInterval?: number
+  /** Bootstrap refits behind strengthLow…strengthHigh. */
+  strengthRuns?: number
+  /** Decks with a strengthRank. */
+  strengthRanked?: number
+  /** What strength was fitted on: this window plus older cached weeks (scripts/matchHistory.js). */
+  strengthHistory?: { days: number; halfLifeDays: number | null; tournaments: number; matches: number; missing: number }
   refreshFailedAt?: string
   source?: string
   docs?: string
@@ -79,7 +98,8 @@ export interface MetaDeckKeyCard extends Omit<MetaCardRef, 'cardId'> {
 /** One deck as the collapsed list shows it (scripts/metaDeckSummary.js). */
 export type MetaDeckListItem = Pick<
   MetaDeck,
-  'id' | 'name' | 'playShare' | 'winRate' | 'games' | 'deckEntries' | 'consistencyScore' | 'brickRiskScore' | 'consistencySample' | 'meetsSampleGate'
+  | 'id' | 'name' | 'playShare' | 'winRate' | 'games' | 'deckEntries' | 'consistencyScore' | 'brickRiskScore' | 'consistencySample' | 'meetsSampleGate'
+  | 'strength' | 'strengthLow' | 'strengthHigh' | 'strengthRank'
 > & {
   highlightCards: MetaDeckKeyCard[]
   /** Deck page slug (/meta-decks/<slug>); only decks with a page have one. */

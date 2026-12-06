@@ -8,7 +8,6 @@ import {
   cachedSim,
   deckCost,
   liveFreeCards,
-  shopOnly,
   type DeckSimResult,
   type FreeCardEntry,
   type FreeCardsData,
@@ -44,30 +43,49 @@ export function roundPacks(n: number): number {
   return Math.round(n / 10) * 10
 }
 
-export type MetaSort = 'meta' | 'cost'
+export type MetaSort = 'strength' | 'played' | 'cost'
 
-/** Current meta: play share, then win rate, then name. */
-export function compareByMeta(
-  a: { playShare: number | null; winRate: number | null; name: string },
-  b: { playShare: number | null; winRate: number | null; name: string },
-): number {
+type Sortable = {
+  playShare: number | null
+  winRate: number | null
+  name: string
+  strength?: number | null
+}
+
+const byName = (a: Sortable, b: Sortable) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+
+/** Most played: play share, then win rate, then name. */
+export function compareByPlayShare(a: Sortable, b: Sortable): number {
   const share = (b.playShare ?? 0) - (a.playShare ?? 0)
   if (share !== 0) return share
   const win = (b.winRate ?? 0) - (a.winRate ?? 0)
   if (win !== 0) return win
-  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+  return byName(a, b)
 }
 
 /**
- * "Current meta" (default): play share, then win rate.
- * "Cheapest to build": true F2P P50 packs, then the same meta tie-break.
+ * Strongest: luck-adjusted strength, then play share. A snapshot from before
+ * strength existed has none: raw win rate stands in.
  */
-export function sortMetaDecks<T extends { playShare: number | null; winRate: number | null; name: string }>(
+export function compareByStrength(a: Sortable, b: Sortable): number {
+  const sa = a.strength ?? a.winRate ?? 0
+  const sb = b.strength ?? b.winRate ?? 0
+  if (sa !== sb) return sb - sa
+  return compareByPlayShare(a, b)
+}
+
+/**
+ * "Strongest" (default): strength, then play share.
+ * "Most played": play share, then win rate.
+ * "Cheapest to build": true F2P P50 packs, then strength.
+ */
+export function sortMetaDecks<T extends Sortable>(
   decks: readonly T[],
   mode: MetaSort,
   packsOf?: (deck: T) => number | undefined,
 ): T[] {
   return [...decks].sort((a, b) => {
+    if (mode === 'played') return compareByPlayShare(a, b)
     if (mode === 'cost' && packsOf) {
       const pa = packsOf(a)
       const pb = packsOf(b)
@@ -75,16 +93,15 @@ export function sortMetaDecks<T extends { playShare: number | null; winRate: num
       const fb = pb != null && isFinite(pb) ? pb : Number.POSITIVE_INFINITY
       if (fa !== fb) return fa - fb
     }
-    return compareByMeta(a, b)
+    return compareByStrength(a, b)
   })
 }
 
 /**
- * The simulated cost of every deck at `now`, with and without the live free
- * cards (shop cards always free), keyed by simulation key. The build stores it
- * in meta-decks-summary.json (costCache), so the page never runs the Monte
- * Carlo for its first render; a later "now" or a collection only simulates
- * what changed, with the same seeds.
+ * The simulated cost of every deck at `now`, after the live free cards,
+ * keyed by simulation key. The build stores it in meta-decks-summary.json
+ * (costCache), so the page never runs the Monte Carlo for its first render; a
+ * later "now" or a collection only simulates what changed, with the same seeds.
  */
 export function precomputeCosts(
   summary: Pick<MetaDeckSummary, 'decks' | 'costTable'>,
@@ -97,10 +114,8 @@ export function precomputeCosts(
   const live = liveFreeCards(free, now)
   for (const deck of summary.decks) {
     if (!deck.buildList?.length) continue
-    for (const f of [live, shopOnly(live)]) {
-      const cost = deckCost(deck.buildList, table, { free: f })
-      out[cost.simKey] = cachedSim(cost.simKey)!
-    }
+    const cost = deckCost(deck.buildList, table, { free: live })
+    out[cost.simKey] = cachedSim(cost.simKey)!
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)))
 }

@@ -1,8 +1,9 @@
-// Meta decks list data: the part of public/meta-decks.json the collapsed deck
-// list shows, plus links from each deck's key cards to their odds pages.
-// The full file (≈450 KB: every card in every list, matchups) is only needed
-// when a deck is expanded. This summary is what the prerender renders and
-// inlines into /meta-decks, and what the page fetches on client navigation.
+// Meta decks list data: the part of public/meta-decks.json the deck list
+// shows, plus links from each deck's key cards to their odds pages.
+// The page never loads the full file (≈450 KB: every card in every list,
+// matchups); a deck's details are on its own page (public/deck-pages/). This
+// summary is what the prerender renders and inlines into /meta-decks, and
+// what the page fetches on client navigation.
 //
 //   node scripts/metaDeckSummary.js   public/meta-decks.json + public/cards.json
 //                                     → public/meta-decks-summary.json
@@ -14,11 +15,11 @@ import { cardToSlug, uniqueCards } from './seoMeta.js'
 
 const HEADER_FIELDS = [
   'game', 'fetchedAt', 'tournamentCount', 'sampleWindowDays', 'sampleWindowStart', 'rankMinGames',
-  'rankMinEntries', 'totalDeckEntries', 'totalMatches', 'refreshFailedAt', 'source', 'error',
+  'rankMinEntries', 'totalDeckEntries', 'totalMatches', 'strengthInterval', 'strengthRuns', 'strengthRanked', 'strengthHistory', 'refreshFailedAt', 'source', 'error',
 ]
 const DECK_FIELDS = [
   'id', 'slug', 'name', 'playShare', 'winRate', 'games', 'deckEntries', 'consistencyScore', 'brickRiskScore',
-  'consistencySample', 'meetsSampleGate',
+  'consistencySample', 'meetsSampleGate', 'strength', 'strengthLow', 'strengthHigh', 'strengthRank',
 ]
 
 /** A card is in a deck's core list when at least this share of lists runs it. */

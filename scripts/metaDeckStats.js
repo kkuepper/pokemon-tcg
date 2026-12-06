@@ -1,6 +1,11 @@
 /**
  * Aggregate Limitless POCKET tournament standings + pairings into meta deck stats.
  *
+ * Strength (scripts/deckStrength.js, docs/deck-strength.md): expected win
+ * rate against this window's field for an average pilot, with pilot skill,
+ * pairings and luck modelled out; strengthLow/High are its likely range and
+ * strengthRank its place among the decks that pass the sample gate.
+ *
  * Consistency / brick-risk proxy (no mulligan data in the API):
  * For each deck archetype, collect every player-tournament match win rate
  * (wins / (wins + losses + ties)) where they played at least MIN_GAMES rounds.
@@ -10,6 +15,9 @@
  *
  * Ranked list gate (default): MIN_RANK_GAMES match results and MIN_RANK_ENTRIES lists.
  */
+
+import { BOOTSTRAP_RUNS, deckStrengths, recordMatches, STRENGTH_INTERVAL, strengthMatches } from './deckStrength.js'
+import { isStandardFormat } from './matchHistory.js'
 
 export const MIN_GAMES_FOR_CONSISTENCY = 3
 export const CONSISTENCY_STDDEV_CAP = 0.25
@@ -104,9 +112,7 @@ function toCardRef(card) {
  */
 export function selectTournamentsInWindow(tournaments, now = new Date()) {
   const cutoff = windowCutoff(now, SAMPLE_WINDOW_DAYS)
-  return tournaments.filter(
-    (t) => t.format !== 'CUSTOM' && new Date(t.date) >= cutoff,
-  )
+  return tournaments.filter((t) => isStandardFormat(t) && new Date(t.date) >= cutoff)
 }
 
 /** @param {Date} now @param {number} days */
@@ -139,8 +145,13 @@ export function sortDecksForDisplay(decks) {
  * @param {PairingEntry[]} pairings
  * @param {Record<string, unknown>} meta
  * @param {CardIndex | null} [cardIndex]
+ * @param {{
+ *   strengthRuns?: number,  bootstrap runs for the strength range (tests use fewer)
+ *   history?: Array<object>,  older tournaments' records for strength (scripts/matchHistory.js)
+ *   now?: Date,             recency weights count from here (default meta.fetchedAt)
+ * }} [opts]
  */
-export function aggregateMetaDecks(standings, pairings, meta, cardIndex = null) {
+export function aggregateMetaDecks(standings, pairings, meta, cardIndex = null, opts = {}) {
   /** @type {Map<string, DeckAgg>} */
   const decks = new Map()
 
@@ -211,6 +222,9 @@ export function aggregateMetaDecks(standings, pairings, meta, cardIndex = null) 
     }
   })
 
+  const now = opts.now ?? (meta.fetchedAt ? new Date(String(meta.fetchedAt)) : null)
+  const rankedCount = addStrengths(deckList, [...strengthMatches(pairings, { now }), ...recordMatches(opts.history ?? [], { now })], opts.strengthRuns)
+
   return {
     ...meta,
     sampleWindowDays: SAMPLE_WINDOW_DAYS,
@@ -218,8 +232,33 @@ export function aggregateMetaDecks(standings, pairings, meta, cardIndex = null) 
     rankMinEntries: MIN_RANK_ENTRIES,
     totalDeckEntries: totalDecks,
     totalMatches,
+    strengthInterval: STRENGTH_INTERVAL,
+    strengthRuns: opts.strengthRuns ?? BOOTSTRAP_RUNS,
+    strengthRanked: rankedCount,
     decks: sortDecksForDisplay(deckList),
   }
+}
+
+/**
+ * Adds strength, strengthLow, strengthHigh to every deck and strengthRank
+ * (1 = strongest) to those passing the sample gate. Returns how many are ranked.
+ * @param {Array<{ id: string, name: string, games: number, meetsSampleGate: boolean }>} deckList
+ */
+function addStrengths(deckList, matches, runs) {
+  const strengths = deckStrengths(matches, new Map(deckList.map((d) => [d.id, d.games])), runs == null ? {} : { runs })
+  for (const d of deckList) {
+    const s = strengths.get(d.id)
+    d.strength = s?.strength ?? null
+    d.strengthLow = s?.low ?? null
+    d.strengthHigh = s?.high ?? null
+  }
+  const ranked = deckList
+    .filter((d) => d.meetsSampleGate && d.strength != null)
+    .sort((a, b) => b.strength - a.strength || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  ranked.forEach((d, i) => {
+    d.strengthRank = i + 1
+  })
+  return ranked.length
 }
 
 /** @typedef {{ id: string, name: string, icons: string[], deckCount: number, wins: number, losses: number, ties: number, playerRates: number[], cards: Map<string, CardAgg> }} DeckAgg */

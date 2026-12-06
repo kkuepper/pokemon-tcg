@@ -4,3 +4,4 @@ dist
 *.local
 .env
 public/images/cards
+.cache

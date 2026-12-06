@@ -9,6 +9,9 @@ export const META_DECK_CLICK_TRACKER = 'meta_deck_click_tracker'
 export const META_DECK_CLICK_CARD = 'meta_deck_click_card'
 export const META_DECK_CLICK_LIMITLESS = 'meta_deck_click_limitless'
 export const META_SORT_COST = 'meta_sort_cost'
+export const META_SORT_PLAYED = 'meta_sort_played'
+/** /meta-decks: a deck row was clicked through to its deck page. */
+export const META_DECK_OPEN = 'meta_deck_open'
 /** Deck page: a deck-code QR was on screen (once per page view). */
 export const META_DECK_QR_VIEW = 'meta_deck_qr_view'
 export const META_DECK_QR_SAVE = 'meta_deck_qr_save'
@@ -24,6 +27,8 @@ export const META_DECK_EVENT_NAMES = [
   META_DECK_CLICK_CARD,
   META_DECK_CLICK_LIMITLESS,
   META_SORT_COST,
+  META_SORT_PLAYED,
+  META_DECK_OPEN,
   META_DECK_QR_VIEW,
   META_DECK_QR_SAVE,
   META_DECK_VARIANT_OPEN,

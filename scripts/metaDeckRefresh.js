@@ -37,6 +37,19 @@ import {
   windowCutoff,
 } from './metaDeckStats.js'
 import { buildCardResolver, buildDeckPages, dragonEnergyByEntity } from './deckPages.js'
+import {
+  compactTournament,
+  HISTORY_BACKFILL_MAX_REQUESTS,
+  HISTORY_DAYS,
+  HISTORY_MAX_REQUESTS,
+  HISTORY_HALF_LIFE_DAYS,
+  isSettled,
+  isStandardFormat,
+  loadHistory,
+  pruneHistoryCache,
+  unfamiliarFormats,
+  writeHistoryRecord,
+} from './matchHistory.js'
 import { loadFingerprints } from './metaDeckSummary.js'
 import { validateSnapshot, writeSnapshot } from './metaSnapshot.js'
 
@@ -67,7 +80,22 @@ export function refreshPaths(root) {
     dbCards: resolve(dbDir, 'cards.json'),
     dbExtra: resolve(dbDir, 'cards.extra.json'),
     dragonEnergy: resolve(root, 'src/data/dragonEnergy.json'),
+    /** Finished tournaments for deck strength (scripts/matchHistory.js); not committed. */
+    historyCache: resolve(root, '.cache/limitless-history'),
   }
+}
+
+/**
+ * Days back to the oldest tournament strength learned from, at most
+ * HISTORY_DAYS: what the page claims, so a cold cache isn't shown as five weeks.
+ */
+export function historySpanDays(tournaments, now) {
+  let oldest = now.getTime()
+  for (const t of tournaments) {
+    const d = Date.parse(t.date)
+    if (d < oldest) oldest = d
+  }
+  return Math.min(HISTORY_DAYS, Math.max(1, Math.ceil((now.getTime() - oldest) / 86400e3)))
 }
 
 function readJsonOrNull(path) {
@@ -78,28 +106,30 @@ function readJsonOrNull(path) {
   }
 }
 
-function shouldIncludeTournament(t) {
-  return t?.format !== 'CUSTOM'
-}
-
 /**
- * The eligible tournaments in the sample window (list requests only).
+ * The eligible (standard format) tournaments in the sample window, and the
+ * older ones within `historyDays` for deck strength (list requests only).
  * Throws on a failed request or a malformed list page.
  */
-export async function fetchTournamentList(fetchJson, { now = new Date(), maxListPages = 30 } = {}) {
+export async function fetchTournamentList(fetchJson, { now = new Date(), maxListPages = 30, historyDays = 0 } = {}) {
   const cutoff = windowCutoff(now, SAMPLE_WINDOW_DAYS)
+  const historyCutoff = windowCutoff(now, Math.max(SAMPLE_WINDOW_DAYS, historyDays))
   const tournaments = []
+  const older = []
   for (let page = 1; page <= maxListPages; page++) {
     const list = await fetchJson(`/tournaments?game=${GAME}&limit=50&page=${page}`)
     if (!Array.isArray(list)) throw new Error(`tournament list page ${page} is not an array`)
     if (list.length === 0) break
     for (const t of list) {
       if (!t?.id || !t?.date) throw new Error(`tournament list page ${page} has an entry without id/date`)
-      if (shouldIncludeTournament(t) && new Date(t.date) >= cutoff) tournaments.push(t)
+      if (!isStandardFormat(t)) continue
+      const date = new Date(t.date)
+      if (date >= cutoff) tournaments.push(t)
+      else if (date >= historyCutoff) older.push(t)
     }
-    if (new Date(list[list.length - 1].date) < cutoff) break
+    if (new Date(list[list.length - 1].date) < historyCutoff) break
   }
-  return { tournaments, windowStart: cutoff.toISOString() }
+  return { tournaments, older, windowStart: cutoff.toISOString() }
 }
 
 /**
@@ -110,6 +140,7 @@ export async function fetchTournamentList(fetchJson, { now = new Date(), maxList
 export async function fetchTournamentDetails(fetchJson, tournaments) {
   const standings = []
   const pairings = []
+  const records = []
   for (const [i, t] of tournaments.entries()) {
     const where = `tournament ${t.id} (${i + 1} of ${tournaments.length})`
     let s
@@ -123,9 +154,10 @@ export async function fetchTournamentDetails(fetchJson, tournaments) {
     if (!Array.isArray(s)) throw new Error(`${where}: standings are not an array`)
     if (!Array.isArray(p)) throw new Error(`${where}: pairings are not an array`)
     standings.push(...s)
-    pairings.push(...enrichPairingsWithDecks(p, playerDeckMapFromStandings(s)))
+    pairings.push(...enrichPairingsWithDecks(p, playerDeckMapFromStandings(s)).map((x) => ({ ...x, _date: t.date, _tournament: t.id })))
+    records.push(compactTournament(t, s, p))
   }
-  return { standings, pairings }
+  return { standings, pairings, records }
 }
 
 /**
@@ -136,6 +168,7 @@ export async function fetchTournamentDetails(fetchJson, tournaments) {
  *   maxListPages?: number,
  *   minTournaments?: number,   0 disables the "too few" check; zero tournaments always fails
  *   budgetMs?: number,         wall-clock budget for the whole refresh
+ *   historyBackfill?: boolean, fill the match history cache even if that means rate-limit waits
  *   clock?: () => number,      ms timestamp source (tests)
  *   log?: (msg: string) => void,
  * }} opts
@@ -148,6 +181,7 @@ export async function refreshMetaDecks({
   maxListPages = 30,
   minTournaments = MIN_TOURNAMENTS,
   budgetMs = REFRESH_BUDGET_MS,
+  historyBackfill = false,
   clock = Date.now,
   log = console.log,
 }) {
@@ -177,9 +211,13 @@ export async function refreshMetaDecks({
 
   let list
   try {
-    list = await withinBudget(fetchTournamentList(budgetedFetchJson, { now, maxListPages }))
+    list = await withinBudget(fetchTournamentList(budgetedFetchJson, { now, maxListPages, historyDays: HISTORY_DAYS }))
   } catch (err) {
     return fetchFailed(err)
+  }
+  const odd = unfamiliarFormats([...list.tournaments, ...(list.older ?? [])])
+  if (odd.length > 0) {
+    log(`Counting tournament format${odd.length === 1 ? '' : 's'} ${odd.join(', ')} as standard play (scripts/matchHistory.js NON_STANDARD_FORMATS lists the ones left out)`)
   }
   // Sanity gate on the list itself, before any standings/pairings requests.
   const found = list.tournaments.length
@@ -196,6 +234,43 @@ export async function refreshMetaDecks({
     data = { ...list, ...(await withinBudget(fetchTournamentDetails(budgetedFetchJson, list.tournaments))) }
   } catch (err) {
     return fetchFailed(err)
+  }
+
+  // Deck strength also learns from older weeks (scripts/matchHistory.js): keep
+  // this window's finished tournaments for later runs, then load the older
+  // ones, fetching missing ones only with free request capacity. Best effort.
+  const cacheDir = paths.historyCache ?? null
+  if (cacheDir) {
+    data.tournaments.forEach((t, i) => {
+      if (!isSettled(t, now)) return
+      try {
+        writeHistoryRecord(cacheDir, { ...data.records[i], labeledAt: now.toISOString() })
+      } catch (err) {
+        log(`Match history: could not cache ${t.id} (${err instanceof Error ? err.message : String(err)})`)
+      }
+    })
+  }
+  let history = { records: [], fetched: 0, missing: 0, relabeled: 0 }
+  try {
+    history = await loadHistory({
+      fetchJson: budgetedFetchJson,
+      available: !historyBackfill && typeof fetchJson.available === 'function' ? fetchJson.available : undefined,
+      maxRequests: historyBackfill ? HISTORY_BACKFILL_MAX_REQUESTS : HISTORY_MAX_REQUESTS,
+      older: list.older ?? [],
+      cacheDir,
+      now,
+      stop: () => clock() - started > budgetMs * 0.75,
+      log,
+    })
+  } catch (err) {
+    log(`Match history unavailable (${err instanceof Error ? err.message : String(err)}); strength uses this window only`)
+  }
+  if (cacheDir) {
+    try {
+      pruneHistoryCache(cacheDir, now)
+    } catch {
+      // A cache that can't be pruned is only bigger.
+    }
   }
 
   let siteCards
@@ -215,7 +290,15 @@ export async function refreshMetaDecks({
         docs: 'https://docs.limitlesstcg.com/developer/tournaments',
       },
       buildCardIndex(siteCards),
+      { history: history.records, now },
     )
+    payload.strengthHistory = {
+      days: historySpanDays([...data.tournaments, ...history.records], now),
+      halfLifeDays: HISTORY_HALF_LIFE_DAYS,
+      tournaments: data.tournaments.length + history.records.length,
+      matches: data.records.reduce((n, r) => n + r.matches.length, 0) + history.records.reduce((n, r) => n + r.matches.length, 0),
+      missing: history.missing,
+    }
     if (payload.decks.length === 0) return fail('tournament data loaded but no categorized decks were found')
     const resolver = buildCardResolver({
       dbCards: JSON.parse(readFileSync(paths.dbCards, 'utf-8')),
@@ -256,6 +339,11 @@ export async function refreshMetaDecks({
   )
   log(
     `Wrote public/meta-decks.json — ${payload.decks.length} decks from ${data.tournaments.length} tournaments in ${SAMPLE_WINDOW_DAYS}d window (${payload.totalDeckEntries} entries)`,
+  )
+  const sh = payload.strengthHistory
+  log(
+    `Strength from ${sh.matches} matches in ${sh.tournaments} tournaments over ${sh.days}d (${history.records.length} older from the history cache, ` +
+      `${history.fetched} fetched for it, ${history.missing} not cached yet, ${history.relabeled} with refreshed deck labels)`,
   )
   return { ok: true, decks: payload.decks.length, pages: pages.size, tournaments: data.tournaments.length }
 }
