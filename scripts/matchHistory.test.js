@@ -78,7 +78,7 @@ describe('compact records and the cache', () => {
   it('keeps decided matches with hashed players and their decks', () => {
     const r = compactTournament(T('t1', '2026-11-20T10:00:00Z'), standings, pairings)
     expect(r).toEqual({
-      v: 1,
+      v: 2,
       id: 't1',
       date: '2026-11-20T10:00:00Z',
       matches: [
@@ -102,14 +102,17 @@ describe('compact records and the cache', () => {
 
   it('prunes records more than a week older than the window, unusable files and leftover .tmp files', () => {
     const now = new Date('2026-12-05T00:00:00Z')
-    writeHistoryRecord(dir, { v: 1, id: 'keep', date: '2026-10-25T00:00:00Z', matches: [] })
-    writeHistoryRecord(dir, { v: 1, id: 'drop', date: '2026-10-20T00:00:00Z', matches: [] })
+    writeHistoryRecord(dir, { v: 2, id: 'keep', date: '2026-10-25T00:00:00Z', matches: [] })
+    writeHistoryRecord(dir, { v: 2, id: 'drop', date: '2026-10-20T00:00:00Z', matches: [] })
+    // Version 1 is still good with deck labels; without any it is a multi-deck event to fetch again.
+    writeHistoryRecord(dir, { v: 1, id: 'labeled', date: '2026-11-20T00:00:00Z', matches: [['x', 'y', 'fire', null, 1]] })
+    writeHistoryRecord(dir, { v: 1, id: 'unlabeled', date: '2026-11-20T00:00:00Z', matches: [['x', 'y', null, null, 1]] })
     writeFileSync(join(dir, 'broken.json'), '{nope')
     writeFileSync(join(dir, 'old.json'), JSON.stringify({ v: 0, id: 'old', date: '2026-11-01T00:00:00Z', matches: [] }))
     writeFileSync(join(dir, 'half.json.tmp'), '{"v":1')
     writeFileSync(join(dir, 'notes.txt'), 'not ours to judge')
-    expect(pruneHistoryCache(dir, now, 35)).toBe(4)
-    expect(readdirSync(dir).sort()).toEqual(['keep.json', 'notes.txt'])
+    expect(pruneHistoryCache(dir, now, 35)).toBe(5)
+    expect(readdirSync(dir).sort()).toEqual(['keep.json', 'labeled.json', 'notes.txt'])
     expect(pruneHistoryCache(join(dir, 'missing'), now)).toBe(0)
   })
 
@@ -126,6 +129,33 @@ describe('compact records and the cache', () => {
     })
     // Standings that label far fewer players are an incomplete response, not a rename.
     expect(relabelRecord(r, [], '2026-12-01T00:00:00Z')).toBeNull()
+  })
+
+  it('keeps multi-deck events game by game, with the deck slot each player used', () => {
+    const multi = [
+      { player: 'ann', decks: { 1: { id: 'fire' }, 2: { id: 'water' } } },
+      { player: 'bob', decks: { 1: { id: 'grass' }, 2: { id: 'fire' } } },
+    ]
+    const games = [
+      { player1: 'ann', player2: 'bob', winner: 'ann', games: { 1: { p1deck: '1', p2deck: '2', winner: 'ann' }, 2: { p1deck: '2', p2deck: '1', winner: 'bob' }, 3: { p1deck: '1', p2deck: '1', winner: 'ann' } } },
+      { player1: 'bob', player2: 'ann', winner: 'bob', games: {} },
+    ]
+    const [a, b] = [playerKey('ann'), playerKey('bob')]
+    const r = compactTournament(T('m1', '2026-11-20T10:00:00Z'), multi, games)
+    expect(r.matches).toEqual([
+      [a, b, 'fire', 'fire', 1, '1', '2'],
+      [a, b, 'water', 'grass', 0, '2', '1'],
+      [a, b, 'fire', 'grass', 1, '1', '1'],
+      [b, a, null, null, 1],
+    ])
+    // Relabeling reads each game's deck by its slot; a match without slots stays unlabeled.
+    const renamed = multi.map((s) => (s.player === 'ann' ? { ...s, decks: { ...s.decks, 2: { id: 'water-v2' } } } : s))
+    expect(relabelRecord(r, renamed, '2026-12-01T00:00:00Z').matches).toEqual([
+      [a, b, 'fire', 'fire', 1, '1', '2'],
+      [a, b, 'water-v2', 'grass', 0, '2', '1'],
+      [a, b, 'fire', 'grass', 1, '1', '1'],
+      [b, a, null, null, 1],
+    ])
   })
 
   it('never writes outside the cache directory', () => {
@@ -196,6 +226,17 @@ describe('loadHistory', () => {
     expect(byId.get('d').matches[0][2]).toBe('fire-v2')
     expect(byId.get('c').matches[0][2]).toBe('fire')
     expect(readHistoryCache(dir).get('d')).toMatchObject({ labeledAt: later.toISOString() })
+  })
+
+  it('fetches again a version 1 record without deck labels (a multi-deck event cached before games were kept)', async () => {
+    writeHistoryRecord(dir, { v: 1, id: 'b', date: older[1].date, matches: [[playerKey('ann'), playerKey('bob'), null, null, 1]] })
+    writeHistoryRecord(dir, { v: 1, id: 'c', date: older[2].date, labeledAt: now.toISOString(), matches: [[playerKey('ann'), playerKey('bob'), 'fire', 'water', 1]] })
+    const { fetchJson, calls } = fakeApi()
+    const h = await loadHistory({ fetchJson, older: older.slice(1, 3), cacheDir: dir, now })
+    expect(calls).toEqual(['/tournaments/b/standings', '/tournaments/b/pairings'])
+    expect(h).toMatchObject({ fetched: 1, missing: 0 })
+    expect(readHistoryCache(dir).get('b')).toMatchObject({ v: 2 })
+    expect(readHistoryCache(dir).get('c')).toMatchObject({ v: 1 })
   })
 
   it('stops when the refresh says time is short', async () => {

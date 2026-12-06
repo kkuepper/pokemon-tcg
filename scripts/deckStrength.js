@@ -71,7 +71,7 @@ function weightAt(date, now, halfLife) {
 }
 
 /**
- * Matches from enriched Limitless pairings (metaDeckStats.enrichPairingsWithDecks,
+ * Matches from enriched Limitless pairings (multiDeck.tournamentResults,
  * `_date` and `_tournament` from the refresh). Byes and unreported results are skipped.
  * @param {Array<{ player1?: string, player2?: string, winner?: string | number, _deck1?: string, _deck2?: string, _date?: string, _tournament?: string }>} pairings
  * @param {{ now?: Date | null, halfLife?: number }} [opts]

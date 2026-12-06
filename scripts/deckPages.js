@@ -186,8 +186,8 @@ function cardEntry(card) {
 }
 
 /**
- * @param standings  every standings row of the window (with decklists)
- * @param pairings   every pairing, enriched with _deck1/_deck2 (metaDeckStats.enrichPairingsWithDecks)
+ * @param standings  every standings row of the window (with decklists; one row per registered deck in multi-deck events)
+ * @param pairings   every pairing, with _deck1/_deck2 (multiDeck.tournamentResults; one per game in multi-deck events)
  * @param payload    the aggregated meta-decks.json (deck order, highlight cards, sample gate)
  * @returns {{ index: object, pages: Map<string, object>, slugs: Map<string, string> }}
  */

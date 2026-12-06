@@ -291,7 +291,7 @@ const SOURCES = [
           Ranked when ≥{{ rankMinGames }} games &amp; ≥{{ rankMinEntries }} lists ·
           Updated {{ formatFetched(payload.fetchedAt) }}
           <template v-if="strengthHistory">
-            <br />Strength from {{ strengthHistory.matches.toLocaleString('en-US') }} matches in {{ strengthHistory.tournaments }} tournaments over {{ strengthHistory.span }}
+            <br />Strength from {{ strengthHistory.matches.toLocaleString('en-US') }} results in {{ strengthHistory.tournaments }} tournaments over {{ strengthHistory.span }}
           </template>
         </p>
         <div
@@ -325,7 +325,8 @@ const SOURCES = [
               <strong>The model.</strong> We fit one model to every match: each result depends on both decks, both players'
               skill (players who enter several events are tracked across them), and how those two decks match up. Every effect
               starts at average and only moves as far as the games back it up, so a 3–0 start barely counts and one star player
-              can't carry a deck.
+              can't carry a deck. In multi-deck events, where every player brings two decks and picks one for each game, each
+              game counts for the deck it was played with.
             </p>
             <p v-if="strengthHistory">
               <strong>More than one week.</strong> One week is too little to tell most decks apart, so strength also learns
