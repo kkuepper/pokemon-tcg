@@ -580,8 +580,8 @@ describe('committed snapshot (scripts/retiredState.seed.json)', () => {
     expect(SEED_STATE_PATH).not.toMatch(/public[\\/]deck-pages/)
     const raw = JSON.parse(readFileSync(SEED_STATE_PATH, 'utf8'))
     expect(parseRetiredState(raw).decks).toHaveLength(raw.decks.length)
-    // Covers the hand-kept seed list too.
-    for (const s of SEED_SLUGS) expect(SEED_STATE.decks.map((d) => d.slug)).toContain(s)
+    // The seed list is derived from it.
+    expect(SEED_SLUGS).toEqual(SEED_STATE.decks.map((d) => d.slug))
     const plan = await planRetiredPages({ cards: CARDS, liveDecks: [], seed: [], fetchState: async () => ({ retired: null, retiredStatus: 'missing' }), warn: () => {} })
     const slugs = JSON.parse(plan.stateJson).decks.map((d) => d.slug)
     for (const d of SEED_STATE.decks) expect(slugs).toContain(d.slug)
@@ -641,6 +641,39 @@ describe(`the ${RETIRED_CAP}-entry cap`, () => {
 })
 
 describe('committed seed list', () => {
+  // The published deck-pages/index.json can't be fetched in a unit test, so
+  // scripts/fixtures/liveDeckIndex.json is a copy of its slugs (refreshed with
+  // the seed). The committed public/deck-pages/index.json is usually older:
+  // the weekly cron deploys newer data without committing it.
+  const LIVE_INDEX = JSON.parse(readFileSync(new URL('./fixtures/liveDeckIndex.json', import.meta.url), 'utf8'))
+  const slugSet = (index) => new Set(index.decks.map((d) => d.slug))
+
+  it('lists no deck that is live on the published site (fixture of its index.json)', () => {
+    expect(LIVE_INDEX.decks.length).toBeGreaterThan(0)
+    const live = slugSet(LIVE_INDEX)
+    expect(SEED_SLUGS.filter((s) => live.has(s))).toEqual([])
+    expect(SEED_STATE.live).toEqual([])
+  })
+
+  it('lists no deck of the committed index, unless the newer published snapshot has retired it', () => {
+    const committed = slugSet(DECK_INDEX)
+    const overlap = SEED_SLUGS.filter((s) => committed.has(s))
+    if (Date.parse(DECK_INDEX.fetchedAt) >= Date.parse(LIVE_INDEX.fetchedAt)) {
+      // The committed data is the newest the repo knows: no overlap at all.
+      expect(overlap).toEqual([])
+    } else {
+      // Committed data older than the site: a deck it still has may have left
+      // since, but only one the published snapshot no longer lists.
+      const live = slugSet(LIVE_INDEX)
+      for (const s of overlap) expect(live.has(s), s).toBe(false)
+    }
+  })
+
+  it('gives every entry a real since date, and no seed-only slugs exist', () => {
+    for (const d of SEED_STATE.decks) expect(d.since, d.slug).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(existsSync(fileURLToPath(new URL('./retiredDeckSlugs.json', import.meta.url)))).toBe(false)
+  })
+
   it('has safe, unique, sorted slugs including the known high-traffic ones', () => {
     expect(SEED_SLUGS.length).toBeGreaterThan(0)
     for (const s of SEED_SLUGS) expect(s).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)

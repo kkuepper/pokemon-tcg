@@ -1,101 +1,69 @@
 {
- "about": "Snapshot of the accumulated retired-URL state (the published deck-pages/retired.json as of 2026-12-10, plus scripts/retiredDeckSlugs.json). Unioned into every build as a floor (scripts/retiredPages.js), so a slug in here is never forgotten even if the published file and the deploy cache are both lost. To refresh it, copy decks and cards from the published https://kkuepper.github.io/pokemon-tcg/deck-pages/retired.json; it only ever needs entries added. Lives in scripts/, not public/deck-pages/, where writeSnapshot deletes files it does not know.",
+ "about": "Deck URLs that are retired on the published site, and the floor of the accumulated retired-URL state: unioned into every build (scripts/retiredPages.js), so a slug in here is never forgotten even if the published deck-pages/retired.json and the deploy cache are both lost. Only slugs that had a /meta-decks/<slug> page once (git history of public/deck-pages/index.json and public/meta-decks.json) and are NOT live on the published site (https://kkuepper.github.io/pokemon-tcg/deck-pages/index.json); scripts/retiredPages.test.js checks this against scripts/fixtures/liveDeckIndex.json. since: the commit date that removed the slug from public/deck-pages/index.json (1bf7edc, 2026-12-06), or, for slugs still in the committed index, the fetchedAt date of the first published snapshot without them (2026-12-07). To refresh, add decks from the published deck-pages/retired.json and update the fixture. Lives in scripts/, not public/deck-pages/, where writeSnapshot deletes files it does not know.",
  "decks": [
   {
    "slug": "entei-ex",
-   "since": null
+   "since": "2026-12-06"
   },
   {
    "slug": "giratina-ex-darkrai-ex",
-   "since": null
+   "since": "2026-12-06"
   },
   {
    "slug": "greninja-ex-mega-greninja-ex",
-   "since": null
+   "since": "2026-12-07"
   },
   {
    "slug": "greninja-giratina-ex",
-   "since": null
+   "since": "2026-12-06"
   },
   {
    "slug": "ho-oh-ex-charizard",
-   "since": null
+   "since": "2026-12-06"
   },
   {
    "slug": "hoopa-ex-greninja",
-   "since": null
+   "since": "2026-12-06"
   },
   {
    "slug": "lopunny-raboot",
-   "since": null
+   "since": "2026-12-06"
   },
   {
    "slug": "mega-blaziken-ex",
-   "since": null
-  },
-  {
-   "slug": "mega-diancie-ex-carbink",
-   "since": "2026-12-10"
+   "since": "2026-12-06"
   },
   {
    "slug": "mega-dragonite-ex-dragonite",
-   "since": null
+   "since": "2026-12-06"
   },
   {
    "slug": "mega-greninja-ex-greninja",
-   "since": null
-  },
-  {
-   "slug": "mega-lucario-ex-greninja",
-   "since": "2026-12-10"
+   "since": "2026-12-07"
   },
   {
    "slug": "mega-manectric-ex-heliolisk",
-   "since": null
-  },
-  {
-   "slug": "mega-mewtwo-x-ex-mew-ex",
-   "since": "2026-12-10"
-  },
-  {
-   "slug": "mega-rayquaza-ex-dragonair",
-   "since": "2026-12-10"
+   "since": "2026-12-06"
   },
   {
    "slug": "mega-skarmory-ex-mantyke",
-   "since": null
+   "since": "2026-12-06"
   },
   {
    "slug": "mega-tyranitar-ex",
-   "since": null
-  },
-  {
-   "slug": "melmetal-mega-skarmory-ex",
-   "since": "2026-12-10"
+   "since": "2026-12-06"
   },
   {
    "slug": "milotic-ex-eevee-ex",
-   "since": null
+   "since": "2026-12-07"
   },
   {
    "slug": "mimikyu-ex-greninja",
-   "since": null
-  },
-  {
-   "slug": "miraidon-ex-magnezone",
-   "since": "2026-12-10"
-  },
-  {
-   "slug": "pikachu-ex-pawmot",
-   "since": "2026-12-10"
-  },
-  {
-   "slug": "umbreon-greninja",
-   "since": "2026-12-10"
+   "since": "2026-12-06"
   },
   {
    "slug": "umbreon-mega-absol-ex",
-   "since": null
+   "since": "2026-12-06"
   }
  ],
  "cards": [],

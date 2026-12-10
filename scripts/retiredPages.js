@@ -20,12 +20,11 @@
 // dist/deck-pages/retired.json, and the next build reads it back. The deploy
 // workflow also keeps a copy of the last successful build's file in
 // actions/cache (RETIRED_STATE_CACHE), and the repo has a snapshot
-// (scripts/retiredState.seed.json) as a floor:
+// (scripts/retiredState.seed.json, its deck slugs = SEED_SLUGS) as a floor:
 //
 //   earlier state = published retired.json ∪ cached copy ∪ committed snapshot
 //                   (whichever are available, mergeRetiredStates)
-//   retired decks = seed (scripts/retiredDeckSlugs.json, from git history)
-//                 ∪ earlier state's decks
+//   retired decks = earlier state's decks
 //                 ∪ (slugs live on the published site − slugs of this build)
 //                 − slugs of this build                (a deck that returns
 //                                                       gets its page back)
@@ -95,7 +94,6 @@ export const MAX_SITEMAP_BYTES = 20 * 1024 * 1024
 const DECK_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const CARD_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+$/
 
-export const SEED_SLUGS = JSON.parse(readFileSync(new URL('./retiredDeckSlugs.json', import.meta.url), 'utf8')).slugs
 /** Committed snapshot of the accumulated state (decks and cards), unioned into every build as a floor. */
 export const SEED_STATE_PATH = fileURLToPath(new URL('./retiredState.seed.json', import.meta.url))
 
@@ -195,6 +193,8 @@ export const SEED_STATE = (() => {
   if (file.status !== 'ok') throw new Error(`retiredPages: ${SEED_STATE_PATH} is ${file.status === 'missing' ? 'missing' : `not usable (${file.error})`}`)
   return file.value
 })()
+/** The snapshot's deck slugs, sorted: the seed list (retired on the published site when committed). */
+export const SEED_SLUGS = SEED_STATE.decks.map((d) => d.slug)
 
 /** The earlier of two `since` values; null (seed, date unknown) only if both are. */
 const earliest = (a, b) => (a && b ? (a < b ? a : b) : a ?? b ?? null)
