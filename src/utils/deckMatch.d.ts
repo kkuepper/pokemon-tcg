@@ -23,3 +23,12 @@ export function bestDeckMatch(
   decks: ReadonlyArray<DeckMatchCandidate>,
   overrides?: Record<string, string>,
 ): string | null
+
+/** `url` plus the visitor's ?query and #hash, merged into any query `url` already has. */
+export function withSearch(url: string, search?: string, hash?: string): string
+
+/** Matched deck page, or `${base}meta-decks?retired=<slug>` when `target` is null. */
+export function deckRedirectTarget(base: string, slug: string, target: string | null): string
+
+/** The ?retired= value /meta-decks may show (a valid deck slug), or null. */
+export function retiredParam(value: unknown): string | null

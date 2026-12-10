@@ -66,7 +66,7 @@
 // LIVE_SITE_URL overrides the site fetched from (as in restoreLiveMeta.js).
 
 import { readFileSync } from 'fs'
-import { bestDeckMatch } from '../src/utils/deckMatch.js'
+import { bestDeckMatch, deckRedirectTarget, withSearch } from '../src/utils/deckMatch.js'
 import { cardToSlug, deckPagePath, pageUrl, SITE_URL, uniqueCards } from './seoMeta.js'
 
 /** Most entries kept per list in retired.json; the oldest go first. */
@@ -347,27 +347,35 @@ function escapeHtml(value) {
 
 /**
  * Standalone page at a retired /meta-decks/<from> URL: canonical, instant meta
- * refresh and location.replace to the target deck (or /meta-decks), plus a
- * visible link. Served with HTTP 200 (GitHub Pages can't send a 301); the
- * canonical is what tells Google where the page went.
+ * refresh and location.replace to the target deck (or /meta-decks?retired=<from>,
+ * which says the deck has retired), plus a visible link. Served with HTTP 200
+ * (GitHub Pages can't send a 301); the canonical, without the ?retired note,
+ * is what tells Google where the page went. The script runs first and keeps
+ * the visitor's ?query (utm_… included) and #hash, which a meta refresh can't;
+ * the meta refresh is the no-JS fallback.
  */
-export function deckRedirectHtml({ to, name }) {
-  const target = pageUrl(to ? deckPagePath(to) : '/meta-decks')
-  const url = escapeHtml(target)
+export function deckRedirectHtml({ from, to, name }) {
+  const canonical = pageUrl(to ? deckPagePath(to) : '/meta-decks')
+  const target = deckRedirectTarget(`${SITE_URL}/`, from, to)
+  const url = escapeHtml(canonical)
+  const refresh = escapeHtml(target)
   const label = escapeHtml(to ? `${name ?? to} deck` : 'the current meta decks')
   const title = escapeHtml(to ? `${name ?? to} Deck — Pokémon TCG Pocket` : 'Pokémon TCG Pocket Meta Decks')
   const js = JSON.stringify(target).replace(/</g, '\\u003c')
+  const merge = String(withSearch)
+  if (/<\/script/i.test(merge)) throw new Error('retiredPages: withSearch cannot be inlined')
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
     <link rel="canonical" href="${url}" />
-    <meta http-equiv="refresh" content="0;url=${url}" />
-    <script>location.replace(${js})</script>
+    <script>location.replace((${merge})(${js}, location.search, location.hash))</script>
+    <meta http-equiv="refresh" content="0;url=${refresh}" />
   </head>
   <body>
-    <p>This deck page has moved: <a href="${url}">${label}</a></p>
+    <p>This deck page has moved: <a href="${refresh}">${label}</a></p>
   </body>
 </html>
 `
@@ -448,7 +456,7 @@ const PLACEHOLDER = 'var deckMatch = null // DECK_MATCH'
 
 /**
  * dist/404.html with src/utils/deckMatch.js inlined in place of the
- * placeholder, as `var deckMatch = { bestDeckMatch }`. The module stays the
+ * placeholder, as `var deckMatch = { bestDeckMatch, deckRedirectTarget, withSearch }`. The module stays the
  * single source: its `export` keywords are dropped and it is wrapped in a
  * function scope.
  */
@@ -459,5 +467,5 @@ export function inlineDeckMatch(html, source) {
   const body = source.replace(/^export (?=function |const )/gm, '')
   if (/^export\b/m.test(body)) throw new Error('retiredPages: deckMatch.js has an export form inlineDeckMatch does not handle')
   const indented = body.trim().split('\n').map((line) => (line ? `        ${line}` : line)).join('\n')
-  return html.replace(PLACEHOLDER, () => `var deckMatch = (function () {\n${indented}\n        return { bestDeckMatch: bestDeckMatch }\n      })()`)
+  return html.replace(PLACEHOLDER, () => `var deckMatch = (function () {\n${indented}\n        return { bestDeckMatch: bestDeckMatch, deckRedirectTarget: deckRedirectTarget, withSearch: withSearch }\n      })()`)
 }

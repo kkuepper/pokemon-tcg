@@ -21,7 +21,8 @@
       }
 
       // Unknown /meta-decks/<slug> (a deck that dropped out of the meta, or a
-      // typo): go to the best-matching live deck page, else /meta-decks.
+      // typo): go to the best-matching live deck page, else
+      // /meta-decks?retired=<slug>, keeping the visitor's ?query and #hash.
       // scripts/prerender.js replaces the next line with src/utils/deckMatch.js
       // (the matcher the build's retired-page redirects use). Without it, or
       // if deck-pages/index.json can't be loaded, the SPA redirect above runs.
@@ -40,7 +41,7 @@
             if (redirected || !index || !Array.isArray(index.decks)) return spaRedirect()
             var target = deckMatch.bestDeckMatch(slug, index.decks)
             redirected = true
-            l.replace(base + 'meta-decks' + (target ? '/' + target : ''))
+            l.replace(deckMatch.withSearch(deckMatch.deckRedirectTarget(base, slug, target), l.search, l.hash))
           })
           .catch(spaRedirect)
       } else {

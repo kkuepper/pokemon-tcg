@@ -143,7 +143,7 @@ const updated = computed(() => formatSnapshotDate(page.value?.fetchedAt))
 const windowRange = computed(() => formatSnapshotRange(page.value?.sampleWindowStart, page.value?.fetchedAt))
 
 // Unknown slug (a deck that dropped out of the meta, or a typo): replace it
-// with the closest live deck page, else /meta-decks — the same matcher as the
+// with the closest live deck page, else /meta-decks?retired=<slug> — the same matcher as the
 // build's retired-page redirects and 404.html (src/utils/deckMatch.js). If the
 // index can't be loaded the not-found message stays.
 const router = useRouter()
@@ -160,7 +160,9 @@ async function redirectUnknownDeck() {
   }
   if (state.value !== 'not-found' || slug.value !== from || !Array.isArray(decks)) return
   const target = bestDeckMatch(from, decks)
-  void router.replace(target ? deckPagePath(target) : '/meta-decks')
+  // Keep the visitor's query (utm_…) and hash; /meta-decks says the deck has retired.
+  if (target) void router.replace({ path: deckPagePath(target), query: route.query, hash: route.hash })
+  else void router.replace({ path: '/meta-decks', query: { ...route.query, retired: from.toLowerCase() }, hash: route.hash })
 }
 watch(state, () => {
   if (mounted.value) void redirectUnknownDeck()

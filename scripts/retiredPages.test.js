@@ -277,21 +277,42 @@ describe('deckRedirectsFor', () => {
 })
 
 describe('deckRedirectHtml', () => {
+  /** Runs the page's script with a fake location; returns the URL it replaces to. */
+  function runRedirect(html, search = '', hash = '') {
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
+    let replaced = null
+    runInNewContext(script, { location: { search, hash, replace: (u) => (replaced = u) } })
+    return replaced
+  }
+
   it('canonical, meta refresh, location.replace and a visible link to the target deck', () => {
     const html = deckRedirectHtml({ from: 'entei-ex', to: 'entei-ex-charizard', name: 'Entei ex Charizard' })
     const url = 'https://kkuepper.github.io/pokemon-tcg/meta-decks/entei-ex-charizard'
     expect(html).toContain(`<link rel="canonical" href="${url}" />`)
     expect(html).toContain(`<meta http-equiv="refresh" content="0;url=${url}" />`)
-    expect(html).toContain(`<script>location.replace("${url}")</script>`)
+    expect(runRedirect(html)).toBe(url)
     expect(html).toContain(`<a href="${url}">Entei ex Charizard deck</a>`)
     expect(html).toContain('<title>Entei ex Charizard Deck — Pokémon TCG Pocket</title>')
+    expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1" />')
     expect(html).not.toMatch(/noindex/)
+    // The script comes before the meta refresh, so it wins and keeps the query.
+    expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('http-equiv="refresh"'))
   })
 
-  it('falls back to /meta-decks', () => {
+  it('keeps the visitor\'s query (utm_…) and hash', () => {
+    const html = deckRedirectHtml({ from: 'entei-ex', to: 'entei-ex-charizard', name: 'Entei ex Charizard' })
+    expect(runRedirect(html, '?utm_source=google&utm_medium=cpc', '#matchups')).toBe(
+      'https://kkuepper.github.io/pokemon-tcg/meta-decks/entei-ex-charizard?utm_source=google&utm_medium=cpc#matchups',
+    )
+    expect(runRedirect(html, '?', '#')).toBe('https://kkuepper.github.io/pokemon-tcg/meta-decks/entei-ex-charizard')
+  })
+
+  it('falls back to /meta-decks?retired=<slug>, canonical without the parameter', () => {
     const html = deckRedirectHtml({ from: 'lopunny-raboot', to: null, name: null })
     expect(html).toContain('<link rel="canonical" href="https://kkuepper.github.io/pokemon-tcg/meta-decks" />')
-    expect(html).toContain('location.replace("https://kkuepper.github.io/pokemon-tcg/meta-decks")')
+    expect(html).toContain('<meta http-equiv="refresh" content="0;url=https://kkuepper.github.io/pokemon-tcg/meta-decks?retired=lopunny-raboot" />')
+    expect(runRedirect(html)).toBe('https://kkuepper.github.io/pokemon-tcg/meta-decks?retired=lopunny-raboot')
+    expect(runRedirect(html, '?utm_source=x', '#top')).toBe('https://kkuepper.github.io/pokemon-tcg/meta-decks?retired=lopunny-raboot&utm_source=x#top')
     expect(html).toContain('>the current meta decks</a>')
   })
 
@@ -525,7 +546,7 @@ describe('404.html deck matcher', () => {
   const source = readFileSync(new URL('../src/utils/deckMatch.js', import.meta.url), 'utf8')
 
   /** Runs the 404 page's script for `path` with a fake location and fetch; resolves with the replaced URL. */
-  function run404(html, path, { index = { decks: LIVE_DECKS }, fetchFails = false } = {}) {
+  function run404(html, path, { index = { decks: LIVE_DECKS }, fetchFails = false, search = '', hash = '' } = {}) {
     const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
     return new Promise((resolveUrl) => {
       const location = {
@@ -533,8 +554,8 @@ describe('404.html deck matcher', () => {
         hostname: 'kkuepper.github.io',
         port: '',
         pathname: path,
-        search: '',
-        hash: '',
+        search,
+        hash,
         replace: (url) => resolveUrl(url),
       }
       const fetch = async () => {
@@ -554,7 +575,16 @@ describe('404.html deck matcher', () => {
     expect(built).not.toContain('// DECK_MATCH')
     expect(await run404(built, '/pokemon-tcg/meta-decks/greninja-giratina-ex')).toBe('/pokemon-tcg/meta-decks/mega-greninja-ex-greninja-ex')
     expect(await run404(built, '/pokemon-tcg/meta-decks/Entei-EX/')).toBe('/pokemon-tcg/meta-decks/entei-ex-charizard')
-    expect(await run404(built, '/pokemon-tcg/meta-decks/lopunny-raboot')).toBe('/pokemon-tcg/meta-decks')
+    expect(await run404(built, '/pokemon-tcg/meta-decks/lopunny-raboot')).toBe('/pokemon-tcg/meta-decks?retired=lopunny-raboot')
+  })
+
+  it('keeps the visitor\'s query and hash', async () => {
+    const built = inlineDeckMatch(page404, source)
+    const opts = { search: '?utm_source=google&ref=a', hash: '#list' }
+    expect(await run404(built, '/pokemon-tcg/meta-decks/entei-ex', opts)).toBe('/pokemon-tcg/meta-decks/entei-ex-charizard?utm_source=google&ref=a#list')
+    expect(await run404(built, '/pokemon-tcg/meta-decks/lopunny-raboot', opts)).toBe('/pokemon-tcg/meta-decks?retired=lopunny-raboot&utm_source=google&ref=a#list')
+    // The plain SPA redirect already carried them.
+    expect(await run404(built, '/pokemon-tcg/tracker', opts)).toBe('https://kkuepper.github.io/pokemon-tcg/?/tracker&utm_source=google~and~ref=a#list')
   })
 
   it('falls through to the SPA redirect when the index cannot be loaded, and for other paths', async () => {

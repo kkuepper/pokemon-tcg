@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestDeckMatch, DECK_MATCH_OVERRIDES, parseDeckPokemon } from './deckMatch.js'
+import { bestDeckMatch, DECK_MATCH_OVERRIDES, deckRedirectTarget, parseDeckPokemon, retiredParam, withSearch } from './deckMatch.js'
 
 // The live deck list on 2026-12-07 (deck-pages/index.json: slug and games).
 const LIVE = [
@@ -128,5 +128,30 @@ describe('bestDeckMatch', () => {
 
   it('is case-insensitive on the requested slug', () => {
     expect(bestDeckMatch('Entei-EX', LIVE)).toBe('entei-ex-charizard')
+  })
+})
+
+describe('redirect URLs', () => {
+  it('withSearch keeps the query and hash, merged into a query the target already has', () => {
+    expect(withSearch('/a', '', '')).toBe('/a')
+    expect(withSearch('/a', '?utm_source=x', '#h')).toBe('/a?utm_source=x#h')
+    expect(withSearch('/a?retired=b', '?utm_source=x&y=1', '')).toBe('/a?retired=b&utm_source=x&y=1')
+    expect(withSearch('/a', '?', '#')).toBe('/a')
+    expect(withSearch('/a', undefined, undefined)).toBe('/a')
+  })
+
+  it('deckRedirectTarget: the deck page, or /meta-decks?retired=<slug> for a valid slug only', () => {
+    expect(deckRedirectTarget('/pokemon-tcg/', 'entei-ex', 'entei-ex-charizard')).toBe('/pokemon-tcg/meta-decks/entei-ex-charizard')
+    expect(deckRedirectTarget('/pokemon-tcg/', 'Lopunny-Raboot', null)).toBe('/pokemon-tcg/meta-decks?retired=lopunny-raboot')
+    expect(deckRedirectTarget('/pokemon-tcg/', 'a--b', null)).toBe('/pokemon-tcg/meta-decks')
+    expect(deckRedirectTarget('/pokemon-tcg/', 'x'.repeat(101), null)).toBe('/pokemon-tcg/meta-decks')
+  })
+
+  it('retiredParam accepts deck slugs only', () => {
+    expect(retiredParam('entei-ex')).toBe('entei-ex')
+    expect(retiredParam(['entei-ex', 'x'])).toBe('entei-ex')
+    for (const bad of ['<script>alert(1)</script>', 'Entei-EX', 'a b', '', '-a', 'a-', null, undefined, 5, 'x'.repeat(101)]) {
+      expect(retiredParam(bad)).toBeNull()
+    }
   })
 })

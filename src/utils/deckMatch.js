@@ -178,3 +178,38 @@ export function bestDeckMatch(slug, decks, overrides = DECK_MATCH_OVERRIDES) {
   return best ? best.slug : null
 }
 
+/**
+ * `url` plus the visitor's query and hash (location.search, location.hash),
+ * so ?utm_… and #… survive a redirect. The query is merged into one `url`
+ * may already have ('/meta-decks?retired=x' + '?utm_source=y').
+ * @param {string} url without a hash
+ * @param {string} [search] '' or '?…'
+ * @param {string} [hash] '' or '#…'
+ */
+export function withSearch(url, search, hash) {
+  const q = typeof search === 'string' && search.length > 1 ? search.slice(1) : ''
+  const h = typeof hash === 'string' && hash.length > 1 ? hash : ''
+  return url + (q ? (url.indexOf('?') < 0 ? '?' : '&') + q : '') + h
+}
+
+const RETIRED_PARAM_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/**
+ * Where a redirect for retired deck `slug` goes: the matched deck page, or
+ * /meta-decks?retired=<slug> (which then says the deck has retired), under
+ * `base` ('/pokemon-tcg/' or a full site URL with a trailing slash).
+ * @param {string} base
+ * @param {string} slug
+ * @param {string | null} target bestDeckMatch's result
+ */
+export function deckRedirectTarget(base, slug, target) {
+  if (target) return base + 'meta-decks/' + target
+  const from = String(slug).toLowerCase()
+  return base + 'meta-decks' + (RETIRED_PARAM_SLUG.test(from) && from.length <= 100 ? '?retired=' + from : '')
+}
+
+/** The ?retired= value /meta-decks may show, or null (not a deck slug: ignore it). */
+export function retiredParam(value) {
+  const v = Array.isArray(value) ? value[0] : value
+  return typeof v === 'string' && v.length <= 100 && RETIRED_PARAM_SLUG.test(v) ? v : null
+}
