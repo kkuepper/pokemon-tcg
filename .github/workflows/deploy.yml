@@ -175,10 +175,11 @@ jobs:
       # Only after a successful build (no always()): a failed build must not
       # cache a partial or shorter state. Saved before the deploy, so a failed
       # Pages deploy still leaves the newest state for the next run. A failed
-      # save only costs the fallback, never the deploy.
+      # copy or save only costs the fallback, never the deploy.
       - name: Copy retired URL state to the cache
         id: retired-copy
         if: steps.retired-cache.outcome == 'success' && hashFiles('dist/deck-pages/retired.json') != ''
+        continue-on-error: true
         run: |
           mkdir -p .cache/retired-state
           cp dist/deck-pages/retired.json .cache/retired-state/retired.json
