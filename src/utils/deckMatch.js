@@ -1,0 +1,177 @@
+// Best live deck page for a deck slug that has no page (any more): a retired
+// /meta-decks/<slug> URL, or a mistyped one.
+//
+// Shared by scripts/retiredPages.js (build time: static redirect pages for
+// retired slugs), src/views/DeckPageView.vue (SPA: unknown deckSlug) and
+// public/404.html, into which scripts/prerender.js inlines this file at build
+// time (inlineDeckMatch in scripts/retiredPages.js). So: plain JS, no imports,
+// only `export function` / `export const` at the start of a line, and no
+// closing script tag anywhere, not even in a comment (types: deckMatch.d.ts).
+//
+// Matching is on Pokémon species read from the kebab slugs
+// ('mega-charizard-y-ex-entei-ex' → charizard (Mega), entei (ex)). Candidates
+// share at least one species with the slug, or have its lead species in their
+// Pokémon list; they are ranked by, in order:
+//   1. the slug's lead (first) species is also the candidate's lead
+//   2. the lead species appears anywhere in the candidate's slug
+//   3. more species shared with the candidate's slug
+//   4. more of those with the same form (Mega / ex)
+//   5. more species shared with the candidate's Pokémon list (`pokemon`, optional)
+//   6. more games, 7. higher strength, 8. slug (alphabetical) — deterministic.
+
+/**
+ * Explicit targets, used only while the target is a live deck (else the
+ * matcher decides). entei-ex had the most search traffic of the retired pages;
+ * pin it to the Entei-led deck even if another Entei deck overtakes it.
+ */
+export const DECK_MATCH_OVERRIDES = { 'entei-ex': 'entei-ex-charizard' }
+
+/** Species whose names contain a hyphen (slug tokens joined back together). */
+const MULTI_TOKEN_SPECIES = [
+  'ho-oh', 'chien-pao', 'chi-yu', 'ting-lu', 'wo-chien', 'porygon-z', 'mr-mime', 'mr-rime', 'mime-jr',
+  'type-null', 'jangmo-o', 'hakamo-o', 'kommo-o', 'tapu-koko', 'tapu-lele', 'tapu-bulu', 'tapu-fini',
+]
+/** Regional prefixes: part of the species ('alolan-raichu' is not 'raichu'). */
+const REGIONS = ['alolan', 'galarian', 'hisuian', 'paldean']
+
+/** 'Flabébé', "Farfetch'd", 'Chien-Pao ex' → kebab tokens. */
+function tokens(value) {
+  return String(value)
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+}
+
+/**
+ * Pokémon in a deck slug or name, in order: [{ species, mega, ex }].
+ * 'mega' marks the next species, 'ex' the previous one; the X / Y after a Mega
+ * species ('mega-mewtwo-x-ex') is dropped.
+ */
+export function parseDeckPokemon(value) {
+  const t = tokens(value)
+  const out = []
+  let mega = false
+  for (let i = 0; i < t.length; ) {
+    const tok = t[i]
+    const last = out[out.length - 1]
+    if (tok === 'mega') {
+      mega = true
+      i++
+      continue
+    }
+    if (tok === 'ex') {
+      if (last) last.ex = true
+      i++
+      continue
+    }
+    if ((tok === 'x' || tok === 'y') && last && last.mega && !last.ex) {
+      i++
+      continue
+    }
+    let species = tok
+    let used = 1
+    const multi = MULTI_TOKEN_SPECIES.find((m) => t.slice(i, i + m.split('-').length).join('-') === m)
+    if (multi) {
+      species = multi
+      used = multi.split('-').length
+    } else if (REGIONS.indexOf(tok) >= 0 && i + 1 < t.length && t[i + 1] !== 'ex' && t[i + 1] !== 'mega') {
+      species = `${tok}-${t[i + 1]}`
+      used = 2
+    }
+    out.push({ species, mega, ex: false })
+    mega = false
+    i += used
+  }
+  return out
+}
+
+function speciesSet(units) {
+  const set = new Set()
+  for (const u of units) set.add(u.species)
+  return set
+}
+
+/**
+ * Ranking key of `deck` for the retired slug's Pokémon (larger is better),
+ * or null when they share no species.
+ */
+function matchKey(wanted, deck) {
+  const own = parseDeckPokemon(deck.slug)
+  const ownSet = speciesSet(own)
+  const listSet = new Set(ownSet)
+  for (const name of Array.isArray(deck.pokemon) ? deck.pokemon : []) {
+    for (const u of parseDeckPokemon(name)) listSet.add(u.species)
+  }
+  const wantedSet = speciesSet(wanted)
+  let shared = 0
+  let listShared = 0
+  for (const s of wantedSet) {
+    if (ownSet.has(s)) shared++
+    if (listSet.has(s)) listShared++
+  }
+  const lead = wanted[0].species
+  // A deck that only runs one of the Pokémon (no shared species in its slug)
+  // counts only for the lead: a tech Darkrai is no Giratina / Darkrai deck.
+  if (shared === 0 && !listSet.has(lead)) return null
+  let sameForm = 0
+  for (const w of wanted) {
+    if (own.some((o) => o.species === w.species && o.mega === w.mega && o.ex === w.ex)) sameForm++
+  }
+  return [
+    own.length > 0 && own[0].species === lead ? 1 : 0,
+    ownSet.has(lead) ? 1 : 0,
+    shared,
+    sameForm,
+    listShared,
+    Number(deck.games) || 0,
+    Number(deck.strength) || 0,
+  ]
+}
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/**
+ * Slug of the best live deck for `slug`, or null when no live deck shares a
+ * Pokémon with it (callers then send the visitor to /meta-decks). Never
+ * returns a slug that is not in `decks`, and never `slug` itself.
+ * @param {string} slug
+ * @param {Array<{ slug: string, games?: number, strength?: number | null, pokemon?: string[] }>} decks live decks
+ * @param {Record<string, string>} [overrides] explicit targets (DECK_MATCH_OVERRIDES)
+ */
+export function bestDeckMatch(slug, decks, overrides = DECK_MATCH_OVERRIDES) {
+  const from = String(slug).toLowerCase()
+  const live = []
+  const seen = new Set()
+  for (const d of Array.isArray(decks) ? decks : []) {
+    if (!d || typeof d.slug !== 'string' || !SLUG.test(d.slug) || d.slug === from || seen.has(d.slug)) continue
+    seen.add(d.slug)
+    live.push(d)
+  }
+  const pinned = overrides && Object.prototype.hasOwnProperty.call(overrides, from) ? overrides[from] : null
+  if (pinned && seen.has(pinned)) return pinned
+  const wanted = parseDeckPokemon(from)
+  if (wanted.length === 0) return null
+  let best = null
+  let bestKey = null
+  for (const d of live) {
+    const key = matchKey(wanted, d)
+    if (!key) continue
+    let better = bestKey === null
+    for (let i = 0; !better && i < key.length; i++) {
+      if (key[i] !== bestKey[i]) {
+        better = key[i] > bestKey[i]
+        break
+      }
+    }
+    // Equal keys: the alphabetically first slug wins, whatever the input order.
+    if (!better && bestKey && key.every((v, i) => v === bestKey[i]) && d.slug < best.slug) better = true
+    if (better) {
+      best = d
+      bestKey = key
+    }
+  }
+  return best ? best.slug : null
+}
