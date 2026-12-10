@@ -317,9 +317,9 @@ describe('planRetiredPages', () => {
     expect(plan.deckRedirects.map((r) => [r.from, r.to])).toEqual([
       ['entei-ex', 'entei-ex-charizard'],
       ['greninja-giratina-ex', 'mega-greninja-ex-greninja-ex'],
-      // No Hoopa deck live: the plain-Greninja deck (same form) wins.
-      ['hoopa-ex-greninja', 'mega-altaria-ex-greninja'],
-      ['mimikyu-ex-greninja', 'mega-altaria-ex-greninja'],
+      // No Hoopa or Mimikyu deck live, and Greninja alone is not enough: /meta-decks.
+      ['hoopa-ex-greninja', null],
+      ['mimikyu-ex-greninja', null],
     ])
     expect(plan.cardRedirects).toEqual([{ from: 'charizard-a1-025', id: 'A1-025' }])
     const state = JSON.parse(plan.stateJson)

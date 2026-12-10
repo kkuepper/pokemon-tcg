@@ -9,9 +9,11 @@
 // closing script tag anywhere, not even in a comment (types: deckMatch.d.ts).
 //
 // Matching is on Pokémon species read from the kebab slugs
-// ('mega-charizard-y-ex-entei-ex' → charizard (Mega), entei (ex)). Candidates
-// share at least one species with the slug, or have its lead species in their
-// Pokémon list; they are ranked by, in order:
+// ('mega-charizard-y-ex-entei-ex' → charizard (Mega), entei (ex)). A live deck
+// is a candidate only if its slug has the retired slug's lead (first) species,
+// or shares at least two of its species: one shared partner is not the same
+// deck ('hoopa-ex-greninja' is no Mega Altaria / Greninja deck), and no
+// candidate means /meta-decks. Candidates are ranked by, in order:
 //   1. the slug's lead (first) species is also the candidate's lead
 //   2. the lead species appears anywhere in the candidate's slug
 //   3. more species shared with the candidate's slug
@@ -113,9 +115,9 @@ function matchKey(wanted, deck) {
     if (listSet.has(s)) listShared++
   }
   const lead = wanted[0].species
-  // A deck that only runs one of the Pokémon (no shared species in its slug)
-  // counts only for the lead: a tech Darkrai is no Giratina / Darkrai deck.
-  if (shared === 0 && !listSet.has(lead)) return null
+  // Its Pokémon list only ranks candidates, it never makes one: a deck that
+  // runs a Giratina is no Giratina / Darkrai deck.
+  if (!ownSet.has(lead) && shared < 2) return null
   let sameForm = 0
   for (const w of wanted) {
     if (own.some((o) => o.species === w.species && o.mega === w.mega && o.ex === w.ex)) sameForm++
@@ -134,8 +136,8 @@ function matchKey(wanted, deck) {
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /**
- * Slug of the best live deck for `slug`, or null when no live deck shares a
- * Pokémon with it (callers then send the visitor to /meta-decks). Never
+ * Slug of the best live deck for `slug`, or null when no live deck is close
+ * enough (callers then send the visitor to /meta-decks). Never
  * returns a slug that is not in `decks`, and never `slug` itself.
  * @param {string} slug
  * @param {Array<{ slug: string, games?: number, strength?: number | null, pokemon?: string[] }>} decks live decks
@@ -175,3 +177,4 @@ export function bestDeckMatch(slug, decks, overrides = DECK_MATCH_OVERRIDES) {
   }
   return best ? best.slug : null
 }
+

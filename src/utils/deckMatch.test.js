@@ -68,15 +68,26 @@ describe('bestDeckMatch', () => {
     )
   })
 
-  it('uses the deck list Pokémon when no slug shares a species', () => {
+  it('needs the lead species in the slug, or two shared species; the Pokémon list only ranks', () => {
     const decks = [
       { slug: 'suicune-ex-baxcalibur', games: 400, pokemon: ['Suicune ex', 'Frigibax', 'Arctibax', 'Baxcalibur'] },
       { slug: 'chien-pao-ex-baxcalibur', games: 30, pokemon: ['Chien-Pao ex', 'Frigibax', 'Baxcalibur', 'Giratina ex'] },
     ]
-    expect(bestDeckMatch('giratina-ex-darkrai-ex', decks)).toBe('chien-pao-ex-baxcalibur')
-    expect(bestDeckMatch('giratina-ex-darkrai-ex', decks.map(({ slug, games }) => ({ slug, games })))).toBeNull()
-    // Only the lead species counts from a list: a tech Darkrai doesn't make a Giratina / Darkrai deck.
+    // A Giratina in the list makes no Giratina / Darkrai deck.
+    expect(bestDeckMatch('giratina-ex-darkrai-ex', decks)).toBeNull()
     expect(bestDeckMatch('giratina-ex-darkrai-ex', [{ slug: 'mega-altaria-ex-espeon', games: 400, pokemon: ['Darkrai', 'Espeon'] }])).toBeNull()
+    // One shared partner that is not the lead: no match ('hoopa-ex-greninja' is no Mega Altaria deck).
+    expect(bestDeckMatch('hoopa-ex-greninja', [{ slug: 'mega-altaria-ex-greninja', games: 181 }])).toBeNull()
+    expect(bestDeckMatch('mimikyu-ex-greninja', LIVE)).toBeNull()
+    // Two shared species without the lead are enough.
+    expect(bestDeckMatch('mimikyu-mega-absol-ex-hydreigon', [{ slug: 'hydreigon-mega-absol-ex', games: 1 }])).toBe('hydreigon-mega-absol-ex')
+    // Between candidates, more of the slug's Pokémon in the list wins over games.
+    const greninja = [
+      { slug: 'greninja-umbreon', games: 500, pokemon: ['Froakie', 'Greninja', 'Umbreon ex'] },
+      { slug: 'greninja-oricorio', games: 50, pokemon: ['Froakie', 'Greninja', 'Oricorio', 'Giratina ex'] },
+    ]
+    expect(bestDeckMatch('greninja-giratina-ex', greninja)).toBe('greninja-oricorio')
+    expect(bestDeckMatch('greninja-giratina-ex', greninja.map(({ slug, games }) => ({ slug, games })))).toBe('greninja-umbreon')
   })
 
   it('nothing in common → null (callers send the visitor to /meta-decks)', () => {
