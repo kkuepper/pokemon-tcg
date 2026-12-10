@@ -577,9 +577,14 @@ export async function planRetiredPages({
   assertNoDeckLost(prior, decks, currentSlugs, { cap, warn })
   const cardRenames = accumulateCardRenames({ published: prior, liveCardSlugs: published.liveCardSlugs, cards, today, cap })
   const deckRedirects = deckRedirectsFor(decks, liveDecks)
+  // Defensive: accumulateRetiredDecks already drops every slug in currentSlugs,
+  // so this can't fire unless that changes. It guards the redirect SOURCE: a
+  // redirect page must never be written at the URL of a deck this build treats
+  // as live (prerender.js separately refuses to overwrite an existing page, and
+  // deckRedirectsFor checks every target is a live deck of this build).
   const kept = new Set(currentSlugs)
   const over = deckRedirects.find((r) => kept.has(r.from))
-  if (over) throw new Error(`retiredPages: a redirect would replace the live deck page ${over.from}`)
+  if (over) throw new Error(`retiredPages: a redirect page would be written at /meta-decks/${over.from}, a deck URL this build treats as live`)
   const mark = (v) => (v ? '✓' : '✗')
   const liveSource = { ok: '✓', missing: '404', failed: '✗', skipped: 'skipped (RETIRED_PAGES_OFFLINE=1)' }[published.retiredStatus]
   const cacheSource = { ok: '✓', missing: 'none', failed: 'invalid' }[cache.status]
