@@ -36,6 +36,11 @@ import { bestDeckMatch } from '../src/utils/deckMatch.js'
 
 const BASE = 'https://live.test/pokemon-tcg'
 const DECK_INDEX = JSON.parse(readFileSync(new URL('../public/deck-pages/index.json', import.meta.url), 'utf8'))
+// The published deck-pages/index.json can't be fetched in a unit test, so
+// scripts/fixtures/liveDeckIndex.json is a copy of its slugs and fetchedAt
+// (refreshed with the seed). The committed index above is usually older: the
+// weekly cron deploys newer data without committing it.
+const LIVE_INDEX = JSON.parse(readFileSync(new URL('./fixtures/liveDeckIndex.json', import.meta.url), 'utf8'))
 const LIVE_DECKS = [
   { slug: 'entei-ex-charizard', name: 'Entei ex Charizard', games: 247 },
   { slug: 'mega-charizard-y-ex-entei-ex', name: 'Mega Charizard Y ex Entei ex', games: 511 },
@@ -79,13 +84,14 @@ describe('fetchPublishedState', () => {
   it('reads retired.json, the deck index and the sitemap card URLs', async () => {
     const { impl, calls } = fakeFetch({
       'deck-pages/retired.json': { decks: [{ slug: 'old-deck', since: '2026-11-01' }, { slug: '../bad' }, 'x'], cards: [{ from: 'charizard-a1-025', id: 'A1-025' }], live: ['entei-ex-charizard', 'BAD'] },
-      'deck-pages/index.json': { decks: [{ slug: 'entei-ex-charizard' }, { slug: 'gone-deck' }, { slug: 5 }] },
+      'deck-pages/index.json': { fetchedAt: '2026-12-07T17:41:20.243Z', decks: [{ slug: 'entei-ex-charizard' }, { slug: 'gone-deck' }, { slug: 5 }] },
       'sitemap.xml': sitemap(['tracker', 'meta-decks/entei-ex-charizard', 'charizard-ex-a1-025']),
     })
     const state = await fetchPublishedState({ baseUrl: `${BASE}/`, fetchImpl: impl, warn: () => {} })
     expect(state.retired).toEqual({ decks: [{ slug: 'old-deck', since: '2026-11-01' }], cards: [{ from: 'charizard-a1-025', id: 'A1-025' }], live: ['entei-ex-charizard'] })
     expect(state.retiredStatus).toBe('ok')
     expect(state.liveDeckSlugs).toEqual(['entei-ex-charizard', 'gone-deck'])
+    expect(state.liveFetchedAt).toBe('2026-12-07T17:41:20.243Z')
     // Single-segment URLs only; tracker has no card id but is filtered later by card lookup.
     expect(state.liveCardSlugs).toEqual(['charizard-ex-a1-025'])
     expect(calls.sort()).toEqual([`${BASE}/deck-pages/index.json`, `${BASE}/deck-pages/retired.json`, `${BASE}/sitemap.xml`])
@@ -99,7 +105,7 @@ describe('fetchPublishedState', () => {
       'sitemap.xml': new TypeError('fetch failed'),
     })
     const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, retryDelaysMs: [], warn: (m) => warnings.push(m) })
-    expect(state).toEqual({ retired: null, retiredStatus: 'missing', liveDeckSlugs: null, liveCardSlugs: null })
+    expect(state).toEqual({ retired: null, retiredStatus: 'missing', liveDeckSlugs: null, liveFetchedAt: null, liveCardSlugs: null })
     expect(warnings.join('\n')).toMatch(/retired\.json not found \(HTTP 404\)/)
     expect(warnings.join('\n')).toMatch(/index\.json not available \(not valid JSON\)/)
     expect(warnings.join('\n')).toMatch(/sitemap\.xml not available \(fetch failed\)/)
@@ -130,7 +136,7 @@ describe('fetchPublishedState', () => {
     }
     // And the other way round: index.json / sitemap failing leaves a good retired.json alone.
     const other = await fetchFrom({ 'deck-pages/retired.json': { decks: [] }, 'deck-pages/index.json': 500, 'sitemap.xml': 404 })
-    expect(other).toEqual({ retired: { decks: [], cards: [], live: [] }, retiredStatus: 'ok', liveDeckSlugs: null, liveCardSlugs: null })
+    expect(other).toEqual({ retired: { decks: [], cards: [], live: [] }, retiredStatus: 'ok', liveDeckSlugs: null, liveFetchedAt: null, liveCardSlugs: null })
   })
 
   it('retries each file with backoff; a 404 is final', async () => {
@@ -157,7 +163,7 @@ describe('fetchPublishedState', () => {
       new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error(`timeout ${url.split('/').pop()}`))))
     const warnings = []
     const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: hang, timeoutMs: 20, retryDelaysMs: [], warn: (m) => warnings.push(m) })
-    expect(state).toEqual({ retired: null, retiredStatus: 'failed', retiredError: 'timeout retired.json', liveDeckSlugs: null, liveCardSlugs: null })
+    expect(state).toEqual({ retired: null, retiredStatus: 'failed', retiredError: 'timeout retired.json', liveDeckSlugs: null, liveFetchedAt: null, liveCardSlugs: null })
     expect(warnings).toHaveLength(3)
   })
 })
@@ -451,6 +457,99 @@ describe('planRetiredPages', () => {
   })
 })
 
+describe('decks live on the published site (build data older than the site)', () => {
+  const now = new Date('2026-12-10T08:00:00Z')
+  const OLD = '2026-12-05T04:47:15.753Z'
+  const NEW = '2026-12-07T17:41:20.243Z'
+  // pikachu-ex-pawmot is live on the site, not in this build, and (as in the
+  // old seed) wrongly in the earlier retired state; newer-deck is only live.
+  const siteLive = [...LIVE_DECKS.map((d) => d.slug), 'pikachu-ex-pawmot', 'newer-deck']
+  const published = (over = {}) => async () => ({
+    retired: { decks: [{ slug: 'pikachu-ex-pawmot', since: '2026-12-10' }, { slug: 'hoopa-ex-greninja', since: '2026-12-01' }], cards: [], live: ['from-retired-live'] },
+    retiredStatus: 'ok',
+    liveDeckSlugs: siteLive,
+    liveFetchedAt: NEW,
+    liveCardSlugs: [],
+    ...over,
+  })
+  const plan = (buildFetchedAt, fetchState, warn = () => {}) =>
+    planRetiredPages({ floor: null, seed: ['entei-ex'], cards: CARDS, liveDecks: LIVE_DECKS, buildFetchedAt, fetchState, now, warn })
+
+  it('older build: no redirect, not retired, kept in live, with a warning', async () => {
+    const warnings = []
+    const p = await plan(OLD, published(), (m) => warnings.push(m))
+    const keep = ['from-retired-live', 'newer-deck', 'pikachu-ex-pawmot']
+    expect(p.keptLive).toEqual(keep)
+    const from = p.deckRedirects.map((r) => r.from)
+    for (const s of keep) expect(from).not.toContain(s)
+    expect(from).toEqual(['entei-ex', 'hoopa-ex-greninja'])
+    const state = JSON.parse(p.stateJson)
+    expect(state.decks.map((d) => d.slug)).toEqual(['entei-ex', 'hoopa-ex-greninja'])
+    expect(state.live).toEqual([...LIVE_DECKS.map((d) => d.slug), ...keep].sort())
+    expect(warnings.join('\n')).toMatch(/older than the published site's .* 3 deck\(s\) .*: from-retired-live, newer-deck, pikachu-ex-pawmot/)
+    expect(p.summary).toMatch(/3 published deck\(s\) kept live/)
+  })
+
+  it('build as new or newer: a deck live on the site but not in this build has dropped out, and is retired', async () => {
+    // This is how retirements are found: refusing these would never retire anything.
+    for (const buildFetchedAt of [NEW, '2026-12-14T06:00:00Z']) {
+      const p = await plan(buildFetchedAt, published())
+      expect(p.keptLive).toEqual([])
+      expect(p.deckRedirects.map((r) => r.from)).toEqual(['entei-ex', 'from-retired-live', 'hoopa-ex-greninja', 'newer-deck', 'pikachu-ex-pawmot'])
+      expect(JSON.parse(p.stateJson).live).toEqual(LIVE_DECKS.map((d) => d.slug).sort())
+    }
+  })
+
+  it('published index.json unreadable or undated, or no build date: this build\'s live set only', async () => {
+    for (const [buildFetchedAt, over] of [
+      [OLD, { liveDeckSlugs: null, liveFetchedAt: null }],
+      [OLD, { liveFetchedAt: null }],
+      [OLD, { liveFetchedAt: 'yesterday-ish' }],
+      [null, {}],
+    ]) {
+      const p = await plan(buildFetchedAt, published(over))
+      expect(p.keptLive).toEqual([])
+      expect(p.deckRedirects.map((r) => r.from)).toContain('pikachu-ex-pawmot')
+    }
+  })
+
+  it('a kept deck is retired by the next build with newer data if it really dropped out', async () => {
+    const first = await plan(OLD, published())
+    const site = JSON.parse(first.stateJson)
+    // Next week: the older build was deployed (its decks are what the site lists), then a fresh build without pikachu-ex-pawmot.
+    const next = await plan('2026-12-14T06:00:00Z', async () => ({ retired: site, retiredStatus: 'ok', liveDeckSlugs: LIVE_DECKS.map((d) => d.slug), liveFetchedAt: OLD, liveCardSlugs: [] }))
+    expect(JSON.parse(next.stateJson).decks).toEqual(expect.arrayContaining([{ slug: 'pikachu-ex-pawmot', since: '2026-12-10' }, { slug: 'newer-deck', since: '2026-12-10' }]))
+    expect(next.deckRedirects.map((r) => r.from)).toContain('pikachu-ex-pawmot')
+  })
+
+  it('the committed data against the published index (fixture): no redirect for any deck live on the site, even one in the seed', async () => {
+    // A local `npm run build` of the committed deck data while the site has newer data (the reviewer's case).
+    const liveDecks = DECK_INDEX.decks.map((d) => ({ slug: d.slug, name: d.name, games: d.games }))
+    const siteSlugs = LIVE_INDEX.decks.map((d) => d.slug)
+    expect(Date.parse(DECK_INDEX.fetchedAt)).toBeLessThan(Date.parse(LIVE_INDEX.fetchedAt))
+    // Even with every site deck wrongly in the snapshot, as the old seed had 8 of them.
+    const floor = mergeRetiredStates([SEED_STATE, { decks: siteSlugs.map((slug) => ({ slug, since: '2026-12-10' })) }])
+    const p = await planRetiredPages({
+      cards: CARDS,
+      liveDecks,
+      buildFetchedAt: DECK_INDEX.fetchedAt,
+      floor,
+      fetchState: async () => ({ retired: null, retiredStatus: 'missing', liveDeckSlugs: siteSlugs, liveFetchedAt: LIVE_INDEX.fetchedAt, liveCardSlugs: [] }),
+      now,
+      warn: () => {},
+    })
+    const from = new Set(p.deckRedirects.map((r) => r.from))
+    for (const s of siteSlugs) expect(from.has(s), s).toBe(false)
+    for (const s of ['mega-diancie-ex-carbink', 'mega-lucario-ex-greninja', 'mega-mewtwo-x-ex-mew-ex', 'mega-rayquaza-ex-dragonair', 'melmetal-mega-skarmory-ex', 'miraidon-ex-magnezone', 'pikachu-ex-pawmot', 'umbreon-greninja']) {
+      expect(p.keptLive).toContain(s)
+    }
+    expect(p.deckRedirects.find((r) => r.from === 'entei-ex')?.to).toBe('entei-ex-charizard')
+    // And nothing the seed has is lost.
+    const slugs = JSON.parse(p.stateJson).decks.map((d) => d.slug)
+    for (const s of SEED_SLUGS) if (!liveDecks.some((d) => d.slug === s)) expect(slugs).toContain(s)
+  })
+})
+
 describe('cached retired.json (RETIRED_STATE_CACHE)', () => {
   const now = new Date('2026-12-10T08:00:00Z')
   const PUBLISHED = { decks: [{ slug: 'hoopa-ex-zoroark', since: '2026-12-01' }, { slug: 'old-deck', since: '2026-11-01' }], cards: [], live: ['entei-ex-charizard'] }
@@ -641,11 +740,6 @@ describe(`the ${RETIRED_CAP}-entry cap`, () => {
 })
 
 describe('committed seed list', () => {
-  // The published deck-pages/index.json can't be fetched in a unit test, so
-  // scripts/fixtures/liveDeckIndex.json is a copy of its slugs (refreshed with
-  // the seed). The committed public/deck-pages/index.json is usually older:
-  // the weekly cron deploys newer data without committing it.
-  const LIVE_INDEX = JSON.parse(readFileSync(new URL('./fixtures/liveDeckIndex.json', import.meta.url), 'utf8'))
   const slugSet = (index) => new Set(index.decks.map((d) => d.slug))
 
   it('lists no deck that is live on the published site (fixture of its index.json)', () => {
@@ -759,6 +853,22 @@ describe('prerender with retired deck pages', () => {
     expect(page).not.toContain('http-equiv="refresh"')
     expect(readFileSync(join(dist, 'meta-decks', 'entei-ex-charizard.html'), 'utf8')).toBe(page)
     expect(warnings.join('\n')).toMatch(/entei-ex-charizard: a live page uses that URL/)
+  })
+
+  it('writes no redirect file for a deck live on the published site when the build data is older', async () => {
+    const plan = await planRetiredPages({
+      floor: null,
+      seed: ['entei-ex', 'pikachu-ex-pawmot'],
+      cards: CARDS,
+      liveDecks: LIVE_DECKS,
+      buildFetchedAt: '2026-12-05T00:00:00Z',
+      fetchState: async () => ({ retired: null, retiredStatus: 'missing', liveDeckSlugs: ['pikachu-ex-pawmot'], liveFetchedAt: '2026-12-07T00:00:00Z', liveCardSlugs: [] }),
+      warn: () => {},
+    })
+    run(plan.deckRedirects)
+    expect(existsSync(join(dist, 'meta-decks', 'pikachu-ex-pawmot', 'index.html'))).toBe(false)
+    expect(existsSync(join(dist, 'meta-decks', 'pikachu-ex-pawmot.html'))).toBe(false)
+    expect(existsSync(join(dist, 'meta-decks', 'entei-ex.html'))).toBe(true)
   })
 
   it('refuses a redirect to a deck that has no page in this build', () => {

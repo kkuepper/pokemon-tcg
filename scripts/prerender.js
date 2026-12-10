@@ -362,9 +362,14 @@ async function main() {
   // (other than a 404) and there is no usable cached copy: the build fails
   // and the live site stays as is.
   const cachePath = process.env.RETIRED_STATE_CACHE ? resolve(root, process.env.RETIRED_STATE_CACHE) : null
+  // When this build's deck data is older than the site's, decks live there are
+  // not retired (planRetiredPages → publishedLiveToKeep). Same index as readDeckPages.
+  const deckIndexPath = [join(distDir, 'deck-pages', 'index.json'), resolve(root, 'public/deck-pages/index.json')].find(existsSync)
+  const buildFetchedAt = deckIndexPath ? JSON.parse(readFileSync(deckIndexPath, 'utf8')).fetchedAt ?? null : null
   const retired = await planRetiredPages({
     cards,
     liveDecks,
+    buildFetchedAt,
     skip: skipLiveFetch(),
     fetchState: () => fetchPublishedState({ baseUrl: process.env.LIVE_SITE_URL || SITE_URL }),
     loadCache: () => readRetiredStateFile(cachePath),

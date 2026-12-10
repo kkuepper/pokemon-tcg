@@ -35,6 +35,17 @@
 // "Live on the published site" is the published deck-pages/index.json plus
 // the `live` list of the earlier state (either one is enough).
 //
+// Older build data (publishedLiveToKeep). The rule above assumes this build's
+// decks are at least as new as the site's. A build of older data (the
+// committed snapshot, locally or as a deploy's last fallback) would retire
+// decks that are live on the site with newer data. So when this build's
+// deck-pages/index.json fetchedAt is older than the published one, every
+// deck in the published index.json (or published retired.json's `live`) is
+// treated as live: not retired, no redirect page, listed in the new `live`
+// so the next build with newer data retires it if it really dropped out. If
+// index.json can't be read (or a date is missing) only this build's decks
+// count as live, as before.
+//
 // Fetch failures (fetchPublishedState: up to 3 attempts per file, 1 s and 3 s
 // apart, 15 s timeout, capped body size). Each file is judged on its own:
 //   - index.json, sitemap.xml: best effort. A failure only means this build
@@ -223,7 +234,8 @@ export function mergeRetiredStates(states) {
  *   {
  *     retired: { decks, cards, live } | null,
  *     retiredStatus: 'ok' | 'missing' | 'failed', retiredError?: string,
- *     liveDeckSlugs: string[] | null, liveCardSlugs: string[] | null,
+ *     liveDeckSlugs: string[] | null, liveFetchedAt: string | null (index.json's fetchedAt),
+ *     liveCardSlugs: string[] | null,
  *   }
  * Every file gets up to 1 + retryDelaysMs.length attempts. 'missing' is an
  * HTTP 404 (never retried: the file does not exist yet, i.e. the first deploy
@@ -288,7 +300,10 @@ export async function fetchPublishedState({
       maxJsonBytes,
       json((v) => {
         if (!isObject(v) || !Array.isArray(v.decks)) throw new Error('unexpected shape (no decks list)')
-        return v.decks.map((d) => d?.slug).filter((s) => typeof s === 'string' && DECK_SLUG.test(s))
+        return {
+          slugs: v.decks.map((d) => d?.slug).filter((s) => typeof s === 'string' && DECK_SLUG.test(s)),
+          fetchedAt: typeof v.fetchedAt === 'string' ? v.fetchedAt : null,
+        }
       }),
     ),
     load('sitemap.xml', maxSitemapBytes, (text) => {
@@ -302,7 +317,8 @@ export async function fetchPublishedState({
     retired: retiredFile.status === 'ok' ? retiredFile.value : null,
     retiredStatus: retiredFile.status,
     ...(retiredFile.status === 'failed' ? { retiredError: retiredFile.error } : {}),
-    liveDeckSlugs: indexFile.status === 'ok' ? indexFile.value : null,
+    liveDeckSlugs: indexFile.status === 'ok' ? indexFile.value.slugs : null,
+    liveFetchedAt: indexFile.status === 'ok' ? indexFile.value.fetchedAt : null,
     liveCardSlugs: sitemapFile.status === 'ok' ? sitemapFile.value : null,
   }
 }
@@ -474,13 +490,18 @@ export function retiredStateJson({ decks, cards, live, generatedAt }) {
  * with no clear 404); an invalid cache file counts as none. The last row is
  * the only case where nothing up to date is known: building on would publish
  * a retired.json without the slugs only those files remember.
- * @param {{ cards: any[], liveDecks: any[], seed?: string[], floor?: any, skip?: boolean,
+ *
+ * buildFetchedAt is this build's deck-pages/index.json fetchedAt: if it is
+ * older than the published one, decks live on the site are not retired
+ * (publishedLiveToKeep, returned as keptLive).
+ * @param {{ cards: any[], liveDecks: any[], buildFetchedAt?: string | null, seed?: string[], floor?: any, skip?: boolean,
  *           fetchState?: () => Promise<any>, loadCache?: () => any, now?: Date,
  *           warn?: (m: string) => void, cap?: number }} opts
  */
 export async function planRetiredPages({
   cards,
   liveDecks,
+  buildFetchedAt = null,
   seed = SEED_SLUGS,
   floor = SEED_STATE,
   skip = false,
@@ -533,11 +554,23 @@ export async function planRetiredPages({
   }
   const prior = mergeRetiredStates([published.retired, cached, floor])
   const today = now.toISOString().slice(0, 10)
-  const currentSlugs = liveDecks.map((d) => d.slug)
+  const buildSlugs = liveDecks.map((d) => d.slug)
+  const keptLive = publishedLiveToKeep({ published, buildSlugs, buildFetchedAt })
+  if (keptLive.length > 0) {
+    warn(
+      `⚠ retired pages: this build's deck data (fetchedAt ${buildFetchedAt}) is older than the published site's (${published.liveFetchedAt}); ` +
+        `${keptLive.length} deck(s) live there but not in this build are kept as live, not retired, and get no redirect: ${keptLive.join(', ')}`,
+    )
+  }
+  // Treated as live from here on: not retired, no redirect, listed in `live`.
+  const currentSlugs = [...buildSlugs, ...keptLive]
   const decks = accumulateRetiredDecks({ seed, published: prior, liveDeckSlugs: published.liveDeckSlugs, currentSlugs, today, cap })
   assertNoDeckLost(prior, decks, currentSlugs, { cap, warn })
   const cardRenames = accumulateCardRenames({ published: prior, liveCardSlugs: published.liveCardSlugs, cards, today, cap })
   const deckRedirects = deckRedirectsFor(decks, liveDecks)
+  const kept = new Set(currentSlugs)
+  const over = deckRedirects.find((r) => kept.has(r.from))
+  if (over) throw new Error(`retiredPages: a redirect would replace the live deck page ${over.from}`)
   const mark = (v) => (v ? '✓' : '✗')
   const liveSource = { ok: '✓', missing: '404', failed: '✗', skipped: 'skipped (RETIRED_PAGES_OFFLINE=1)' }[published.retiredStatus]
   const cacheSource = { ok: '✓', missing: 'none', failed: 'invalid' }[cache.status]
@@ -547,9 +580,45 @@ export async function planRetiredPages({
   return {
     deckRedirects,
     cardRedirects: cardRenames.map(({ from, id }) => ({ from, id })),
+    keptLive,
     stateJson: retiredStateJson({ decks, cards: cardRenames, live: currentSlugs, generatedAt: now.toISOString() }),
-    summary: `${deckRedirects.length} retired deck URL(s), ${cardRenames.length} renamed card URL(s) (${sources})`,
+    summary:
+      `${deckRedirects.length} retired deck URL(s), ${cardRenames.length} renamed card URL(s)` +
+      (keptLive.length > 0 ? `, ${keptLive.length} published deck(s) kept live (build data older than the site)` : '') +
+      ` (${sources})`,
   }
+}
+
+/** True if both are dates and `a` is before `b`; anything unknown → false. */
+function olderThan(a, b) {
+  const at = typeof a === 'string' ? Date.parse(a) : NaN
+  const bt = typeof b === 'string' ? Date.parse(b) : NaN
+  return Number.isFinite(at) && Number.isFinite(bt) && at < bt
+}
+
+/**
+ * Deck slugs live on the published site that this build has no page for, but
+ * must still treat as live (no redirect, not retired, kept in `live`), sorted.
+ *
+ * A deck live on the site and missing from this build is normally one that
+ * just dropped out of the meta: that is how retirements are found, so it is
+ * retired. That only holds if this build's deck data is at least as new as
+ * the site's. When it is older (a local build of the committed data, or a
+ * deploy that fell back to it), the build can't know those decks retired:
+ * the site has newer data that lists them. Then every slug of the published
+ * index.json (and of the published retired.json's `live`, the same deploy)
+ * not in this build is returned. Carried in `live`, a deck that really has
+ * dropped out is retired by the next build with newer data.
+ *
+ * "Older" compares this build's deck-pages/index.json fetchedAt with the
+ * published one. If index.json could not be fetched, or either date is
+ * missing, nothing is known about the site: [] (this build's set only).
+ */
+export function publishedLiveToKeep({ published, buildSlugs, buildFetchedAt }) {
+  if (!published?.liveDeckSlugs || !olderThan(buildFetchedAt, published.liveFetchedAt)) return []
+  const build = new Set(buildSlugs)
+  const site = new Set([...published.liveDeckSlugs, ...(published.retired?.live ?? [])])
+  return [...site].filter((s) => !build.has(s) && DECK_SLUG.test(s)).sort()
 }
 
 /** Order in which capped() evicts: null (seed, date unknown) first, then by date. */
