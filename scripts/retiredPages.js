@@ -17,19 +17,24 @@
 // Which URLs are retired. The weekly cron deploys its Limitless snapshot
 // without committing it, so the repo never sees most retired slugs. The state
 // therefore lives on the published site: every build publishes
-// dist/deck-pages/retired.json, and the next build reads it back:
+// dist/deck-pages/retired.json, and the next build reads it back. The deploy
+// workflow also keeps a copy of the last successful build's file in
+// actions/cache (RETIRED_STATE_CACHE), and the repo has a snapshot
+// (scripts/retiredState.seed.json) as a floor:
 //
+//   earlier state = published retired.json ∪ cached copy ∪ committed snapshot
+//                   (whichever are available, mergeRetiredStates)
 //   retired decks = seed (scripts/retiredDeckSlugs.json, from git history)
-//                 ∪ published retired.json decks
+//                 ∪ earlier state's decks
 //                 ∪ (slugs live on the published site − slugs of this build)
 //                 − slugs of this build                (a deck that returns
 //                                                       gets its page back)
-//   retired card slugs = published retired.json cards
+//   retired card slugs = earlier state's cards
 //                 ∪ card URLs in the published sitemap.xml whose card (by id)
 //                   now has a different slug
 //
 // "Live on the published site" is the published deck-pages/index.json plus
-// the `live` list in the published retired.json (either one is enough).
+// the `live` list of the earlier state (either one is enough).
 //
 // Fetch failures (fetchPublishedState: up to 3 attempts per file, 1 s and 3 s
 // apart, 15 s timeout, capped body size). Each file is judged on its own:
@@ -37,35 +42,42 @@
 //     notices fewer new retirements; nothing already recorded is lost (the
 //     previous build's live decks are also in retired.json's `live`).
 //   - retired.json, HTTP 404: the file does not exist yet (first deploy with
-//     retired pages). Start from the seed list.
+//     retired pages). Start from the cached copy if there is one, else the
+//     seed list and snapshot.
 //   - retired.json, anything else (5xx, 403, network error, timeout, body over
-//     the cap, malformed JSON, no decks list): the build FAILS
-//     (RetiredStateUnavailable). The slugs it holds exist nowhere else: the
-//     weekly cron never commits, so the repo has no copy, and the seed list
-//     only covers what was retired when it was written. Building on would
-//     publish a shorter retired.json, and the next build would read that one
-//     back, so the loss would be permanent. Failing keeps the previous
-//     deployment, and its retired.json, live; the run can be re-run.
-//     Alternatives considered: a committed copy as a floor goes stale between
-//     commits (the cron does not commit), and a "degraded" marker cannot bring
-//     back slugs the published file no longer has. A push deploy only fails
-//     here when GitHub Pages itself is down for all three attempts, which is
-//     when the Pages deploy would likely fail anyway.
-// planRetiredPages also checks the result: every published deck slug is in
-// the new retired.json unless it is live again or the cap pushed it out.
+//     the cap, malformed JSON, no decks list): build on the cached copy, with
+//     a warning. It is the state of the last successful build, so at least as
+//     new as the published file unless that build's deploy failed, and the
+//     union with the snapshot never drops a slug either of them has.
+//   - retired.json failed AND no usable cache (none restored, unreadable,
+//     wrong shape): the build FAILS (RetiredStateUnavailable). The slugs the
+//     published file holds exist nowhere else (the snapshot only covers what
+//     was retired when it was committed); building on would publish a shorter
+//     retired.json, and the next build would read that one back, so the loss
+//     would be permanent. Failing keeps the previous deployment, and its
+//     retired.json, live; the run can be re-run. With the cache this needs the
+//     site down for all three attempts and the cache evicted or broken.
+// planRetiredPages also checks the result: every deck slug of the earlier
+// state is in the new retired.json unless it is live again or the cap pushed
+// it out.
 //
-// The cron needs no workflow change: retired.json is a build output like the
-// deck pages, so every deploy (cron or push) publishes it.
+// Workflow: retired.json is a build output like the deck pages, so every
+// deploy (cron or push) publishes it; deploy.yml restores the cache before
+// the build and saves dist/deck-pages/retired.json after a successful one.
 //
-// Environment: RETIRED_PAGES_OFFLINE=1 skips the fetches (seed + this build's
-// data only). For local builds only: that retired.json is seed-only, so
-// prerender refuses it in GitHub Actions. LIMITLESS_OFFLINE is deliberately
-// not honoured: the deploy workflow sets it on every build step (it only
-// means "don't call Limitless"), and skipping here would stop the state from
-// carrying forward.
+// Environment: RETIRED_PAGES_OFFLINE=1 skips the fetches (snapshot, seed, the
+// cache if RETIRED_STATE_CACHE is set, and this build's data). For local
+// builds only: the published file is the newest state and the cache may be
+// older or evicted, so prerender refuses it in GitHub Actions.
+// LIMITLESS_OFFLINE is deliberately not honoured: the deploy workflow sets it
+// on every build step (it only means "don't call Limitless"), and skipping
+// here would stop the state from carrying forward.
+// RETIRED_STATE_CACHE: path of the cached retired.json (unset or no file: no
+// cache; local builds normally have none).
 // LIVE_SITE_URL overrides the site fetched from (as in restoreLiveMeta.js).
 
-import { readFileSync } from 'fs'
+import { existsSync, readFileSync, statSync } from 'fs'
+import { fileURLToPath } from 'url'
 import { bestDeckMatch, deckRedirectTarget, withSearch } from '../src/utils/deckMatch.js'
 import { cardToSlug, deckPagePath, pageUrl, SITE_URL, uniqueCards } from './seoMeta.js'
 
@@ -84,6 +96,8 @@ const DECK_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const CARD_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+$/
 
 export const SEED_SLUGS = JSON.parse(readFileSync(new URL('./retiredDeckSlugs.json', import.meta.url), 'utf8')).slugs
+/** Committed snapshot of the accumulated state (decks and cards), unioned into every build as a floor. */
+export const SEED_STATE_PATH = fileURLToPath(new URL('./retiredState.seed.json', import.meta.url))
 
 const describeError = (err) => (err instanceof Error ? err.message : String(err))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -94,8 +108,8 @@ export function skipLiveFetch(env = process.env) {
 }
 
 /**
- * The published retired.json could not be read for a reason other than 404.
- * Thrown by planRetiredPages so the build fails and the deployed site, with
+ * The published retired.json could not be read for a reason other than 404,
+ * and there is no usable cached copy. Thrown by planRetiredPages so the build fails and the deployed site, with
  * its retired.json, stays as it is (see the comment at the top).
  */
 export class RetiredStateUnavailable extends Error {}
@@ -133,10 +147,76 @@ function rows(list, valid) {
   return Array.isArray(list) ? list.filter((r) => r && typeof r === 'object' && valid(r)) : []
 }
 const sinceOf = (r) => (typeof r.since === 'string' ? r.since : null)
-
-/** A fetched file: { status: 'ok', value } | { status: 'missing' } (HTTP 404) | { status: 'failed', error }. */
+/** A fetched or read file: { status: 'ok', value } | { status: 'missing' } (HTTP 404) | { status: 'failed', error }. */
 const ok = (value) => ({ status: 'ok', value })
 const failed = (error) => ({ status: 'failed', error })
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+/**
+ * The usable part of a parsed retired.json (published, cached or the
+ * committed snapshot): { decks, cards, live }. Rows with an unsafe slug are
+ * dropped; a value without a decks list throws (decks is what must never
+ * shrink, so such a file is not usable).
+ */
+export function parseRetiredState(v) {
+  if (!isObject(v) || !Array.isArray(v.decks)) throw new Error('unexpected shape (no decks list)')
+  return {
+    decks: rows(v.decks, (r) => typeof r.slug === 'string' && DECK_SLUG.test(r.slug)),
+    cards: rows(v.cards, (r) => typeof r.from === 'string' && CARD_SLUG.test(r.from)),
+    live: Array.isArray(v.live) ? v.live.filter((s) => typeof s === 'string' && DECK_SLUG.test(s)) : [],
+  }
+}
+
+/**
+ * A retired.json on disk, judged like the published one:
+ * { status: 'ok', value } | { status: 'missing' } (no path given, or no file)
+ * | { status: 'failed', error } (unreadable, over the size cap, not JSON, wrong shape).
+ */
+export function readRetiredStateFile(path, maxBytes = MAX_JSON_BYTES) {
+  if (!path || !existsSync(path)) return { status: 'missing' }
+  try {
+    if (statSync(path).size > maxBytes) throw new Error(`file too large (> ${maxBytes} bytes)`)
+    let value
+    try {
+      value = JSON.parse(readFileSync(path, 'utf8'))
+    } catch (err) {
+      if (err instanceof SyntaxError) throw new Error('not valid JSON')
+      throw err
+    }
+    return ok(parseRetiredState(value))
+  } catch (err) {
+    return failed(describeError(err))
+  }
+}
+
+/** scripts/retiredState.seed.json, parsed; a broken committed file fails loudly. */
+export const SEED_STATE = (() => {
+  const file = readRetiredStateFile(SEED_STATE_PATH)
+  if (file.status !== 'ok') throw new Error(`retiredPages: ${SEED_STATE_PATH} is ${file.status === 'missing' ? 'missing' : `not usable (${file.error})`}`)
+  return file.value
+})()
+
+/** The earlier of two `since` values; null (seed, date unknown) only if both are. */
+const earliest = (a, b) => (a && b ? (a < b ? a : b) : a ?? b ?? null)
+
+/**
+ * Union of several retired states (null entries skipped): every deck and card
+ * any of them has, with the earliest `since`, and every `live` slug. Each
+ * source only ever adds slugs, so the result is never shorter than any of them.
+ */
+export function mergeRetiredStates(states) {
+  const decks = new Map()
+  const cards = new Map()
+  const live = new Set()
+  for (const s of states) {
+    if (!s) continue
+    for (const r of s.decks ?? []) decks.set(r.slug, { ...decks.get(r.slug), ...r, since: earliest(decks.get(r.slug)?.since ?? null, sinceOf(r)) })
+    for (const r of s.cards ?? []) cards.set(r.from, { ...cards.get(r.from), ...r, since: earliest(cards.get(r.from)?.since ?? null, sinceOf(r)) })
+    for (const slug of s.live ?? []) live.add(slug)
+  }
+  const by = (key) => (a, b) => a[key].localeCompare(b[key])
+  return { decks: [...decks.values()].sort(by('slug')), cards: [...cards.values()].sort(by('from')), live: [...live].sort() }
+}
 
 /**
  * What the published site says, each file read and judged on its own:
@@ -151,7 +231,8 @@ const failed = (error) => ({ status: 'failed', error })
  * other HTTP statuses, network errors, timeouts, a body over the cap,
  * malformed JSON or an unexpected shape. For index.json and the sitemap,
  * 'missing' and 'failed' both just give null (best effort, see the top);
- * for retired.json planRetiredPages refuses to build on 'failed'.
+ * for retired.json planRetiredPages falls back to the cached copy on
+ * 'failed', and refuses to build without one.
  */
 export async function fetchPublishedState({
   baseUrl = SITE_URL,
@@ -199,22 +280,9 @@ export async function fetchPublishedState({
     }
     return shape(value)
   }
-  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
   const [retiredFile, indexFile, sitemapFile] = await Promise.all([
-    load(
-      RETIRED_STATE_FILE,
-      maxJsonBytes,
-      json((v) => {
-        // decks is what must never shrink: without a decks array the file is not usable.
-        if (!isObject(v) || !Array.isArray(v.decks)) throw new Error('unexpected shape (no decks list)')
-        return {
-          decks: rows(v.decks, (r) => typeof r.slug === 'string' && DECK_SLUG.test(r.slug)),
-          cards: rows(v.cards, (r) => typeof r.from === 'string' && CARD_SLUG.test(r.from)),
-          live: Array.isArray(v.live) ? v.live.filter((s) => typeof s === 'string' && DECK_SLUG.test(s)) : [],
-        }
-      }),
-    ),
+    load(RETIRED_STATE_FILE, maxJsonBytes, json(parseRetiredState)),
     load(
       'deck-pages/index.json',
       maxJsonBytes,
@@ -388,66 +456,113 @@ export function retiredStateJson({ decks, cards, live, generatedAt }) {
 
 /**
  * Everything prerender needs, from this build's live decks and cards plus the
- * published state: { deckRedirects, cardRedirects, stateJson, summary }.
+ * earlier state: { deckRedirects, cardRedirects, stateJson, summary }.
  *
- * Throws RetiredStateUnavailable when the published retired.json could not be
- * read for any reason but a 404 (or fetchState itself throws, or reports no
- * clear 404): building on would publish a retired.json without the slugs only
- * that file remembers. See the top of this file.
- * @param {{ cards: any[], liveDecks: any[], seed?: string[], skip?: boolean,
- *           fetchState?: () => Promise<any>, now?: Date, warn?: (m: string) => void }} opts
+ * The earlier state is the union (mergeRetiredStates) of whatever is
+ * available: the published retired.json (fetchState), the copy the previous
+ * deploy run cached (loadCache, RETIRED_STATE_CACHE) and the committed
+ * snapshot (floor, scripts/retiredState.seed.json). Which ones may be missing:
+ *
+ *   published  cache        result
+ *   ok         any          published ∪ cache (if valid) ∪ floor
+ *   404        ok           cache ∪ floor (warning)
+ *   404        none/invalid floor + seed: first deploy (warning)
+ *   failed     ok           cache ∪ floor (warning)
+ *   failed     none/invalid throws RetiredStateUnavailable
+ *
+ * "failed" is any answer but 200 or 404 (or fetchState throwing, or a result
+ * with no clear 404); an invalid cache file counts as none. The last row is
+ * the only case where nothing up to date is known: building on would publish
+ * a retired.json without the slugs only those files remember.
+ * @param {{ cards: any[], liveDecks: any[], seed?: string[], floor?: any, skip?: boolean,
+ *           fetchState?: () => Promise<any>, loadCache?: () => any, now?: Date,
+ *           warn?: (m: string) => void, cap?: number }} opts
  */
-export async function planRetiredPages({ cards, liveDecks, seed = SEED_SLUGS, skip = false, fetchState = () => fetchPublishedState(), now = new Date(), warn = console.warn }) {
-  let published = { retired: null, retiredStatus: 'missing', liveDeckSlugs: null, liveCardSlugs: null }
+export async function planRetiredPages({
+  cards,
+  liveDecks,
+  seed = SEED_SLUGS,
+  floor = SEED_STATE,
+  skip = false,
+  fetchState = () => fetchPublishedState(),
+  loadCache = () => ({ status: 'missing' }),
+  now = new Date(),
+  warn = console.warn,
+  cap = RETIRED_CAP,
+}) {
+  let cache
+  try {
+    cache = loadCache() ?? { status: 'missing' }
+  } catch (err) {
+    cache = { status: 'failed', error: describeError(err) }
+  }
+  if (cache.status === 'ok' && !cache.value) cache = { status: 'failed', error: 'no state returned' }
+  if (cache.status === 'failed') warn(`⚠ retired pages: the cached ${RETIRED_STATE_FILE} is not usable (${cache.error}); ignoring it`)
+  const cached = cache.status === 'ok' ? cache.value : null
+
+  let published = { retired: null, retiredStatus: 'skipped', liveDeckSlugs: null, liveCardSlugs: null }
   if (!skip) {
     let fetched
     try {
       fetched = await fetchState()
     } catch (err) {
-      throw new RetiredStateUnavailable(`retired pages: reading the published state failed (${describeError(err)})`)
+      fetched = { retired: null, retiredStatus: 'failed', retiredError: `reading the published state failed: ${describeError(err)}` }
     }
-    // Only an explicit 404 lets a build start over from the seed list; a
-    // missing or unknown status with no retired state counts as a failure.
+    // Only an explicit 404 means "no published file yet"; a missing or
+    // unknown status with no retired state counts as a failure.
     const status = fetched?.retired ? 'ok' : fetched?.retiredStatus === 'missing' ? 'missing' : 'failed'
     if (status === 'failed') {
-      throw new RetiredStateUnavailable(
-        `retired pages: the published ${RETIRED_STATE_FILE} could not be read (${fetched?.retiredError ?? 'no state returned'}). ` +
-          'Refusing to build: a new retired.json would drop the retired deck URLs only that file remembers. ' +
-          'The deployed site is unchanged; re-run the deploy once the site answers (a 404 there is fine and starts from the seed list).',
+      const why = fetched?.retiredError ?? 'no state returned'
+      if (!cached) {
+        throw new RetiredStateUnavailable(
+          `retired pages: the published ${RETIRED_STATE_FILE} could not be read (${why}), and there is no usable cached copy ` +
+            `(${cache.status === 'failed' ? cache.error : 'none'}). ` +
+            'Refusing to build: a new retired.json would drop the retired deck URLs only those files remember. ' +
+            'The deployed site is unchanged; re-run the deploy once the site answers (a 404 there is fine and starts from the seed list).',
+        )
+      }
+      warn(`⚠ retired pages: the published ${RETIRED_STATE_FILE} could not be read (${why}); building on the cached copy from an earlier deploy run`)
+    } else if (status === 'missing') {
+      warn(
+        cached
+          ? `⚠ retired pages: no published ${RETIRED_STATE_FILE} (HTTP 404), but a cached copy exists; building on that`
+          : `⚠ retired pages: no published ${RETIRED_STATE_FILE} (HTTP 404, first deploy with retired pages?); starting from the seed list`,
       )
     }
     published = { ...published, ...fetched, retiredStatus: status }
-    if (status === 'missing') warn(`⚠ retired pages: no published ${RETIRED_STATE_FILE} (HTTP 404, first deploy with retired pages?); starting from the seed list`)
   }
+  const prior = mergeRetiredStates([published.retired, cached, floor])
   const today = now.toISOString().slice(0, 10)
   const currentSlugs = liveDecks.map((d) => d.slug)
-  const decks = accumulateRetiredDecks({ seed, published: published.retired, liveDeckSlugs: published.liveDeckSlugs, currentSlugs, today })
-  assertNoDeckLost(published.retired, decks, currentSlugs)
-  const cardRenames = accumulateCardRenames({ published: published.retired, liveCardSlugs: published.liveCardSlugs, cards, today })
+  const decks = accumulateRetiredDecks({ seed, published: prior, liveDeckSlugs: published.liveDeckSlugs, currentSlugs, today, cap })
+  assertNoDeckLost(prior, decks, currentSlugs, cap)
+  const cardRenames = accumulateCardRenames({ published: prior, liveCardSlugs: published.liveCardSlugs, cards, today, cap })
   const deckRedirects = deckRedirectsFor(decks, liveDecks)
   const mark = (v) => (v ? '✓' : '✗')
-  const sources = skip
-    ? 'seed only (RETIRED_PAGES_OFFLINE=1)'
-    : `retired.json ${published.retiredStatus === 'ok' ? '✓' : '404'}, index.json ${mark(published.liveDeckSlugs)}, sitemap.xml ${mark(published.liveCardSlugs)}`
+  const liveSource = { ok: '✓', missing: '404', failed: '✗', skipped: 'skipped (RETIRED_PAGES_OFFLINE=1)' }[published.retiredStatus]
+  const cacheSource = { ok: '✓', missing: 'none', failed: 'invalid' }[cache.status]
+  const sources =
+    `published retired.json ${liveSource}, cached copy ${cacheSource}, committed snapshot ${floor ? '✓' : 'none'}` +
+    (skip ? '' : `, index.json ${mark(published.liveDeckSlugs)}, sitemap.xml ${mark(published.liveCardSlugs)}`)
   return {
     deckRedirects,
     cardRedirects: cardRenames.map(({ from, id }) => ({ from, id })),
     stateJson: retiredStateJson({ decks, cards: cardRenames, live: currentSlugs, generatedAt: now.toISOString() }),
-    summary: `${deckRedirects.length} retired deck URL(s), ${cardRenames.length} renamed card URL(s) from the published state (${sources})`,
+    summary: `${deckRedirects.length} retired deck URL(s), ${cardRenames.length} renamed card URL(s) (${sources})`,
   }
 }
 
 /**
- * The invariant behind all of the above: every deck slug of the published
- * retired.json is in the new one, unless it is live again in this build or
- * the cap pushed it out (only when the new list is full).
+ * The invariant behind all of the above: every deck slug of the earlier state
+ * is in the new retired.json, unless it is live again in this build or the
+ * cap pushed it out (only when the new list is full).
  */
-function assertNoDeckLost(published, decks, currentSlugs) {
-  if (!published) return
+function assertNoDeckLost(prior, decks, currentSlugs, cap) {
+  if (!prior) return
   const kept = new Set(decks.map((d) => d.slug))
   const current = new Set(currentSlugs)
-  const lost = published.decks.map((d) => d.slug).filter((s) => !kept.has(s) && !current.has(s))
-  if (lost.length > 0 && decks.length < RETIRED_CAP) {
+  const lost = prior.decks.map((d) => d.slug).filter((s) => !kept.has(s) && !current.has(s))
+  if (lost.length > 0 && decks.length < cap) {
     throw new Error(`retiredPages: the new retired.json would drop ${lost.slice(0, 5).join(', ')}`)
   }
 }

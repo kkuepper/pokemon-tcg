@@ -1,0 +1,103 @@
+{
+ "about": "Snapshot of the accumulated retired-URL state (the published deck-pages/retired.json as of 2026-12-10, plus scripts/retiredDeckSlugs.json). Unioned into every build as a floor (scripts/retiredPages.js), so a slug in here is never forgotten even if the published file and the deploy cache are both lost. To refresh it, copy decks and cards from the published https://kkuepper.github.io/pokemon-tcg/deck-pages/retired.json; it only ever needs entries added. Lives in scripts/, not public/deck-pages/, where writeSnapshot deletes files it does not know.",
+ "decks": [
+  {
+   "slug": "entei-ex",
+   "since": null
+  },
+  {
+   "slug": "giratina-ex-darkrai-ex",
+   "since": null
+  },
+  {
+   "slug": "greninja-ex-mega-greninja-ex",
+   "since": null
+  },
+  {
+   "slug": "greninja-giratina-ex",
+   "since": null
+  },
+  {
+   "slug": "ho-oh-ex-charizard",
+   "since": null
+  },
+  {
+   "slug": "hoopa-ex-greninja",
+   "since": null
+  },
+  {
+   "slug": "lopunny-raboot",
+   "since": null
+  },
+  {
+   "slug": "mega-blaziken-ex",
+   "since": null
+  },
+  {
+   "slug": "mega-diancie-ex-carbink",
+   "since": "2026-12-10"
+  },
+  {
+   "slug": "mega-dragonite-ex-dragonite",
+   "since": null
+  },
+  {
+   "slug": "mega-greninja-ex-greninja",
+   "since": null
+  },
+  {
+   "slug": "mega-lucario-ex-greninja",
+   "since": "2026-12-10"
+  },
+  {
+   "slug": "mega-manectric-ex-heliolisk",
+   "since": null
+  },
+  {
+   "slug": "mega-mewtwo-x-ex-mew-ex",
+   "since": "2026-12-10"
+  },
+  {
+   "slug": "mega-rayquaza-ex-dragonair",
+   "since": "2026-12-10"
+  },
+  {
+   "slug": "mega-skarmory-ex-mantyke",
+   "since": null
+  },
+  {
+   "slug": "mega-tyranitar-ex",
+   "since": null
+  },
+  {
+   "slug": "melmetal-mega-skarmory-ex",
+   "since": "2026-12-10"
+  },
+  {
+   "slug": "milotic-ex-eevee-ex",
+   "since": null
+  },
+  {
+   "slug": "mimikyu-ex-greninja",
+   "since": null
+  },
+  {
+   "slug": "miraidon-ex-magnezone",
+   "since": "2026-12-10"
+  },
+  {
+   "slug": "pikachu-ex-pawmot",
+   "since": "2026-12-10"
+  },
+  {
+   "slug": "umbreon-greninja",
+   "since": "2026-12-10"
+  },
+  {
+   "slug": "umbreon-mega-absol-ex",
+   "since": null
+  }
+ ],
+ "cards": [],
+ "live": []
+}

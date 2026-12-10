@@ -9,6 +9,11 @@ import { runInNewContext } from 'vm'
 import {
   accumulateCardRenames,
   accumulateRetiredDecks,
+  mergeRetiredStates,
+  parseRetiredState,
+  readRetiredStateFile,
+  SEED_STATE,
+  SEED_STATE_PATH,
   deckMatchFields,
   deckRedirectHtml,
   deckRedirectsFor,
@@ -333,6 +338,7 @@ describe('planRetiredPages', () => {
       'sitemap.xml': sitemap(['charizard-a1-025']),
     })
     const plan = await planRetiredPages({
+      floor: null,
       cards: CARDS,
       liveDecks: LIVE_DECKS,
       seed: ['entei-ex', 'greninja-giratina-ex', 'suicune-ex-baxcalibur'],
@@ -363,6 +369,7 @@ describe('planRetiredPages', () => {
     const { impl } = fakeFetch({ 'deck-pages/retired.json': 404, 'deck-pages/index.json': 500, 'sitemap.xml': 503 })
     const warnings = []
     const plan = await planRetiredPages({
+      floor: null,
       cards: CARDS,
       liveDecks: LIVE_DECKS,
       seed: ['entei-ex'],
@@ -380,6 +387,7 @@ describe('planRetiredPages', () => {
     for (const answer of [500, 403, new Error('ECONNRESET'), '{ truncated']) {
       const { impl, calls } = fakeFetch({ 'deck-pages/retired.json': answer, 'deck-pages/index.json': { decks: [] } })
       const plan = planRetiredPages({
+        floor: null,
         cards: CARDS,
         liveDecks: LIVE_DECKS,
         seed: ['entei-ex'],
@@ -389,7 +397,7 @@ describe('planRetiredPages', () => {
       await expect(plan).rejects.toThrow(RetiredStateUnavailable)
       expect(calls.filter((c) => c.endsWith('retired.json'))).toHaveLength(3)
     }
-    await expect(planRetiredPages({ cards: CARDS, liveDecks: LIVE_DECKS, fetchState: async () => { throw new Error('boom') }, now })).rejects.toThrow(/boom/)
+    await expect(planRetiredPages({ floor: null, cards: CARDS, liveDecks: LIVE_DECKS, fetchState: async () => { throw new Error('boom') }, now })).rejects.toThrow(/boom/)
   })
 
   it('never publishes a retired.json that lost a slug because of a fetch error', async () => {
@@ -397,7 +405,7 @@ describe('planRetiredPages', () => {
     let site = null
     const deploy = async (fetchState, liveDecks = LIVE_DECKS) => {
       try {
-        const plan = await planRetiredPages({ cards: CARDS, liveDecks, seed: ['entei-ex'], fetchState, now, warn: () => {} })
+        const plan = await planRetiredPages({ floor: null, cards: CARDS, liveDecks, seed: ['entei-ex'], fetchState, now, warn: () => {} })
         site = { retired: JSON.parse(plan.stateJson), redirects: plan.deckRedirects }
         return true
       } catch (err) {
@@ -433,12 +441,149 @@ describe('planRetiredPages', () => {
 
   it('skip: no fetch at all (RETIRED_PAGES_OFFLINE=1)', async () => {
     let called = false
-    const plan = await planRetiredPages({ cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], skip: true, fetchState: async () => (called = true), now, warn: () => {} })
+    const plan = await planRetiredPages({ floor: null, cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], skip: true, fetchState: async () => (called = true), now, warn: () => {} })
     expect(called).toBe(false)
     expect(plan.deckRedirects).toHaveLength(1)
     expect(skipLiveFetch({ RETIRED_PAGES_OFFLINE: '1' })).toBe(true)
     // LIMITLESS_OFFLINE is set on every CI build step; it must not stop the state from carrying forward.
     expect(skipLiveFetch({ LIMITLESS_OFFLINE: '1' })).toBe(false)
+  })
+})
+
+describe('cached retired.json (RETIRED_STATE_CACHE)', () => {
+  const now = new Date('2026-12-10T08:00:00Z')
+  const PUBLISHED = { decks: [{ slug: 'hoopa-ex-zoroark', since: '2026-12-01' }, { slug: 'old-deck', since: '2026-11-01' }], cards: [], live: ['entei-ex-charizard'] }
+  const CACHED = { decks: [{ slug: 'hoopa-ex-zoroark', since: '2026-11-20' }, { slug: 'cached-only', since: '2026-11-25' }], cards: [{ from: 'charizard-a1-025', id: 'A1-025', since: '2026-11-25' }], live: ['cached-live-deck'] }
+  const cacheOk = (value = CACHED) => () => ({ status: 'ok', value })
+  const fetchWith = (retired) => async () => {
+    const { impl } = fakeFetch({ 'deck-pages/retired.json': retired, 'deck-pages/index.json': { decks: [] }, 'sitemap.xml': sitemap([]) })
+    return fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, wait: async () => {}, warn: () => {} })
+  }
+  const plan = (opts) => {
+    const warnings = []
+    const result = planRetiredPages({ floor: null, cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], now, warn: (m) => warnings.push(m), ...opts })
+    return { result, warnings }
+  }
+  const slugsOf = (p) => JSON.parse(p.stateJson).decks.map((d) => d.slug)
+
+  let dir
+  beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'retired-cache-'))))
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('live fails, cache ok: builds on the cache, never shorter than it', async () => {
+    for (const answer of [500, new Error('ECONNRESET'), '{ truncated', { no: 'decks' }]) {
+      const { result, warnings } = plan({ fetchState: fetchWith(answer), loadCache: cacheOk() })
+      const p = await result
+      const slugs = slugsOf(p)
+      for (const d of CACHED.decks) expect(slugs).toContain(d.slug)
+      // Its `live` list still turns into retirements.
+      expect(slugs).toEqual(['cached-live-deck', 'cached-only', 'entei-ex', 'hoopa-ex-zoroark'])
+      expect(JSON.parse(p.stateJson).cards.map((c) => c.from)).toEqual(['charizard-a1-025'])
+      expect(warnings.join('\n')).toMatch(/building on the cached copy/)
+      expect(p.summary).toMatch(/published retired\.json ✗, cached copy ✓/)
+    }
+    // A fetcher that throws falls back too.
+    const p = await plan({ fetchState: async () => { throw new Error('boom') }, loadCache: cacheOk() }).result
+    expect(slugsOf(p)).toContain('cached-only')
+  })
+
+  it('live fails, no usable cache: refuses to build', async () => {
+    const missing = () => ({ status: 'missing' })
+    const broken = () => ({ status: 'failed', error: 'not valid JSON' })
+    const throwing = () => { throw new Error('EACCES') }
+    for (const loadCache of [missing, broken, throwing, () => ({ status: 'ok' }), () => undefined]) {
+      await expect(plan({ fetchState: fetchWith(503), loadCache }).result).rejects.toThrow(RetiredStateUnavailable)
+    }
+    await expect(plan({ fetchState: async () => { throw new Error('boom') }, loadCache: missing }).result).rejects.toThrow(/boom/)
+    await expect(plan({ fetchState: fetchWith(503), loadCache: broken }).result).rejects.toThrow(/no usable cached copy \(not valid JSON\)/)
+  })
+
+  it('live 404, no cache: first deploy, seed list', async () => {
+    const { result, warnings } = plan({ fetchState: fetchWith(404) })
+    expect(slugsOf(await result)).toEqual(['entei-ex'])
+    expect(warnings.join('\n')).toMatch(/starting from the seed list/)
+  })
+
+  it('live 404, cache exists: builds on the cache', async () => {
+    const { result, warnings } = plan({ fetchState: fetchWith(404), loadCache: cacheOk() })
+    expect(slugsOf(await result)).toEqual(['cached-live-deck', 'cached-only', 'entei-ex', 'hoopa-ex-zoroark'])
+    expect(warnings.join('\n')).toMatch(/HTTP 404\), but a cached copy exists/)
+  })
+
+  it('live ok, cache older: the union, with the earliest since', async () => {
+    const { result } = plan({ fetchState: fetchWith(PUBLISHED), loadCache: cacheOk() })
+    const state = JSON.parse((await result).stateJson)
+    expect(state.decks).toEqual([
+      { slug: 'cached-live-deck', since: '2026-12-10' },
+      { slug: 'cached-only', since: '2026-11-25' },
+      { slug: 'entei-ex', since: null },
+      { slug: 'hoopa-ex-zoroark', since: '2026-11-20' },
+      { slug: 'old-deck', since: '2026-11-01' },
+    ])
+  })
+
+  it('an invalid cache is ignored, with a warning', async () => {
+    writeFileSync(join(dir, 'garbage.json'), '{ nope')
+    writeFileSync(join(dir, 'shape.json'), JSON.stringify({ decks: 'all of them' }))
+    for (const name of ['garbage.json', 'shape.json']) {
+      const loadCache = () => readRetiredStateFile(join(dir, name))
+      const { result, warnings } = plan({ fetchState: fetchWith(PUBLISHED), loadCache })
+      expect(slugsOf(await result)).toEqual(['entei-ex', 'hoopa-ex-zoroark', 'old-deck'])
+      expect(warnings.join('\n')).toMatch(/cached deck-pages\/retired\.json is not usable/)
+      await expect(plan({ fetchState: fetchWith(500), loadCache }).result).rejects.toThrow(RetiredStateUnavailable)
+    }
+  })
+
+  it('readRetiredStateFile: missing, invalid, oversized and valid files', () => {
+    expect(readRetiredStateFile(null)).toEqual({ status: 'missing' })
+    expect(readRetiredStateFile(join(dir, 'nope.json'))).toEqual({ status: 'missing' })
+    writeFileSync(join(dir, 'bad.json'), 'not json')
+    expect(readRetiredStateFile(join(dir, 'bad.json'))).toEqual({ status: 'failed', error: 'not valid JSON' })
+    writeFileSync(join(dir, 'arr.json'), '[]')
+    expect(readRetiredStateFile(join(dir, 'arr.json')).status).toBe('failed')
+    writeFileSync(join(dir, 'big.json'), JSON.stringify(CACHED))
+    expect(readRetiredStateFile(join(dir, 'big.json'), 10)).toMatchObject({ status: 'failed', error: expect.stringMatching(/too large/) })
+    // Same checks as the published file: unsafe rows are dropped.
+    writeFileSync(join(dir, 'ok.json'), JSON.stringify({ ...CACHED, decks: [...CACHED.decks, { slug: '../etc' }] }))
+    expect(readRetiredStateFile(join(dir, 'ok.json'))).toEqual({ status: 'ok', value: parseRetiredState(CACHED) })
+  })
+
+  it('reads back what the build writes', async () => {
+    const p = await plan({ fetchState: fetchWith(PUBLISHED) }).result
+    writeFileSync(join(dir, 'retired.json'), p.stateJson)
+    const { result } = plan({ fetchState: fetchWith(500), loadCache: () => readRetiredStateFile(join(dir, 'retired.json')) })
+    expect(slugsOf(await result)).toEqual(slugsOf(p))
+  })
+
+  it('skip (RETIRED_PAGES_OFFLINE=1) still uses the cache and the snapshot, without fetching', async () => {
+    let called = false
+    const { result } = plan({ skip: true, fetchState: async () => (called = true), loadCache: cacheOk(), floor: { decks: [{ slug: 'snap-deck', since: null }], cards: [], live: [] } })
+    const p = await result
+    expect(called).toBe(false)
+    expect(slugsOf(p)).toEqual(['cached-live-deck', 'cached-only', 'entei-ex', 'hoopa-ex-zoroark', 'snap-deck'])
+    expect(p.summary).toMatch(/skipped \(RETIRED_PAGES_OFFLINE=1\)/)
+  })
+
+  it('mergeRetiredStates: union of decks, cards and live, earliest since, nulls skipped', () => {
+    expect(mergeRetiredStates([null, { decks: [{ slug: 'a', since: null }, { slug: 'b', since: '2026-12-01' }], cards: [], live: ['x'] }, { decks: [{ slug: 'a', since: '2026-11-01' }, { slug: 'b', since: '2026-12-05' }], live: ['y', 'x'] }])).toEqual({
+      decks: [{ slug: 'a', since: '2026-11-01' }, { slug: 'b', since: '2026-12-01' }],
+      cards: [],
+      live: ['x', 'y'],
+    })
+  })
+})
+
+describe('committed snapshot (scripts/retiredState.seed.json)', () => {
+  it('is valid, unioned into every build, and not where writeSnapshot cleans up', async () => {
+    expect(SEED_STATE.decks.length).toBeGreaterThan(0)
+    expect(SEED_STATE_PATH).not.toMatch(/public[\\/]deck-pages/)
+    const raw = JSON.parse(readFileSync(SEED_STATE_PATH, 'utf8'))
+    expect(parseRetiredState(raw).decks).toHaveLength(raw.decks.length)
+    // Covers the hand-kept seed list too.
+    for (const s of SEED_SLUGS) expect(SEED_STATE.decks.map((d) => d.slug)).toContain(s)
+    const plan = await planRetiredPages({ cards: CARDS, liveDecks: [], seed: [], fetchState: async () => ({ retired: null, retiredStatus: 'missing' }), warn: () => {} })
+    const slugs = JSON.parse(plan.stateJson).decks.map((d) => d.slug)
+    for (const d of SEED_STATE.decks) expect(slugs).toContain(d.slug)
   })
 })
 

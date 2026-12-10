@@ -38,7 +38,7 @@ import { dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { cardMeta, deckPagePath, HOME_META, pageUrl, SITE_URL, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 import { redirectHtml, redirectsFor, SLUG_REDIRECTS } from './slugRedirects.js'
-import { deckMatchFields, deckRedirectHtml, enrichDeckIndex, fetchPublishedState, inlineDeckMatch, planRetiredPages, RETIRED_STATE_FILE, skipLiveFetch } from './retiredPages.js'
+import { deckMatchFields, deckRedirectHtml, enrichDeckIndex, fetchPublishedState, inlineDeckMatch, planRetiredPages, readRetiredStateFile, RETIRED_STATE_FILE, skipLiveFetch } from './retiredPages.js'
 import { RESERVED_DECK_SLUGS } from './metaSnapshot.js'
 
 export function escapeHtml(value) {
@@ -349,18 +349,25 @@ async function main() {
   // Retired deck slugs and renamed card slugs (published state + seed list).
   const liveDecks = deckPages.map(deckMatchFields)
   if (liveDecks.some(d => RESERVED_DECK_SLUGS.includes(d.slug))) throw new Error('prerender: a deck page uses a reserved slug (index / retired)')
-  // A seed-only retired.json must never be deployed (it would forget every
-  // retired slug since the seed list was written).
+  // A deploy must start from the newest state there is, which is the
+  // published retired.json; the cache is only the fallback for when the site
+  // can't be read (it may be older, or evicted, and then only the committed
+  // snapshot and seed list would be left).
   if (skipLiveFetch() && process.env.GITHUB_ACTIONS === 'true') {
     throw new Error('prerender: RETIRED_PAGES_OFFLINE=1 is for local builds only; a deploy must read the published deck-pages/retired.json')
   }
-  // Throws RetiredStateUnavailable when the published retired.json can't be
-  // read (other than a 404): the build fails and the live site stays as is.
+  // RETIRED_STATE_CACHE: the retired.json the deploy workflow cached from its
+  // previous run (relative paths are from the repo root). Throws
+  // RetiredStateUnavailable only when the published retired.json can't be read
+  // (other than a 404) and there is no usable cached copy: the build fails
+  // and the live site stays as is.
+  const cachePath = process.env.RETIRED_STATE_CACHE ? resolve(root, process.env.RETIRED_STATE_CACHE) : null
   const retired = await planRetiredPages({
     cards,
     liveDecks,
     skip: skipLiveFetch(),
     fetchState: () => fetchPublishedState({ baseUrl: process.env.LIVE_SITE_URL || SITE_URL }),
+    loadCache: () => readRetiredStateFile(cachePath),
   })
   console.log(`  ${retired.summary}`)
   const known = new Set(SLUG_REDIRECTS.map(r => r.from))

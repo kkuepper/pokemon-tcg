@@ -149,13 +149,47 @@ jobs:
           path: .cache/limitless-history
           key: ${{ steps.history-cache.outputs.cache-primary-key }}
 
+      # Retired URL state (deck-pages/retired.json, scripts/retiredPages.js).
+      # The build reads it back from the published site; this cached copy from
+      # the last successful build is the fallback for when the site can't be
+      # read, so a Pages hiccup doesn't block the deploy. Same pattern as the
+      # match history: a new entry every run, restored from the newest.
+      - name: Restore retired URL state
+        id: retired-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/retired-state
+          key: retired-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            retired-state-
+
       # The meta decks were refreshed, restored or deliberately kept above, so
       # the prebuild must not fetch them again. (Its buildCardDb.js rewrites
       # sitemap.xml from public/deck-pages/index.json, so it matches either.)
       - name: Build
         env:
           LIMITLESS_OFFLINE: '1'
+          RETIRED_STATE_CACHE: .cache/retired-state/retired.json
         run: npm run build
+
+      # Only after a successful build (no always()): a failed build must not
+      # cache a partial or shorter state. Saved before the deploy, so a failed
+      # Pages deploy still leaves the newest state for the next run. A failed
+      # save only costs the fallback, never the deploy.
+      - name: Copy retired URL state to the cache
+        id: retired-copy
+        if: steps.retired-cache.outcome == 'success' && hashFiles('dist/deck-pages/retired.json') != ''
+        run: |
+          mkdir -p .cache/retired-state
+          cp dist/deck-pages/retired.json .cache/retired-state/retired.json
+
+      - name: Save retired URL state
+        if: steps.retired-copy.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/retired-state
+          key: ${{ steps.retired-cache.outputs.cache-primary-key }}
 
       - uses: actions/configure-pages@v4
 
