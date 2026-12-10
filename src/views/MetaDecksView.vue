@@ -20,6 +20,7 @@ import {
 } from '../utils/metaDeckEvents'
 import type { MetaDeckKeyCard, MetaDeckListItem } from '../types/metaDeck'
 import { retiredParam } from '../utils/deckMatch.js'
+import { loadRetiredDeckSlugs, retiredNote } from '../utils/retiredDecks'
 
 const route = useRoute()
 const router = useRouter()
@@ -168,15 +169,16 @@ function setSort(mode: MetaSort) {
 // ?retired=<slug>: the visitor came from a deck page that has retired (the
 // redirect pages, 404.html and DeckPageView add it). After mount only, so the
 // prerendered HTML stays the same for every URL; the canonical never has it.
-// Only a deck slug is shown, as text (Vue escapes it).
+// Only a deck slug is shown, as text (Vue escapes it), and only if it is in
+// the published retired list; any other slug gets "couldn't find". The note
+// waits for that list (one small fetch, only with ?retired), so its text
+// never switches once shown.
 const retiredSlug = computed(() => (mounted.value ? retiredParam(route.query.retired) : null))
-/** 'mega-charizard-y-ex' → 'Mega Charizard Y ex' */
-const retiredName = computed(() =>
-  (retiredSlug.value ?? '')
-    .split('-')
-    .map((t) => (t === 'ex' ? t : t.charAt(0).toUpperCase() + t.slice(1)))
-    .join(' '),
-)
+const retiredList = shallowRef<ReadonlySet<string> | null>(null)
+watch(retiredSlug, (slug) => {
+  if (slug && !retiredList.value) void loadRetiredDeckSlugs().then((list) => (retiredList.value = list))
+})
+const retiredNoteShown = computed(() => retiredNote(retiredSlug.value, retiredList.value))
 function dismissRetired() {
   const query = { ...route.query }
   delete query.retired
@@ -417,13 +419,16 @@ const SOURCES = [
       </div>
 
       <div
-        v-if="retiredSlug"
+        v-if="retiredNoteShown"
         class="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-900 text-sm px-4 py-3"
         role="status"
       >
-        <p class="flex-1">
-          The <strong>{{ retiredName }}</strong> deck has dropped out of the meta, so its page has retired. Here are the decks
+        <p v-if="retiredNoteShown.kind === 'retired'" class="flex-1">
+          The <strong>{{ retiredNoteShown.name }}</strong> deck has dropped out of the meta, so its page has retired. Here are the decks
           being played now.
+        </p>
+        <p v-else class="flex-1">
+          We couldn't find that deck. Here are the decks being played now.
         </p>
         <button
           type="button"
