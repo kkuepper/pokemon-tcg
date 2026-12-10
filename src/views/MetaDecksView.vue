@@ -20,7 +20,7 @@ import {
 } from '../utils/metaDeckEvents'
 import type { MetaDeckKeyCard, MetaDeckListItem } from '../types/metaDeck'
 import { retiredParam } from '../utils/deckMatch.js'
-import { loadRetiredDeckSlugs, retiredNote } from '../utils/retiredDecks'
+import { loadRetiredDeckSlugs, retiredNote, type RetiredList } from '../utils/retiredDecks'
 
 const route = useRoute()
 const router = useRouter()
@@ -170,11 +170,12 @@ function setSort(mode: MetaSort) {
 // redirect pages, 404.html and DeckPageView add it). After mount only, so the
 // prerendered HTML stays the same for every URL; the canonical never has it.
 // Only a deck slug is shown, as text (Vue escapes it), and only if it is in
-// the published retired list; any other slug gets "couldn't find". The note
+// the published retired list; any other slug gets "couldn't find", and if the
+// list can't be loaded a neutral "isn't available" (nothing claimed). The note
 // waits for that list (one small fetch, only with ?retired), so its text
 // never switches once shown.
 const retiredSlug = computed(() => (mounted.value ? retiredParam(route.query.retired) : null))
-const retiredList = shallowRef<ReadonlySet<string> | null>(null)
+const retiredList = shallowRef<RetiredList | null>(null)
 watch(retiredSlug, (slug) => {
   if (slug && !retiredList.value) void loadRetiredDeckSlugs().then((list) => (retiredList.value = list))
 })
@@ -426,6 +427,9 @@ const SOURCES = [
         <p v-if="retiredNoteShown.kind === 'retired'" class="flex-1">
           The <strong>{{ retiredNoteShown.name }}</strong> deck has dropped out of the meta, so its page has retired. Here are the decks
           being played now.
+        </p>
+        <p v-else-if="retiredNoteShown.kind === 'unavailable'" class="flex-1">
+          This deck page isn't available. Here are the current meta decks.
         </p>
         <p v-else class="flex-1">
           We couldn't find that deck. Here are the decks being played now.
