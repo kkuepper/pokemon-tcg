@@ -28,11 +28,22 @@
  */
 export const DECK_MATCH_OVERRIDES = { 'entei-ex': 'entei-ex-charizard' }
 
-/** Species whose names contain a hyphen (slug tokens joined back together). */
-const MULTI_TOKEN_SPECIES = [
-  'ho-oh', 'chien-pao', 'chi-yu', 'ting-lu', 'wo-chien', 'porygon-z', 'mr-mime', 'mr-rime', 'mime-jr',
-  'type-null', 'jangmo-o', 'hakamo-o', 'kommo-o', 'tapu-koko', 'tapu-lele', 'tapu-bulu', 'tapu-fini',
-]
+/**
+ * Species whose slug spans several tokens (joined back together when parsing),
+ * with how the name is written.
+ */
+export const MULTI_TOKEN_SPECIES = {
+  'ho-oh': 'Ho-Oh', 'chien-pao': 'Chien-Pao', 'chi-yu': 'Chi-Yu', 'ting-lu': 'Ting-Lu', 'wo-chien': 'Wo-Chien',
+  'porygon-z': 'Porygon-Z', 'mr-mime': 'Mr. Mime', 'mr-rime': 'Mr. Rime', 'mime-jr': 'Mime Jr.', 'type-null': 'Type: Null',
+  'jangmo-o': 'Jangmo-o', 'hakamo-o': 'Hakamo-o', 'kommo-o': 'Kommo-o',
+  'tapu-koko': 'Tapu Koko', 'tapu-lele': 'Tapu Lele', 'tapu-bulu': 'Tapu Bulu', 'tapu-fini': 'Tapu Fini',
+}
+const MULTI_TOKEN_SLUGS = Object.keys(MULTI_TOKEN_SPECIES)
+
+/** The multi-token species `t` starts with at index `i`, or undefined. */
+function multiTokenAt(t, i) {
+  return MULTI_TOKEN_SLUGS.find((m) => t.slice(i, i + m.split('-').length).join('-') === m)
+}
 /** Regional prefixes: part of the species ('alolan-raichu' is not 'raichu'). */
 const REGIONS = ['alolan', 'galarian', 'hisuian', 'paldean']
 
@@ -75,7 +86,7 @@ export function parseDeckPokemon(value) {
     }
     let species = tok
     let used = 1
-    const multi = MULTI_TOKEN_SPECIES.find((m) => t.slice(i, i + m.split('-').length).join('-') === m)
+    const multi = multiTokenAt(t, i)
     if (multi) {
       species = multi
       used = multi.split('-').length
@@ -206,6 +217,29 @@ export function deckRedirectTarget(base, slug, target) {
   if (target) return base + 'meta-decks/' + target
   const from = String(slug).toLowerCase()
   return base + 'meta-decks' + (RETIRED_PARAM_SLUG.test(from) && from.length <= 100 ? '?retired=' + from : '')
+}
+
+/**
+ * A readable deck name from its slug, for when only the slug is known:
+ * 'mega-charizard-y-ex' → 'Mega Charizard Y ex', 'ho-oh-ex-charizard' →
+ * 'Ho-Oh ex Charizard'. 'ex' stays lowercase, multi-token species are written
+ * as in MULTI_TOKEN_SPECIES, every other token is capitalised.
+ * @param {string} slug
+ */
+export function displayNameForSlug(slug) {
+  const t = String(slug).toLowerCase().split('-').filter(Boolean)
+  const out = []
+  for (let i = 0; i < t.length; ) {
+    const multi = multiTokenAt(t, i)
+    if (multi) {
+      out.push(MULTI_TOKEN_SPECIES[multi])
+      i += multi.split('-').length
+      continue
+    }
+    out.push(t[i] === 'ex' ? 'ex' : t[i].charAt(0).toUpperCase() + t[i].slice(1))
+    i++
+  }
+  return out.join(' ')
 }
 
 /** The ?retired= value /meta-decks may show, or null (not a deck slug: ignore it). */

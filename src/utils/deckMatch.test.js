@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestDeckMatch, DECK_MATCH_OVERRIDES, deckRedirectTarget, parseDeckPokemon, retiredParam, withSearch } from './deckMatch.js'
+import { bestDeckMatch, DECK_MATCH_OVERRIDES, deckRedirectTarget, displayNameForSlug, MULTI_TOKEN_SPECIES, parseDeckPokemon, retiredParam, withSearch } from './deckMatch.js'
 
 // The live deck list on 2026-12-07 (deck-pages/index.json: slug and games).
 const LIVE = [
@@ -152,6 +152,26 @@ describe('redirect URLs', () => {
     expect(retiredParam(['entei-ex', 'x'])).toBe('entei-ex')
     for (const bad of ['<script>alert(1)</script>', 'Entei-EX', 'a b', '', '-a', 'a-', null, undefined, 5, 'x'.repeat(101)]) {
       expect(retiredParam(bad)).toBeNull()
+    }
+  })
+})
+
+describe('displayNameForSlug', () => {
+  it('writes multi-token species as named, keeps ex lowercase and capitalises the rest', () => {
+    expect(displayNameForSlug('ho-oh-ex-charizard')).toBe('Ho-Oh ex Charizard')
+    expect(displayNameForSlug('mega-charizard-y-ex')).toBe('Mega Charizard Y ex')
+    expect(displayNameForSlug('mega-mewtwo-x-ex-mew-ex')).toBe('Mega Mewtwo X ex Mew ex')
+    expect(displayNameForSlug('mega-sharpedo-ex-chien-pao-ex')).toBe('Mega Sharpedo ex Chien-Pao ex')
+    expect(displayNameForSlug('mr-mime-tapu-koko-ex')).toBe('Mr. Mime Tapu Koko ex')
+    expect(displayNameForSlug('alolan-raichu-ex-kommo-o')).toBe('Alolan Raichu ex Kommo-o')
+    expect(displayNameForSlug('entei-ex')).toBe('Entei ex')
+    expect(displayNameForSlug('')).toBe('')
+  })
+
+  it('reads the same species as the matcher', () => {
+    for (const slug of Object.keys(MULTI_TOKEN_SPECIES)) {
+      expect(parseDeckPokemon(`${slug}-ex`)).toEqual([{ species: slug, mega: false, ex: true }])
+      expect(displayNameForSlug(`mega-${slug}-ex`)).toBe(`Mega ${MULTI_TOKEN_SPECIES[slug]} ex`)
     }
   })
 })

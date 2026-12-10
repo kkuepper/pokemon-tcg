@@ -15,6 +15,12 @@ export interface DeckPokemon {
 
 export const DECK_MATCH_OVERRIDES: Record<string, string>
 
+/** Multi-token species slug ('ho-oh') → written name ('Ho-Oh'). */
+export const MULTI_TOKEN_SPECIES: Readonly<Record<string, string>>
+
+/** 'mega-charizard-y-ex' → 'Mega Charizard Y ex', 'ho-oh-ex-charizard' → 'Ho-Oh ex Charizard'. */
+export function displayNameForSlug(slug: string): string
+
 export function parseDeckPokemon(value: string): DeckPokemon[]
 
 /** Slug of the best live deck for `slug`, or null (send the visitor to /meta-decks). */
