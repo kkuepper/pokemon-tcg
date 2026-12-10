@@ -351,6 +351,13 @@ async function main() {
     strength: page.strength ?? null,
     pokemon: Object.values(page.cards ?? {}).filter(c => c?.category === 'pokemon').map(c => c.name),
   }))
+  // A seed-only retired.json must never be deployed (it would forget every
+  // retired slug since the seed list was written).
+  if (skipLiveFetch() && process.env.GITHUB_ACTIONS === 'true') {
+    throw new Error('prerender: RETIRED_PAGES_OFFLINE=1 is for local builds only; a deploy must read the published deck-pages/retired.json')
+  }
+  // Throws RetiredStateUnavailable when the published retired.json can't be
+  // read (other than a 404): the build fails and the live site stays as is.
   const retired = await planRetiredPages({
     cards,
     liveDecks,

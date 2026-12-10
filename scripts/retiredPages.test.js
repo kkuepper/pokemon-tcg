@@ -12,8 +12,11 @@ import {
   deckRedirectsFor,
   fetchPublishedState,
   inlineDeckMatch,
+  MAX_JSON_BYTES,
   planRetiredPages,
+  readCappedText,
   RETIRED_CAP,
+  RetiredStateUnavailable,
   SEED_SLUGS,
   skipLiveFetch,
 } from './retiredPages.js'
@@ -35,20 +38,29 @@ const CARDS = [
   { id: 'B4-095', name: 'Galarian Zigzagoon', set: 'B4', setName: 'Set', pack: 'P', rarity: 'C', perPackRate: 0.01 },
 ]
 
-/** Fake fetch over a { path: body | Error | status } table, relative to BASE. */
+/**
+ * Fake fetch over a { path: entry } table, relative to BASE. An entry is a
+ * body (string or JSON), an Error (thrown), an HTTP status number, or a
+ * function of the attempt number (0, 1, …) returning one of those. Answers
+ * are real Response objects, so bodies stream like the real thing.
+ */
 function fakeFetch(table) {
   const calls = []
   const impl = async (url) => {
     calls.push(url)
     const path = url.slice(BASE.length + 1)
-    const v = table[path]
+    let v = table[path]
+    if (typeof v === 'function') v = v(calls.filter((c) => c === url).length - 1)
     if (v instanceof Error) throw v
-    if (typeof v === 'number') return { ok: false, status: v, text: async () => '' }
-    if (v === undefined) return { ok: false, status: 404, text: async () => 'Not found' }
-    return { ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)) }
+    if (typeof v === 'number') return new Response('error page', { status: v })
+    if (v === undefined) return new Response('Not found', { status: 404 })
+    return new Response(typeof v === 'string' ? v : JSON.stringify(v), { status: 200 })
   }
   return { impl, calls }
 }
+
+/** fetchPublishedState against a fake table, no waiting between attempts. */
+const fetchFrom = (table, opts = {}) => fetchPublishedState({ baseUrl: BASE, fetchImpl: fakeFetch(table).impl, wait: async () => {}, warn: () => {}, ...opts })
 
 const sitemap = (slugs) =>
   `<?xml version="1.0"?>\n<urlset>\n${slugs.map((s) => `  <url><loc>${SITE_URL}/${s}</loc></url>`).join('\n')}\n</urlset>\n`
@@ -62,6 +74,7 @@ describe('fetchPublishedState', () => {
     })
     const state = await fetchPublishedState({ baseUrl: `${BASE}/`, fetchImpl: impl, warn: () => {} })
     expect(state.retired).toEqual({ decks: [{ slug: 'old-deck', since: '2026-11-01' }], cards: [{ from: 'charizard-a1-025', id: 'A1-025' }], live: ['entei-ex-charizard'] })
+    expect(state.retiredStatus).toBe('ok')
     expect(state.liveDeckSlugs).toEqual(['entei-ex-charizard', 'gone-deck'])
     // Single-segment URLs only; tracker has no card id but is filtered later by card lookup.
     expect(state.liveCardSlugs).toEqual(['charizard-ex-a1-025'])
@@ -75,28 +88,114 @@ describe('fetchPublishedState', () => {
       'deck-pages/index.json': '{ not json',
       'sitemap.xml': new TypeError('fetch failed'),
     })
-    const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, warn: (m) => warnings.push(m) })
-    expect(state).toEqual({ retired: null, liveDeckSlugs: null, liveCardSlugs: null })
-    expect(warnings.join('\n')).toMatch(/retired\.json not available \(HTTP 404\)/)
-    expect(warnings.join('\n')).toMatch(/index\.json is not valid JSON/)
+    const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, retryDelaysMs: [], warn: (m) => warnings.push(m) })
+    expect(state).toEqual({ retired: null, retiredStatus: 'missing', liveDeckSlugs: null, liveCardSlugs: null })
+    expect(warnings.join('\n')).toMatch(/retired\.json not found \(HTTP 404\)/)
+    expect(warnings.join('\n')).toMatch(/index\.json not available \(not valid JSON\)/)
     expect(warnings.join('\n')).toMatch(/sitemap\.xml not available \(fetch failed\)/)
 
-    const shape = await fetchPublishedState({
-      baseUrl: BASE,
-      fetchImpl: fakeFetch({ 'deck-pages/retired.json': [1, 2], 'deck-pages/index.json': { nope: true } }).impl,
-      warn: () => {},
-    })
+    const shape = await fetchFrom({ 'deck-pages/retired.json': [1, 2], 'deck-pages/index.json': { nope: true } })
     expect(shape.retired).toBeNull()
+    expect(shape.retiredStatus).toBe('failed')
+    expect(shape.retiredError).toMatch(/unexpected shape/)
     expect(shape.liveDeckSlugs).toBeNull()
+  })
+
+  it('tells a 404 of retired.json apart from every other failure, per file', async () => {
+    const cases = [
+      [500, /HTTP 500/],
+      [503, /HTTP 503/],
+      [403, /HTTP 403/],
+      [new TypeError('fetch failed'), /fetch failed/],
+      ['{ truncated', /not valid JSON/],
+      ['null', /unexpected shape/],
+      [{ decks: 'nope' }, /unexpected shape/],
+    ]
+    for (const [answer, why] of cases) {
+      // index.json and the sitemap are fine: their state must not leak into retired.json's.
+      const state = await fetchFrom({ 'deck-pages/retired.json': answer, 'deck-pages/index.json': { decks: [{ slug: 'a-deck' }] }, 'sitemap.xml': sitemap([]) })
+      expect(state.retiredStatus).toBe('failed')
+      expect(state.retiredError).toMatch(why)
+      expect(state.liveDeckSlugs).toEqual(['a-deck'])
+    }
+    // And the other way round: index.json / sitemap failing leaves a good retired.json alone.
+    const other = await fetchFrom({ 'deck-pages/retired.json': { decks: [] }, 'deck-pages/index.json': 500, 'sitemap.xml': 404 })
+    expect(other).toEqual({ retired: { decks: [], cards: [], live: [] }, retiredStatus: 'ok', liveDeckSlugs: null, liveCardSlugs: null })
+  })
+
+  it('retries each file with backoff; a 404 is final', async () => {
+    const waits = []
+    const { impl, calls } = fakeFetch({
+      'deck-pages/retired.json': (attempt) => (attempt < 2 ? 502 : { decks: [{ slug: 'old-deck' }] }),
+      'deck-pages/index.json': 404,
+      'sitemap.xml': () => new Error('ECONNRESET'),
+    })
+    const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, wait: async (ms) => waits.push(ms), warn: () => {} })
+    expect(state.retiredStatus).toBe('ok')
+    expect(state.retired.decks).toEqual([{ slug: 'old-deck' }])
+    const count = (path) => calls.filter((c) => c === `${BASE}/${path}`).length
+    expect(count('deck-pages/retired.json')).toBe(3)
+    expect(count('deck-pages/index.json')).toBe(1)
+    expect(count('sitemap.xml')).toBe(3)
+    expect(waits.filter((ms) => ms === 1000)).toHaveLength(2) // retired.json and sitemap, first retry
+    expect(waits.filter((ms) => ms === 3000)).toHaveLength(2) // second retry
+    expect(Math.max(...waits)).toBe(3000)
   })
 
   it('gives up on a fetch that hangs past the timeout', async () => {
     const hang = (url, { signal }) =>
       new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error(`timeout ${url.split('/').pop()}`))))
     const warnings = []
-    const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: hang, timeoutMs: 20, warn: (m) => warnings.push(m) })
-    expect(state).toEqual({ retired: null, liveDeckSlugs: null, liveCardSlugs: null })
+    const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: hang, timeoutMs: 20, retryDelaysMs: [], warn: (m) => warnings.push(m) })
+    expect(state).toEqual({ retired: null, retiredStatus: 'failed', retiredError: 'timeout retired.json', liveDeckSlugs: null, liveCardSlugs: null })
     expect(warnings).toHaveLength(3)
+  })
+})
+
+describe('body size cap', () => {
+  /** A Response streaming `chunks` chunks of `size` bytes; counts how many were pulled. */
+  function streamed(chunks, size, headers = {}) {
+    const state = { pulled: 0, cancelled: false }
+    const body = new ReadableStream({
+      pull(controller) {
+        if (state.pulled >= chunks) return controller.close()
+        state.pulled++
+        controller.enqueue(new Uint8Array(size).fill(0x20))
+      },
+      cancel() {
+        state.cancelled = true
+      },
+    })
+    return { res: new Response(body, { status: 200, headers }), state }
+  }
+
+  it('rejects a declared Content-Length over the cap without reading the body', async () => {
+    const { res, state } = streamed(100, 1024, { 'content-length': String(10 * 1024 * 1024) })
+    await expect(readCappedText(res, 1024 * 1024)).rejects.toThrow(/Content-Length 10485760/)
+    expect(state.pulled).toBeLessThanOrEqual(1)
+  })
+
+  it('stops streaming as soon as the body passes the cap (no or lying Content-Length)', async () => {
+    const { res, state } = streamed(10_000, 64 * 1024) // 640 MB if read to the end
+    await expect(readCappedText(res, 1024 * 1024)).rejects.toThrow(/body too large/)
+    expect(state.pulled).toBeLessThan(20)
+    expect(state.cancelled).toBe(true)
+    const lying = streamed(100, 64 * 1024, { 'content-length': '10' })
+    await expect(readCappedText(lying.res, 1024 * 1024)).rejects.toThrow(/body too large/)
+  })
+
+  it('reads a body under the cap, multi-byte characters across chunks included', async () => {
+    const text = 'Pokémon '.repeat(5000)
+    expect(await readCappedText(new Response(text), 1024 * 1024)).toBe(text)
+  })
+
+  it('an oversized retired.json is a failure (not a 404); the sitemap gets a larger cap', async () => {
+    const big = JSON.stringify({ decks: [], pad: 'x'.repeat(2048) })
+    const state = await fetchFrom({ 'deck-pages/retired.json': big, 'sitemap.xml': sitemap(['charizard-ex-a1-025']) + ' '.repeat(2048) }, { maxJsonBytes: 1024, maxSitemapBytes: 4096 })
+    expect(state.retiredStatus).toBe('failed')
+    expect(state.retiredError).toMatch(/body too large/)
+    expect(state.liveCardSlugs).toEqual(['charizard-ex-a1-025'])
+    expect(MAX_JSON_BYTES).toBe(5 * 1024 * 1024)
   })
 })
 
@@ -212,7 +311,7 @@ describe('planRetiredPages', () => {
       cards: CARDS,
       liveDecks: LIVE_DECKS,
       seed: ['entei-ex', 'greninja-giratina-ex', 'suicune-ex-baxcalibur'],
-      fetchState: () => fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, warn: () => {} }),
+      fetchState: () => fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, wait: async () => {}, warn: () => {} }),
       now,
     })
     expect(plan.deckRedirects.map((r) => [r.from, r.to])).toEqual([
@@ -235,25 +334,81 @@ describe('planRetiredPages', () => {
     expect(state.cards).toEqual([{ from: 'charizard-a1-025', id: 'A1-025', since: '2026-12-10' }])
   })
 
-  it('the build still succeeds when every fetch fails, or the fetcher itself throws', async () => {
-    const { impl } = fakeFetch({ 'deck-pages/retired.json': new Error('ECONNRESET'), 'deck-pages/index.json': 500, 'sitemap.xml': 503 })
+  it('builds from the seed list when retired.json is a 404, even if index.json and the sitemap fail', async () => {
+    const { impl } = fakeFetch({ 'deck-pages/retired.json': 404, 'deck-pages/index.json': 500, 'sitemap.xml': 503 })
     const warnings = []
     const plan = await planRetiredPages({
       cards: CARDS,
       liveDecks: LIVE_DECKS,
       seed: ['entei-ex'],
-      fetchState: () => fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, warn: (m) => warnings.push(m) }),
+      fetchState: () => fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, wait: async () => {}, warn: (m) => warnings.push(m) }),
       now,
+      warn: (m) => warnings.push(m),
     })
     expect(plan.deckRedirects.map((r) => r.from)).toEqual(['entei-ex'])
-    expect(warnings).toHaveLength(3)
-    const crashed = await planRetiredPages({ cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], fetchState: async () => { throw new Error('boom') }, now, warn: () => {} })
-    expect(crashed.deckRedirects.map((r) => r.from)).toEqual(['entei-ex'])
+    expect(JSON.parse(plan.stateJson).decks).toEqual([{ slug: 'entei-ex', since: null }])
+    expect(plan.summary).toMatch(/retired\.json 404/)
+    expect(warnings.join('\n')).toMatch(/starting from the seed list/)
+  })
+
+  it('refuses to build when retired.json fails for any other reason, or the fetcher throws', async () => {
+    for (const answer of [500, 403, new Error('ECONNRESET'), '{ truncated']) {
+      const { impl, calls } = fakeFetch({ 'deck-pages/retired.json': answer, 'deck-pages/index.json': { decks: [] } })
+      const plan = planRetiredPages({
+        cards: CARDS,
+        liveDecks: LIVE_DECKS,
+        seed: ['entei-ex'],
+        fetchState: () => fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, wait: async () => {}, warn: () => {} }),
+        now,
+      })
+      await expect(plan).rejects.toThrow(RetiredStateUnavailable)
+      expect(calls.filter((c) => c.endsWith('retired.json'))).toHaveLength(3)
+    }
+    await expect(planRetiredPages({ cards: CARDS, liveDecks: LIVE_DECKS, fetchState: async () => { throw new Error('boom') }, now })).rejects.toThrow(/boom/)
+  })
+
+  it('never publishes a retired.json that lost a slug because of a fetch error', async () => {
+    // The deployed site, as successive builds would leave it: a build that throws deploys nothing.
+    let site = null
+    const deploy = async (fetchState, liveDecks = LIVE_DECKS) => {
+      try {
+        const plan = await planRetiredPages({ cards: CARDS, liveDecks, seed: ['entei-ex'], fetchState, now, warn: () => {} })
+        site = { retired: JSON.parse(plan.stateJson), redirects: plan.deckRedirects }
+        return true
+      } catch (err) {
+        expect(err).toBeInstanceOf(RetiredStateUnavailable)
+        return false
+      }
+    }
+    // Week 1: a deck that is in no seed list has dropped out and is recorded.
+    expect(await deploy(async () => ({ retired: { decks: [{ slug: 'hoopa-ex-zoroark', since: '2026-12-01' }], cards: [], live: [] }, retiredStatus: 'ok', liveDeckSlugs: [], liveCardSlugs: [] }))).toBe(true)
+    expect(site.retired.decks.map((d) => d.slug)).toContain('hoopa-ex-zoroark')
+    const before = site.retired.decks.length
+
+    // Week 2: retired.json can't be read. However the failure is reported, nothing is published…
+    const live = ['entei-ex-charizard', 'newly-dropped-deck']
+    for (const state of [
+      { retired: null, liveDeckSlugs: live, liveCardSlugs: [] },
+      { retired: null, retiredStatus: 'failed', retiredError: 'HTTP 503', liveDeckSlugs: live, liveCardSlugs: null },
+      undefined,
+    ]) {
+      expect(await deploy(async () => state)).toBe(false)
+    }
+    // …so the live retired.json still has the slug and its redirect page.
+    expect(site.retired.decks.map((d) => d.slug)).toContain('hoopa-ex-zoroark')
+    expect(site.retired.decks.length).toBe(before)
+    expect(site.redirects.map((r) => r.from)).toContain('hoopa-ex-zoroark')
+
+    // Week 3: the site answers again; the slug is still there, plus the newly dropped deck.
+    const published = site.retired
+    expect(await deploy(async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: live, liveCardSlugs: [] }))).toBe(true)
+    expect(site.retired.decks.map((d) => d.slug)).toEqual(['entei-ex', 'hoopa-ex-zoroark', 'newly-dropped-deck'])
+    expect(site.redirects.map((r) => r.from)).toEqual(['entei-ex', 'hoopa-ex-zoroark', 'newly-dropped-deck'])
   })
 
   it('skip: no fetch at all (RETIRED_PAGES_OFFLINE=1)', async () => {
     let called = false
-    const plan = await planRetiredPages({ cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], skip: true, fetchState: async () => (called = true), now })
+    const plan = await planRetiredPages({ cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], skip: true, fetchState: async () => (called = true), now, warn: () => {} })
     expect(called).toBe(false)
     expect(plan.deckRedirects).toHaveLength(1)
     expect(skipLiveFetch({ RETIRED_PAGES_OFFLINE: '1' })).toBe(true)

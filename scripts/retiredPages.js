@@ -29,16 +29,40 @@
 //                   now has a different slug
 //
 // "Live on the published site" is the published deck-pages/index.json plus
-// the `live` list in the published retired.json (either one is enough). Fetches
-// are best effort with a timeout: any failure only means this build carries
-// forward less state, it never fails the build. The cron needs no workflow
-// change: retired.json is a build output like the deck pages, so every deploy
-// (cron or push) publishes it.
+// the `live` list in the published retired.json (either one is enough).
+//
+// Fetch failures (fetchPublishedState: up to 3 attempts per file, 1 s and 3 s
+// apart, 15 s timeout, capped body size). Each file is judged on its own:
+//   - index.json, sitemap.xml: best effort. A failure only means this build
+//     notices fewer new retirements; nothing already recorded is lost (the
+//     previous build's live decks are also in retired.json's `live`).
+//   - retired.json, HTTP 404: the file does not exist yet (first deploy with
+//     retired pages). Start from the seed list.
+//   - retired.json, anything else (5xx, 403, network error, timeout, body over
+//     the cap, malformed JSON, no decks list): the build FAILS
+//     (RetiredStateUnavailable). The slugs it holds exist nowhere else: the
+//     weekly cron never commits, so the repo has no copy, and the seed list
+//     only covers what was retired when it was written. Building on would
+//     publish a shorter retired.json, and the next build would read that one
+//     back, so the loss would be permanent. Failing keeps the previous
+//     deployment, and its retired.json, live; the run can be re-run.
+//     Alternatives considered: a committed copy as a floor goes stale between
+//     commits (the cron does not commit), and a "degraded" marker cannot bring
+//     back slugs the published file no longer has. A push deploy only fails
+//     here when GitHub Pages itself is down for all three attempts, which is
+//     when the Pages deploy would likely fail anyway.
+// planRetiredPages also checks the result: every published deck slug is in
+// the new retired.json unless it is live again or the cap pushed it out.
+//
+// The cron needs no workflow change: retired.json is a build output like the
+// deck pages, so every deploy (cron or push) publishes it.
 //
 // Environment: RETIRED_PAGES_OFFLINE=1 skips the fetches (seed + this build's
-// data only). LIMITLESS_OFFLINE is deliberately not honoured: the deploy
-// workflow sets it on every build step (it only means "don't call Limitless"),
-// and skipping here would stop the state from carrying forward.
+// data only). For local builds only: that retired.json is seed-only, so
+// prerender refuses it in GitHub Actions. LIMITLESS_OFFLINE is deliberately
+// not honoured: the deploy workflow sets it on every build step (it only
+// means "don't call Limitless"), and skipping here would stop the state from
+// carrying forward.
 // LIVE_SITE_URL overrides the site fetched from (as in restoreLiveMeta.js).
 
 import { readFileSync } from 'fs'
@@ -50,6 +74,11 @@ export const RETIRED_CAP = 500
 /** Published state, relative to the site root (and to dist/). */
 export const RETIRED_STATE_FILE = 'deck-pages/retired.json'
 export const FETCH_TIMEOUT_MS = 15_000
+/** Waits between attempts: 3 attempts in all. 404 is final and not retried. */
+export const FETCH_RETRY_DELAYS_MS = [1_000, 3_000]
+/** Body caps; a larger body (by Content-Length or as streamed) is a failure. */
+export const MAX_JSON_BYTES = 5 * 1024 * 1024
+export const MAX_SITEMAP_BYTES = 20 * 1024 * 1024
 
 const DECK_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const CARD_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+$/
@@ -57,10 +86,46 @@ const CARD_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)+$/
 export const SEED_SLUGS = JSON.parse(readFileSync(new URL('./retiredDeckSlugs.json', import.meta.url), 'utf8')).slugs
 
 const describeError = (err) => (err instanceof Error ? err.message : String(err))
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** RETIRED_PAGES_OFFLINE=1: no fetches. */
 export function skipLiveFetch(env = process.env) {
   return env.RETIRED_PAGES_OFFLINE === '1'
+}
+
+/**
+ * The published retired.json could not be read for a reason other than 404.
+ * Thrown by planRetiredPages so the build fails and the deployed site, with
+ * its retired.json, stays as it is (see the comment at the top).
+ */
+export class RetiredStateUnavailable extends Error {}
+
+/** Body of `res` as text, at most `maxBytes` (Content-Length checked first, then counted while streaming). */
+export async function readCappedText(res, maxBytes) {
+  const declared = Number(res.headers?.get?.('content-length'))
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel?.().catch(() => {})
+    throw new Error(`body too large (Content-Length ${declared} > ${maxBytes} bytes)`)
+  }
+  if (!res.body?.getReader) {
+    const text = await res.text()
+    if (Buffer.byteLength(text) > maxBytes) throw new Error(`body too large (> ${maxBytes} bytes)`)
+    return text
+  }
+  const reader = res.body.getReader()
+  const chunks = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {})
+      throw new Error(`body too large (> ${maxBytes} bytes)`)
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString('utf8')
 }
 
 /** Rows of a published retired.json list that pass `valid`; anything else → []. */
@@ -69,61 +134,109 @@ function rows(list, valid) {
 }
 const sinceOf = (r) => (typeof r.since === 'string' ? r.since : null)
 
+/** A fetched file: { status: 'ok', value } | { status: 'missing' } (HTTP 404) | { status: 'failed', error }. */
+const ok = (value) => ({ status: 'ok', value })
+const failed = (error) => ({ status: 'failed', error })
+
 /**
- * What the published site says, each part independently best effort:
- * { retired: { decks, cards, live } | null, liveDeckSlugs: string[] | null, liveCardSlugs: string[] | null }.
- * null = not available (404, network error, timeout, malformed); a warning says why.
+ * What the published site says, each file read and judged on its own:
+ *   {
+ *     retired: { decks, cards, live } | null,
+ *     retiredStatus: 'ok' | 'missing' | 'failed', retiredError?: string,
+ *     liveDeckSlugs: string[] | null, liveCardSlugs: string[] | null,
+ *   }
+ * Every file gets up to 1 + retryDelaysMs.length attempts. 'missing' is an
+ * HTTP 404 (never retried: the file does not exist yet, i.e. the first deploy
+ * with retired pages). Anything else that is not a usable file is 'failed':
+ * other HTTP statuses, network errors, timeouts, a body over the cap,
+ * malformed JSON or an unexpected shape. For index.json and the sitemap,
+ * 'missing' and 'failed' both just give null (best effort, see the top);
+ * for retired.json planRetiredPages refuses to build on 'failed'.
  */
-export async function fetchPublishedState({ baseUrl = SITE_URL, fetchImpl = globalThis.fetch, timeoutMs = FETCH_TIMEOUT_MS, warn = console.warn } = {}) {
+export async function fetchPublishedState({
+  baseUrl = SITE_URL,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = FETCH_TIMEOUT_MS,
+  retryDelaysMs = FETCH_RETRY_DELAYS_MS,
+  wait = sleep,
+  maxJsonBytes = MAX_JSON_BYTES,
+  maxSitemapBytes = MAX_SITEMAP_BYTES,
+  warn = console.warn,
+} = {}) {
   const base = baseUrl.replace(/\/+$/, '')
-  const get = async (path) => {
+  /** One file, retried; `parse(text)` returns the value or throws (counts as a failed attempt). */
+  const load = async (path, maxBytes, parse) => {
     const url = `${base}/${path}`
-    try {
-      const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return await res.text()
-    } catch (err) {
-      warn(`⚠ retired pages: ${url} not available (${describeError(err)})`)
-      return null
+    let last = null
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+      if (attempt > 0) await wait(retryDelaysMs[attempt - 1])
+      try {
+        const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' })
+        if (res.status === 404) {
+          await res.body?.cancel?.().catch(() => {})
+          warn(`⚠ retired pages: ${url} not found (HTTP 404)`)
+          return { status: 'missing' }
+        }
+        if (!res.ok) {
+          await res.body?.cancel?.().catch(() => {})
+          throw new Error(`HTTP ${res.status}`)
+        }
+        return ok(parse(await readCappedText(res, maxBytes)))
+      } catch (err) {
+        last = describeError(err)
+        const retrying = attempt < retryDelaysMs.length
+        warn(`⚠ retired pages: ${url} not available (${last})${retrying ? `; retrying in ${retryDelaysMs[attempt] / 1000}s` : ''}`)
+      }
     }
+    return failed(last)
   }
-  const getJson = async (path) => {
-    const text = await get(path)
-    if (text === null) return null
+  const json = (shape) => (text) => {
+    let value
     try {
-      return JSON.parse(text)
+      value = JSON.parse(text)
     } catch {
-      warn(`⚠ retired pages: ${base}/${path} is not valid JSON, ignored`)
-      return null
+      throw new Error('not valid JSON')
     }
+    return shape(value)
   }
-  const [retiredJson, indexJson, sitemap] = await Promise.all([getJson(RETIRED_STATE_FILE), getJson('deck-pages/index.json'), get('sitemap.xml')])
+  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
-  let retired = null
-  if (retiredJson && typeof retiredJson === 'object' && !Array.isArray(retiredJson)) {
-    retired = {
-      decks: rows(retiredJson.decks, (r) => typeof r.slug === 'string' && DECK_SLUG.test(r.slug)),
-      cards: rows(retiredJson.cards, (r) => typeof r.from === 'string' && CARD_SLUG.test(r.from)),
-      live: Array.isArray(retiredJson.live) ? retiredJson.live.filter((s) => typeof s === 'string' && DECK_SLUG.test(s)) : [],
-    }
-  } else if (retiredJson !== null) {
-    warn(`⚠ retired pages: ${base}/${RETIRED_STATE_FILE} has an unexpected shape, ignored`)
-  }
+  const [retiredFile, indexFile, sitemapFile] = await Promise.all([
+    load(
+      RETIRED_STATE_FILE,
+      maxJsonBytes,
+      json((v) => {
+        // decks is what must never shrink: without a decks array the file is not usable.
+        if (!isObject(v) || !Array.isArray(v.decks)) throw new Error('unexpected shape (no decks list)')
+        return {
+          decks: rows(v.decks, (r) => typeof r.slug === 'string' && DECK_SLUG.test(r.slug)),
+          cards: rows(v.cards, (r) => typeof r.from === 'string' && CARD_SLUG.test(r.from)),
+          live: Array.isArray(v.live) ? v.live.filter((s) => typeof s === 'string' && DECK_SLUG.test(s)) : [],
+        }
+      }),
+    ),
+    load(
+      'deck-pages/index.json',
+      maxJsonBytes,
+      json((v) => {
+        if (!isObject(v) || !Array.isArray(v.decks)) throw new Error('unexpected shape (no decks list)')
+        return v.decks.map((d) => d?.slug).filter((s) => typeof s === 'string' && DECK_SLUG.test(s))
+      }),
+    ),
+    load('sitemap.xml', maxSitemapBytes, (text) => {
+      // Card URLs are one path segment under the site; the sitemap always uses SITE_URL.
+      const loc = new RegExp(`<loc>${SITE_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([a-z0-9-]+)</loc>`, 'g')
+      return [...text.matchAll(loc)].map((m) => m[1]).filter((s) => CARD_SLUG.test(s))
+    }),
+  ])
 
-  let liveDeckSlugs = null
-  if (indexJson && Array.isArray(indexJson.decks)) {
-    liveDeckSlugs = indexJson.decks.map((d) => d?.slug).filter((s) => typeof s === 'string' && DECK_SLUG.test(s))
-  } else if (indexJson !== null) {
-    warn(`⚠ retired pages: ${base}/deck-pages/index.json has no decks list, ignored`)
+  return {
+    retired: retiredFile.status === 'ok' ? retiredFile.value : null,
+    retiredStatus: retiredFile.status,
+    ...(retiredFile.status === 'failed' ? { retiredError: retiredFile.error } : {}),
+    liveDeckSlugs: indexFile.status === 'ok' ? indexFile.value : null,
+    liveCardSlugs: sitemapFile.status === 'ok' ? sitemapFile.value : null,
   }
-
-  let liveCardSlugs = null
-  if (sitemap !== null) {
-    // Card URLs are one path segment under the site; the sitemap always uses SITE_URL.
-    const loc = new RegExp(`<loc>${SITE_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([a-z0-9-]+)</loc>`, 'g')
-    liveCardSlugs = [...sitemap.matchAll(loc)].map((m) => m[1]).filter((s) => CARD_SLUG.test(s))
-  }
-  return { retired, liveDeckSlugs, liveCardSlugs }
 }
 
 /** Keep the `cap` newest by `since` (null = oldest), return sorted by `key`. */
@@ -239,29 +352,66 @@ export function retiredStateJson({ decks, cards, live, generatedAt }) {
 /**
  * Everything prerender needs, from this build's live decks and cards plus the
  * published state: { deckRedirects, cardRedirects, stateJson, summary }.
+ *
+ * Throws RetiredStateUnavailable when the published retired.json could not be
+ * read for any reason but a 404 (or fetchState itself throws, or reports no
+ * clear 404): building on would publish a retired.json without the slugs only
+ * that file remembers. See the top of this file.
  * @param {{ cards: any[], liveDecks: any[], seed?: string[], skip?: boolean,
  *           fetchState?: () => Promise<any>, now?: Date, warn?: (m: string) => void }} opts
  */
 export async function planRetiredPages({ cards, liveDecks, seed = SEED_SLUGS, skip = false, fetchState = () => fetchPublishedState(), now = new Date(), warn = console.warn }) {
-  let published = { retired: null, liveDeckSlugs: null, liveCardSlugs: null }
+  let published = { retired: null, retiredStatus: 'missing', liveDeckSlugs: null, liveCardSlugs: null }
   if (!skip) {
+    let fetched
     try {
-      published = { ...published, ...(await fetchState()) }
+      fetched = await fetchState()
     } catch (err) {
-      warn(`⚠ retired pages: reading the published state failed (${describeError(err)}); using the seed list only`)
+      throw new RetiredStateUnavailable(`retired pages: reading the published state failed (${describeError(err)})`)
     }
+    // Only an explicit 404 lets a build start over from the seed list; a
+    // missing or unknown status with no retired state counts as a failure.
+    const status = fetched?.retired ? 'ok' : fetched?.retiredStatus === 'missing' ? 'missing' : 'failed'
+    if (status === 'failed') {
+      throw new RetiredStateUnavailable(
+        `retired pages: the published ${RETIRED_STATE_FILE} could not be read (${fetched?.retiredError ?? 'no state returned'}). ` +
+          'Refusing to build: a new retired.json would drop the retired deck URLs only that file remembers. ' +
+          'The deployed site is unchanged; re-run the deploy once the site answers (a 404 there is fine and starts from the seed list).',
+      )
+    }
+    published = { ...published, ...fetched, retiredStatus: status }
+    if (status === 'missing') warn(`⚠ retired pages: no published ${RETIRED_STATE_FILE} (HTTP 404, first deploy with retired pages?); starting from the seed list`)
   }
   const today = now.toISOString().slice(0, 10)
   const currentSlugs = liveDecks.map((d) => d.slug)
   const decks = accumulateRetiredDecks({ seed, published: published.retired, liveDeckSlugs: published.liveDeckSlugs, currentSlugs, today })
+  assertNoDeckLost(published.retired, decks, currentSlugs)
   const cardRenames = accumulateCardRenames({ published: published.retired, liveCardSlugs: published.liveCardSlugs, cards, today })
   const deckRedirects = deckRedirectsFor(decks, liveDecks)
-  const sources = skip ? 'seed only (RETIRED_PAGES_OFFLINE=1)' : `retired.json ${published.retired ? '✓' : '✗'}, index.json ${published.liveDeckSlugs ? '✓' : '✗'}, sitemap.xml ${published.liveCardSlugs ? '✓' : '✗'}`
+  const mark = (v) => (v ? '✓' : '✗')
+  const sources = skip
+    ? 'seed only (RETIRED_PAGES_OFFLINE=1)'
+    : `retired.json ${published.retiredStatus === 'ok' ? '✓' : '404'}, index.json ${mark(published.liveDeckSlugs)}, sitemap.xml ${mark(published.liveCardSlugs)}`
   return {
     deckRedirects,
     cardRedirects: cardRenames.map(({ from, id }) => ({ from, id })),
     stateJson: retiredStateJson({ decks, cards: cardRenames, live: currentSlugs, generatedAt: now.toISOString() }),
     summary: `${deckRedirects.length} retired deck URL(s), ${cardRenames.length} renamed card URL(s) from the published state (${sources})`,
+  }
+}
+
+/**
+ * The invariant behind all of the above: every deck slug of the published
+ * retired.json is in the new one, unless it is live again in this build or
+ * the cap pushed it out (only when the new list is full).
+ */
+function assertNoDeckLost(published, decks, currentSlugs) {
+  if (!published) return
+  const kept = new Set(decks.map((d) => d.slug))
+  const current = new Set(currentSlugs)
+  const lost = published.decks.map((d) => d.slug).filter((s) => !kept.has(s) && !current.has(s))
+  if (lost.length > 0 && decks.length < RETIRED_CAP) {
+    throw new Error(`retiredPages: the new retired.json would drop ${lost.slice(0, 5).join(', ')}`)
   }
 }
 
