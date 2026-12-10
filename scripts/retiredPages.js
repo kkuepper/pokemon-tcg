@@ -57,9 +57,9 @@
 //     would be permanent. Failing keeps the previous deployment, and its
 //     retired.json, live; the run can be re-run. With the cache this needs the
 //     site down for all three attempts and the cache evicted or broken.
-// planRetiredPages also checks the result: every deck slug of the earlier
-// state is in the new retired.json unless it is live again or the cap pushed
-// it out.
+// planRetiredPages also checks the result (assertNoDeckLost): every deck slug
+// of the earlier state is in the new retired.json unless it is live again, or
+// the cap evicted it, which it may only do oldest-first (logged).
 //
 // Workflow: retired.json is a build output like the deck pages, so every
 // deploy (cron or push) publishes it; deploy.yml restores the cache before
@@ -535,7 +535,7 @@ export async function planRetiredPages({
   const today = now.toISOString().slice(0, 10)
   const currentSlugs = liveDecks.map((d) => d.slug)
   const decks = accumulateRetiredDecks({ seed, published: prior, liveDeckSlugs: published.liveDeckSlugs, currentSlugs, today, cap })
-  assertNoDeckLost(prior, decks, currentSlugs, cap)
+  assertNoDeckLost(prior, decks, currentSlugs, { cap, warn })
   const cardRenames = accumulateCardRenames({ published: prior, liveCardSlugs: published.liveCardSlugs, cards, today, cap })
   const deckRedirects = deckRedirectsFor(decks, liveDecks)
   const mark = (v) => (v ? '✓' : '✗')
@@ -552,19 +552,34 @@ export async function planRetiredPages({
   }
 }
 
+/** Order in which capped() evicts: null (seed, date unknown) first, then by date. */
+const sinceKey = (r) => r?.since ?? ''
+
 /**
  * The invariant behind all of the above: every deck slug of the earlier state
- * is in the new retired.json, unless it is live again in this build or the
- * cap pushed it out (only when the new list is full).
+ * is in the new retired.json, unless it is live again in this build (that is
+ * not a loss) or the cap evicted it. The cap may only evict oldest-first: a
+ * dropped slug must be no newer (by `since`, null = oldest) than every slug
+ * kept. What it evicted is logged.
  */
-function assertNoDeckLost(prior, decks, currentSlugs, cap) {
+export function assertNoDeckLost(prior, decks, currentSlugs, { cap = RETIRED_CAP, warn = console.warn } = {}) {
   if (!prior) return
   const kept = new Set(decks.map((d) => d.slug))
   const current = new Set(currentSlugs)
-  const lost = prior.decks.map((d) => d.slug).filter((s) => !kept.has(s) && !current.has(s))
-  if (lost.length > 0 && decks.length < cap) {
-    throw new Error(`retiredPages: the new retired.json would drop ${lost.slice(0, 5).join(', ')}`)
+  const lost = prior.decks.filter((d) => !kept.has(d.slug) && !current.has(d.slug))
+  if (lost.length === 0) return
+  const sample = (list) => list.slice(0, 5).map((d) => d.slug).join(', ') + (list.length > 5 ? ', …' : '')
+  if (decks.length < cap) {
+    throw new Error(`retiredPages: the new retired.json would drop ${sample(lost)}`)
   }
+  const oldestKept = decks.reduce((min, d) => (sinceKey(d) < min ? sinceKey(d) : min), sinceKey(decks[0]))
+  const tooNew = lost.filter((d) => sinceKey(d) > oldestKept)
+  if (tooNew.length > 0) {
+    throw new Error(
+      `retiredPages: the ${cap} cap would drop ${sample(tooNew)}, newer than kept entries from ${oldestKept || 'the seed list'}; it may only evict the oldest`,
+    )
+  }
+  warn(`⚠ retired pages: the ${cap}-entry cap dropped ${lost.length} oldest retired deck URL(s): ${lost.map((d) => `${d.slug} (${d.since ?? 'seed'})`).join(', ')}`)
 }
 
 const PLACEHOLDER = 'var deckMatch = null // DECK_MATCH'

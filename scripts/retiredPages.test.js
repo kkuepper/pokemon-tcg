@@ -9,6 +9,7 @@ import { runInNewContext } from 'vm'
 import {
   accumulateCardRenames,
   accumulateRetiredDecks,
+  assertNoDeckLost,
   mergeRetiredStates,
   parseRetiredState,
   readRetiredStateFile,
@@ -584,6 +585,58 @@ describe('committed snapshot (scripts/retiredState.seed.json)', () => {
     const plan = await planRetiredPages({ cards: CARDS, liveDecks: [], seed: [], fetchState: async () => ({ retired: null, retiredStatus: 'missing' }), warn: () => {} })
     const slugs = JSON.parse(plan.stateJson).decks.map((d) => d.slug)
     for (const d of SEED_STATE.decks) expect(slugs).toContain(d.slug)
+  })
+})
+
+describe(`the ${RETIRED_CAP}-entry cap`, () => {
+  const now = new Date('2026-12-10T08:00:00Z')
+  const deck = (i, since) => ({ slug: `deck-${String(i).padStart(3, '0')}`, since })
+
+  it('evicts oldest first (seed entries before dated ones) and logs what it dropped', async () => {
+    const published = { decks: [deck(1, null), deck(2, '2026-11-01'), deck(3, '2026-11-02'), deck(4, '2026-11-03')], cards: [], live: [] }
+    const warnings = []
+    const plan = await planRetiredPages({
+      floor: null,
+      cards: CARDS,
+      liveDecks: LIVE_DECKS,
+      seed: [],
+      cap: 4,
+      fetchState: async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: ['new-a', 'new-b'], liveCardSlugs: [] }),
+      now,
+      warn: (m) => warnings.push(m),
+    })
+    expect(JSON.parse(plan.stateJson).decks.map((d) => d.slug)).toEqual(['deck-003', 'deck-004', 'new-a', 'new-b'])
+    expect(warnings.join('\n')).toMatch(/cap dropped 2 oldest retired deck URL\(s\): deck-001 \(seed\), deck-002 \(2026-11-01\)/)
+  })
+
+  it('throws if a newer slug would be dropped while an older one is kept', () => {
+    const prior = { decks: [deck(1, '2026-11-01'), deck(2, '2026-12-01')] }
+    const wrong = [deck(1, '2026-11-01'), deck(3, '2026-12-10')]
+    expect(() => assertNoDeckLost(prior, wrong, [], { cap: 2, warn: () => {} })).toThrow(/cap would drop deck-002, newer than kept entries from 2026-11-01/)
+    // A seed entry (null) kept while a dated one goes is just as wrong.
+    expect(() => assertNoDeckLost({ decks: [deck(1, null), deck(2, '2026-11-01')] }, [deck(1, null), deck(3, '2026-12-10')], [], { cap: 2, warn: () => {} })).toThrow(/newer than kept entries from the seed list/)
+    // Below the cap any loss throws.
+    expect(() => assertNoDeckLost(prior, [deck(2, '2026-12-01')], [], { cap: 5 })).toThrow(/would drop deck-001/)
+  })
+
+  it('a slug that is live again leaves the list, full or not, without counting as a loss', () => {
+    const warn = []
+    const prior = { decks: [deck(1, '2026-11-01'), deck(2, '2026-12-01')] }
+    expect(() => assertNoDeckLost(prior, [deck(1, '2026-11-01'), deck(3, '2026-12-10')], ['deck-002'], { cap: 2, warn: (m) => warn.push(m) })).not.toThrow()
+    expect(() => assertNoDeckLost(prior, [deck(1, '2026-11-01')], ['deck-002'], { cap: 5 })).not.toThrow()
+    expect(warn).toEqual([])
+  })
+
+  it(`at the real cap: ${RETIRED_CAP} old + 100 new evicts exactly the 100 oldest`, async () => {
+    const published = { decks: Array.from({ length: RETIRED_CAP }, (_, i) => deck(i, i < 50 ? null : `2026-${String(1 + Math.floor(i / 50)).padStart(2, '0')}-01`)), cards: [], live: [] }
+    const fresh = Array.from({ length: 100 }, (_, i) => `fresh-${i}`)
+    const warnings = []
+    const plan = await planRetiredPages({ floor: null, cards: CARDS, liveDecks: LIVE_DECKS, seed: [], fetchState: async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: fresh, liveCardSlugs: [] }), now, warn: (m) => warnings.push(m) })
+    const slugs = JSON.parse(plan.stateJson).decks.map((d) => d.slug)
+    expect(slugs).toHaveLength(RETIRED_CAP)
+    for (const s of fresh) expect(slugs).toContain(s)
+    for (let i = 0; i < 100; i++) expect(slugs).not.toContain(deck(i).slug)
+    expect(warnings.join('\n')).toMatch(/cap dropped 100 oldest/)
   })
 })
 
