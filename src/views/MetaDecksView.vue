@@ -432,7 +432,7 @@ const SOURCES = [
         </p>
         <button
           type="button"
-          class="-my-1 -mr-2 min-h-8 px-2 rounded-md text-blue-700 hover:bg-blue-100"
+          class="-my-2.5 -mr-2 inline-flex items-center justify-center size-11 shrink-0 rounded-md text-blue-700 hover:bg-blue-100"
           aria-label="Dismiss"
           @click="dismissRetired"
         >✕</button>
