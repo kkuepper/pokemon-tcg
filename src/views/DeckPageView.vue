@@ -14,6 +14,7 @@ import { INITIAL_DECK_PAGE_KEY, INITIAL_NOW_KEY } from '../utils/initialCard'
 import { applyPageMeta } from '../utils/pageMeta'
 import { deckNotFoundMeta, deckPageMeta } from '../utils/deckPageMeta'
 import { bestDeckMatch } from '../utils/deckMatch.js'
+import { isKeptLive, loadRetiredList } from '../utils/retiredDecks'
 import {
   cardLabel,
   deckPagePath,
@@ -144,12 +145,16 @@ const windowRange = computed(() => formatSnapshotRange(page.value?.sampleWindowS
 
 // Unknown slug (a deck that dropped out of the meta, or a typo): replace it
 // with the closest live deck page, else /meta-decks?retired=<slug> — the same matcher as the
-// build's retired-page redirects and 404.html (src/utils/deckMatch.js). If the
-// index can't be loaded the not-found message stays.
+// build's retired-page redirects and 404.html (src/utils/deckMatch.js). A deck
+// that retired.json lists as kept live (live on the published site, no page in
+// this build) goes to /meta-decks?retired=<slug> too, where it gets the
+// neutral note, never to another deck. If the index can't be loaded the
+// not-found message stays; if retired.json can't, only the matcher decides.
 const router = useRouter()
 async function redirectUnknownDeck() {
   const from = slug.value
   if (state.value !== 'not-found' || !from) return
+  const retiredList = loadRetiredList()
   let decks: unknown
   try {
     const res = await fetch(`${import.meta.env.BASE_URL}deck-pages/index.json?v=${__BUILD_TIME__}`)
@@ -158,9 +163,10 @@ async function redirectUnknownDeck() {
   } catch {
     return
   }
+  const keptLive = isKeptLive(from.toLowerCase(), await retiredList)
   if (state.value !== 'not-found' || slug.value !== from || !Array.isArray(decks)) return
-  const target = bestDeckMatch(from, decks)
-  // Keep the visitor's query (utm_…) and hash; /meta-decks says the deck has retired.
+  const target = keptLive ? null : bestDeckMatch(from, decks)
+  // Keep the visitor's query (utm_…) and hash; /meta-decks says the deck has retired (or isn't available).
   if (target) void router.replace({ path: deckPagePath(target), query: route.query, hash: route.hash })
   else void router.replace({ path: '/meta-decks', query: { ...route.query, retired: from.toLowerCase() }, hash: route.hash })
 }

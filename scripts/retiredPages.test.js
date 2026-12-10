@@ -961,7 +961,7 @@ describe('404.html deck matcher', () => {
   const source = readFileSync(new URL('../src/utils/deckMatch.js', import.meta.url), 'utf8')
 
   /** Runs the 404 page's script for `path` with a fake location and fetch; resolves with the replaced URL. */
-  function run404(html, path, { index = { decks: LIVE_DECKS }, fetchFails = false, search = '', hash = '' } = {}) {
+  function run404(html, path, { index = { decks: LIVE_DECKS }, retired = 404, fetchFails = false, search = '', hash = '', fetched = [] } = {}) {
     const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
     return new Promise((resolveUrl) => {
       const location = {
@@ -973,8 +973,14 @@ describe('404.html deck matcher', () => {
         hash,
         replace: (url) => resolveUrl(url),
       }
-      const fetch = async () => {
+      const fetch = async (url) => {
+        fetched.push(url)
         if (fetchFails) throw new Error('offline')
+        if (url.endsWith('retired.json')) {
+          if (retired instanceof Error) throw retired
+          if (typeof retired === 'number') return { ok: false, status: retired, json: async () => null }
+          return { ok: true, json: async () => (typeof retired === 'string' ? JSON.parse(retired) : retired) }
+        }
         return { ok: true, json: async () => index }
       }
       runInNewContext(script, { window: { location, fetch }, fetch, setTimeout: () => {}, Array, Error, String })
@@ -1007,6 +1013,38 @@ describe('404.html deck matcher', () => {
     expect(await run404(built, '/pokemon-tcg/meta-decks/entei-ex', { fetchFails: true })).toBe('https://kkuepper.github.io/pokemon-tcg/?/meta-decks/entei-ex')
     expect(await run404(built, '/pokemon-tcg/meta-decks/entei-ex', { index: { nope: 1 } })).toBe('https://kkuepper.github.io/pokemon-tcg/?/meta-decks/entei-ex')
     expect(await run404(built, '/pokemon-tcg/charizard-a1-025')).toBe('https://kkuepper.github.io/pokemon-tcg/?/charizard-a1-025')
+  })
+
+  it('a deck retired.json keeps live (in live, not retired) goes to the neutral note, never another deck', async () => {
+    const built = inlineDeckMatch(page404, source)
+    // entei-ex would match entei-ex-charizard; kept live it must not.
+    const retired = { decks: [{ slug: 'greninja-giratina-ex', since: '2026-12-01' }], cards: [], live: ['entei-ex', 'greninja-giratina-ex', 'entei-ex-charizard'] }
+    const opts = { retired, search: '?utm_source=google', hash: '#list' }
+    expect(await run404(built, '/pokemon-tcg/meta-decks/entei-ex', opts)).toBe('/pokemon-tcg/meta-decks?retired=entei-ex&utm_source=google#list')
+    expect(await run404(built, '/pokemon-tcg/meta-decks/Entei-EX/', { retired })).toBe('/pokemon-tcg/meta-decks?retired=entei-ex')
+    // Listed as retired too: the matcher decides as before.
+    expect(await run404(built, '/pokemon-tcg/meta-decks/greninja-giratina-ex', { retired })).toBe('/pokemon-tcg/meta-decks/mega-greninja-ex-greninja-ex')
+    // retired.json missing, failing, garbage or odd-shaped: the matcher decides as before.
+    for (const bad of [404, 500, new Error('offline'), '{ nope', { live: ['entei-ex'] }, { decks: [], live: 'entei-ex' }]) {
+      let url
+      try {
+        url = await run404(built, '/pokemon-tcg/meta-decks/entei-ex', { retired: bad })
+      } catch (err) {
+        throw new Error(`${String(bad)}: ${err}`)
+      }
+      expect(url, String(bad)).toBe('/pokemon-tcg/meta-decks/entei-ex-charizard')
+    }
+  })
+
+  it('fetches retired.json only for deck URLs, and only once the matcher is inlined', async () => {
+    const built = inlineDeckMatch(page404, source)
+    const fetched = []
+    await run404(built, '/pokemon-tcg/charizard-a1-025', { fetched })
+    await run404(built, '/pokemon-tcg/tracker', { fetched })
+    await run404(page404, '/pokemon-tcg/meta-decks/entei-ex', { fetched })
+    expect(fetched).toEqual([])
+    await run404(built, '/pokemon-tcg/meta-decks/entei-ex', { fetched })
+    expect(fetched.sort()).toEqual(['/pokemon-tcg/deck-pages/index.json', '/pokemon-tcg/deck-pages/retired.json'])
   })
 
   it('the inlined matcher agrees with the module on fixtures', () => {

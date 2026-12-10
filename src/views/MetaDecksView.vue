@@ -20,7 +20,7 @@ import {
 } from '../utils/metaDeckEvents'
 import type { MetaDeckKeyCard, MetaDeckListItem } from '../types/metaDeck'
 import { retiredParam } from '../utils/deckMatch.js'
-import { loadRetiredDeckSlugs, retiredNote, type RetiredList } from '../utils/retiredDecks'
+import { loadRetiredList, retiredNote, type RetiredList } from '../utils/retiredDecks'
 
 const route = useRoute()
 const router = useRouter()
@@ -170,14 +170,15 @@ function setSort(mode: MetaSort) {
 // redirect pages, 404.html and DeckPageView add it). After mount only, so the
 // prerendered HTML stays the same for every URL; the canonical never has it.
 // Only a deck slug is shown, as text (Vue escapes it), and only if it is in
-// the published retired list; any other slug gets "couldn't find", and if the
-// list can't be loaded a neutral "isn't available" (nothing claimed). The note
+// the published retired list; any other slug gets "couldn't find". A deck the
+// build kept live without a page (retired.json's `live`), or any slug if the
+// list can't be loaded, gets a neutral "isn't available" (nothing claimed). The note
 // waits for that list (one small fetch, only with ?retired), so its text
 // never switches once shown.
 const retiredSlug = computed(() => (mounted.value ? retiredParam(route.query.retired) : null))
 const retiredList = shallowRef<RetiredList | null>(null)
 watch(retiredSlug, (slug) => {
-  if (slug && !retiredList.value) void loadRetiredDeckSlugs().then((list) => (retiredList.value = list))
+  if (slug && !retiredList.value) void loadRetiredList().then((list) => (retiredList.value = list))
 })
 const retiredNoteShown = computed(() => retiredNote(retiredSlug.value, retiredList.value))
 function dismissRetired() {

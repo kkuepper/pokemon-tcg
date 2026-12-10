@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RETIRED_LIST_UNAVAILABLE, retiredDeckSlugs, retiredNote } from './retiredDecks'
+import { isKeptLive, parseRetiredList, RETIRED_LIST_UNAVAILABLE, retiredDeckSlugs, retiredNote } from './retiredDecks'
 import { retiredParam } from './deckMatch.js'
 
 describe('retiredDeckSlugs', () => {
@@ -11,15 +11,33 @@ describe('retiredDeckSlugs', () => {
   })
 })
 
+describe('parseRetiredList', () => {
+  it('reads the deck slugs and the live list; a missing or odd live list is empty', () => {
+    expect(parseRetiredList({ decks: [{ slug: 'a' }], live: ['b', 3, null] })).toEqual({ retired: new Set(['a']), live: new Set(['b']) })
+    expect(parseRetiredList({ decks: [] })).toEqual({ retired: new Set(), live: new Set() })
+    expect(parseRetiredList({ decks: [], live: 'b' })).toEqual({ retired: new Set(), live: new Set() })
+    expect(parseRetiredList({ live: ['b'] })).toBeNull()
+  })
+})
+
 describe('retiredNote', () => {
-  const list = new Set(['ho-oh-ex-charizard', 'mega-charizard-y-ex'])
+  const list = { retired: new Set(['ho-oh-ex-charizard', 'mega-charizard-y-ex']), live: new Set(['pikachu-ex-pawmot', 'mega-charizard-y-ex']) }
 
   it('says "retired", with a readable name, only for slugs in the retired list', () => {
     expect(retiredNote('ho-oh-ex-charizard', list)).toEqual({ kind: 'retired', name: 'Ho-Oh ex Charizard' })
     expect(retiredNote('mega-charizard-y-ex', list)).toEqual({ kind: 'retired', name: 'Mega Charizard Y ex' })
     expect(retiredNote('made-up-deck', list)).toEqual({ kind: 'unknown' })
     // An empty list loaded fine: nothing has retired.
-    expect(retiredNote('ho-oh-ex-charizard', new Set())).toEqual({ kind: 'unknown' })
+    expect(retiredNote('ho-oh-ex-charizard', { retired: new Set(), live: new Set() })).toEqual({ kind: 'unknown' })
+  })
+
+  it('a deck kept live without a page (in live, not retired) gets the neutral note; retired wins over live', () => {
+    expect(retiredNote('pikachu-ex-pawmot', list)).toEqual({ kind: 'unavailable' })
+    expect(isKeptLive('pikachu-ex-pawmot', list)).toBe(true)
+    expect(isKeptLive('mega-charizard-y-ex', list)).toBe(false)
+    expect(isKeptLive('made-up-deck', list)).toBe(false)
+    expect(isKeptLive('pikachu-ex-pawmot', RETIRED_LIST_UNAVAILABLE)).toBe(false)
+    expect(isKeptLive('pikachu-ex-pawmot', null)).toBe(false)
   })
 
   it('a list that could not be loaded gives the neutral note, never "retired" or "couldn\'t find"', () => {
@@ -35,7 +53,7 @@ describe('retiredNote', () => {
 
   it('hostile ?retired values never reach the note', () => {
     for (const bad of ['<img src=x onerror=alert(1)>', 'javascript:alert(1)', '%3Cscript%3E', 'Ho-Oh', 'a'.repeat(101)]) {
-      expect(retiredNote(retiredParam(bad), new Set([bad]))).toBeNull()
+      expect(retiredNote(retiredParam(bad), { retired: new Set([bad]), live: new Set([bad]) })).toBeNull()
       expect(retiredNote(retiredParam(bad), RETIRED_LIST_UNAVAILABLE)).toBeNull()
     }
   })
@@ -50,11 +68,14 @@ describe('loadRetiredDeckSlugs', () => {
   async function load(answer: () => Promise<Response>) {
     vi.resetModules()
     vi.stubGlobal('fetch', vi.fn(answer))
-    return (await import('./retiredDecks')).loadRetiredDeckSlugs()
+    return (await import('./retiredDecks')).loadRetiredList()
   }
 
-  it('the deck slugs of a good retired.json', async () => {
-    expect(await load(async () => new Response(JSON.stringify({ decks: [{ slug: 'ho-oh-ex-charizard' }] })))).toEqual(new Set(['ho-oh-ex-charizard']))
+  it('the deck slugs and live list of a good retired.json', async () => {
+    expect(await load(async () => new Response(JSON.stringify({ decks: [{ slug: 'ho-oh-ex-charizard' }], live: ['pikachu-ex-pawmot'] })))).toEqual({
+      retired: new Set(['ho-oh-ex-charizard']),
+      live: new Set(['pikachu-ex-pawmot']),
+    })
   })
 
   it('HTTP errors, network errors, bad JSON and a wrong shape are "unavailable", not an empty list', async () => {
