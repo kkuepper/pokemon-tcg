@@ -4,7 +4,7 @@
 // public/deck-pages/<slug>.json (scripts/deckPages.js); method notes there
 // and in scripts/deckVariants.js.
 import { computed, inject, onMounted, reactive, ref, shallowRef, watch, watchEffect } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import SiteHeader from '../components/SiteHeader.vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import DeckQr from '../components/DeckQr.vue'
@@ -13,6 +13,7 @@ import { useTracker } from '../composables/useTracker'
 import { INITIAL_DECK_PAGE_KEY, INITIAL_NOW_KEY } from '../utils/initialCard'
 import { applyPageMeta } from '../utils/pageMeta'
 import { deckNotFoundMeta, deckPageMeta } from '../utils/deckPageMeta'
+import { bestDeckMatch } from '../utils/deckMatch.js'
 import {
   cardLabel,
   deckPagePath,
@@ -141,9 +142,34 @@ const visibleMatchups = computed(() =>
 const updated = computed(() => formatSnapshotDate(page.value?.fetchedAt))
 const windowRange = computed(() => formatSnapshotRange(page.value?.sampleWindowStart, page.value?.fetchedAt))
 
+// Unknown slug (a deck that dropped out of the meta, or a typo): replace it
+// with the closest live deck page, else /meta-decks — the same matcher as the
+// build's retired-page redirects and 404.html (src/utils/deckMatch.js). If the
+// index can't be loaded the not-found message stays.
+const router = useRouter()
+async function redirectUnknownDeck() {
+  const from = slug.value
+  if (state.value !== 'not-found' || !from) return
+  let decks: unknown
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}deck-pages/index.json?v=${__BUILD_TIME__}`)
+    if (!res.ok) return
+    decks = (await res.json())?.decks
+  } catch {
+    return
+  }
+  if (state.value !== 'not-found' || slug.value !== from || !Array.isArray(decks)) return
+  const target = bestDeckMatch(from, decks)
+  void router.replace(target ? deckPagePath(target) : '/meta-decks')
+}
+watch(state, () => {
+  if (mounted.value) void redirectUnknownDeck()
+})
+
 onMounted(() => {
   now.value = new Date()
   mounted.value = true
+  void redirectUnknownDeck()
 })
 
 watchEffect(() => {
