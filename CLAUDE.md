@@ -49,6 +49,10 @@ Single catch-all route `/:slug?`. Slug format: `{kebab-card-name}-{card-id}` (e.
 
 `scripts/buildMetaDecks.js` fetches the last 7 days of Limitless tournaments and writes `public/meta-decks.json` and `public/deck-pages/`. `scripts/multiDeck.js` splits multi-deck events (two decks per player, picked per game) into one entry per deck and one result per game; `scripts/metaDeckStats.js` aggregates them; `scripts/deckStrength.js` adds the luck-adjusted strength `/meta-decks` ranks by, fitted on five weeks of matches that `scripts/matchHistory.js` keeps in `.cache/limitless-history/` (method and validation: `docs/deck-strength.md`). `scripts/metaDeckSummary.js` slims that into `public/meta-decks-summary.json`, which `src/views/MetaDecksView.vue` renders.
 
+### Retired URLs
+
+Deck slugs churn weekly. `scripts/retiredPages.js` (called from `prerender.js`) writes a static redirect page (canonical + meta refresh + `location.replace`, HTTP 200 — GitHub Pages can't 301) at every retired `/meta-decks/<slug>`, pointing at the best live deck from `src/utils/deckMatch.js`, or `/meta-decks`. Retired = seed list `scripts/retiredDeckSlugs.json` ∪ the published `deck-pages/retired.json` ∪ decks live on the published site but not in this build; the build publishes the new `retired.json`, so state carries over between uncommitted cron deploys. The same file tracks card URLs renamed upstream (live sitemap vs current slugs, by card id) on top of `scripts/slugRedirects.js`. `RETIRED_PAGES_OFFLINE=1` skips the fetches (`LIMITLESS_OFFLINE` does not). `deckMatch.js` is plain JS shared with `DeckPageView.vue` and inlined into `dist/404.html` at build, so an unknown deck slug also lands on the closest live deck.
+
 ### Analytics
 
 PostHog is initialized in `main.ts`. Tracking calls are scattered across `CardSearch.vue` and `MultiPackSimulator.vue` — check existing event names before adding new ones.
