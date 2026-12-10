@@ -35,6 +35,10 @@ import { buildSitemap, cardToSlug, deckPagePath, pageUrl, readDeckIndex, SITE_UR
 import { bestDeckMatch } from '../src/utils/deckMatch.js'
 
 const BASE = 'https://live.test/pokemon-tcg'
+// fetchedAt of the published index.json and of a build at least as new: only
+// then may a deck live on the site but not in the build be retired.
+const SITE_AT = '2026-12-07T17:41:20.243Z'
+const BUILD_AT = '2026-12-10T06:00:00.000Z'
 const DECK_INDEX = JSON.parse(readFileSync(new URL('../public/deck-pages/index.json', import.meta.url), 'utf8'))
 // The published deck-pages/index.json can't be fetched in a unit test, so
 // scripts/fixtures/liveDeckIndex.json is a copy of its slugs and fetchedAt
@@ -341,13 +345,14 @@ describe('planRetiredPages', () => {
   it('combines seed, published state and this build into redirects and the next retired.json', async () => {
     const { impl } = fakeFetch({
       'deck-pages/retired.json': { decks: [{ slug: 'hoopa-ex-greninja', since: '2026-12-01' }], cards: [], live: [] },
-      'deck-pages/index.json': { decks: [{ slug: 'entei-ex-charizard' }, { slug: 'mimikyu-ex-greninja' }] },
+      'deck-pages/index.json': { fetchedAt: SITE_AT, decks: [{ slug: 'entei-ex-charizard' }, { slug: 'mimikyu-ex-greninja' }] },
       'sitemap.xml': sitemap(['charizard-a1-025']),
     })
     const plan = await planRetiredPages({
       floor: null,
       cards: CARDS,
       liveDecks: LIVE_DECKS,
+      buildFetchedAt: BUILD_AT,
       seed: ['entei-ex', 'greninja-giratina-ex', 'suicune-ex-baxcalibur'],
       fetchState: () => fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, wait: async () => {}, warn: () => {} }),
       now,
@@ -412,7 +417,7 @@ describe('planRetiredPages', () => {
     let site = null
     const deploy = async (fetchState, liveDecks = LIVE_DECKS) => {
       try {
-        const plan = await planRetiredPages({ floor: null, cards: CARDS, liveDecks, seed: ['entei-ex'], fetchState, now, warn: () => {} })
+        const plan = await planRetiredPages({ floor: null, cards: CARDS, liveDecks, buildFetchedAt: BUILD_AT, seed: ['entei-ex'], fetchState, now, warn: () => {} })
         site = { retired: JSON.parse(plan.stateJson), redirects: plan.deckRedirects }
         return true
       } catch (err) {
@@ -421,7 +426,7 @@ describe('planRetiredPages', () => {
       }
     }
     // Week 1: a deck that is in no seed list has dropped out and is recorded.
-    expect(await deploy(async () => ({ retired: { decks: [{ slug: 'hoopa-ex-zoroark', since: '2026-12-01' }], cards: [], live: [] }, retiredStatus: 'ok', liveDeckSlugs: [], liveCardSlugs: [] }))).toBe(true)
+    expect(await deploy(async () => ({ retired: { decks: [{ slug: 'hoopa-ex-zoroark', since: '2026-12-01' }], cards: [], live: [] }, retiredStatus: 'ok', liveDeckSlugs: [], liveFetchedAt: SITE_AT, liveCardSlugs: [] }))).toBe(true)
     expect(site.retired.decks.map((d) => d.slug)).toContain('hoopa-ex-zoroark')
     const before = site.retired.decks.length
 
@@ -441,7 +446,7 @@ describe('planRetiredPages', () => {
 
     // Week 3: the site answers again; the slug is still there, plus the newly dropped deck.
     const published = site.retired
-    expect(await deploy(async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: live, liveCardSlugs: [] }))).toBe(true)
+    expect(await deploy(async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: live, liveFetchedAt: SITE_AT, liveCardSlugs: [] }))).toBe(true)
     expect(site.retired.decks.map((d) => d.slug)).toEqual(['entei-ex', 'hoopa-ex-zoroark', 'newly-dropped-deck'])
     expect(site.redirects.map((r) => r.from)).toEqual(['entei-ex', 'hoopa-ex-zoroark', 'newly-dropped-deck'])
   })
@@ -500,17 +505,82 @@ describe('decks live on the published site (build data older than the site)', ()
     }
   })
 
-  it('published index.json unreadable or undated, or no build date: this build\'s live set only', async () => {
-    for (const [buildFetchedAt, over] of [
-      [OLD, { liveDeckSlugs: null, liveFetchedAt: null }],
-      [OLD, { liveFetchedAt: null }],
-      [OLD, { liveFetchedAt: 'yesterday-ish' }],
-      [null, {}],
+  it('published index.json unreadable or undated, or no build date: prior live decks are carried forward, retired ones stay retired', async () => {
+    const warnings = []
+    for (const [buildFetchedAt, over, why] of [
+      [OLD, { liveDeckSlugs: null, liveFetchedAt: null }, /index\.json not read/],
+      [OLD, { liveFetchedAt: null }, /fetchedAt is missing/],
+      [OLD, { liveFetchedAt: 'yesterday-ish' }, /not a date \(yesterday-ish\)/],
+      [null, {}, /this build's fetchedAt is missing/],
+      ['soon', {}, /this build's fetchedAt is not a date \(soon\)/],
     ]) {
-      const p = await plan(buildFetchedAt, published(over))
-      expect(p.keptLive).toEqual([])
-      expect(p.deckRedirects.map((r) => r.from)).toContain('pikachu-ex-pawmot')
+      warnings.length = 0
+      const p = await plan(buildFetchedAt, published(over), (m) => warnings.push(m))
+      // Earlier `live` (and, if readable, the site's index): kept as live, no redirect.
+      const keep = over.liveDeckSlugs === null ? ['from-retired-live'] : ['from-retired-live', 'newer-deck']
+      expect(p.keptLive).toEqual(keep)
+      const from = p.deckRedirects.map((r) => r.from)
+      for (const s of keep) expect(from).not.toContain(s)
+      const state = JSON.parse(p.stateJson)
+      expect(state.live).toEqual([...LIVE_DECKS.map((d) => d.slug), ...keep].sort())
+      // Already retired in the published state: stays retired, even though the site's index lists it.
+      expect(from).toEqual(['entei-ex', 'hoopa-ex-greninja', 'pikachu-ex-pawmot'])
+      expect(state.decks).toEqual([
+        { slug: 'entei-ex', since: null },
+        { slug: 'hoopa-ex-greninja', since: '2026-12-01' },
+        { slug: 'pikachu-ex-pawmot', since: '2026-12-10' },
+      ])
+      expect(warnings.join('\n')).toMatch(why)
+      expect(warnings.join('\n')).toMatch(/can't tell whether this build's deck data is at least as new/)
+      expect(p.summary).toMatch(/kept live \(can't tell if build data is as new as the site\)/)
     }
+  })
+
+  it('index.json unreadable, published retired.json has the decks an earlier older build kept live: none is retired', async () => {
+    // First deploy: an older build keeps the site's newer decks live and lists them in `live`.
+    const first = JSON.parse((await plan(OLD, published())).stateJson)
+    expect(first.live).toEqual(expect.arrayContaining(['newer-deck', 'pikachu-ex-pawmot', 'from-retired-live']))
+    // Next deploy: the same older data again, and index.json can't be read.
+    const unreadable = async () => ({ retired: first, retiredStatus: 'ok', liveDeckSlugs: null, liveFetchedAt: null, liveCardSlugs: null })
+    const second = await plan(OLD, unreadable)
+    expect(second.keptLive).toEqual(['from-retired-live', 'newer-deck', 'pikachu-ex-pawmot'])
+    expect(second.deckRedirects.map((r) => r.from)).toEqual(['entei-ex', 'hoopa-ex-greninja'])
+    const state = JSON.parse(second.stateJson)
+    expect(state.decks.map((d) => d.slug)).toEqual(['entei-ex', 'hoopa-ex-greninja'])
+    expect(state.live).toEqual(first.live)
+    // Same from the cache when the published retired.json fails too.
+    const cached = await planRetiredPages({
+      floor: null, seed: ['entei-ex'], cards: CARDS, liveDecks: LIVE_DECKS, buildFetchedAt: OLD, now, warn: () => {},
+      fetchState: async () => ({ retired: null, retiredStatus: 'failed', retiredError: 'HTTP 503', liveDeckSlugs: null, liveCardSlugs: null }),
+      loadCache: () => ({ status: 'ok', value: first }),
+    })
+    expect(cached.keptLive).toEqual(second.keptLive)
+    expect(JSON.parse(cached.stateJson).live).toEqual(first.live)
+    // And a later build that is shown to be newer retires the ones that really dropped out.
+    const later = await plan('2026-12-14T06:00:00Z', async () => ({ retired: state, retiredStatus: 'ok', liveDeckSlugs: LIVE_DECKS.map((d) => d.slug), liveFetchedAt: OLD, liveCardSlugs: [] }))
+    expect(later.keptLive).toEqual([])
+    expect(later.deckRedirects.map((r) => r.from)).toEqual(['entei-ex', 'from-retired-live', 'hoopa-ex-greninja', 'newer-deck', 'pikachu-ex-pawmot'])
+  })
+
+  it('undated build: nothing live on the site or in the earlier `live` is retired; a first deploy has nothing to carry', async () => {
+    for (const buildFetchedAt of [null, undefined, '', 'not-a-date']) {
+      const p = await plan(buildFetchedAt, published())
+      expect(p.keptLive).toEqual(['from-retired-live', 'newer-deck'])
+      expect(p.deckRedirects.map((r) => r.from)).toEqual(['entei-ex', 'hoopa-ex-greninja', 'pikachu-ex-pawmot'])
+    }
+    // First deploy (retired.json 404, no cache, empty snapshot `live`), index unreadable: only this build counts.
+    const first = await plan(null, async () => ({ retired: null, retiredStatus: 'missing', liveDeckSlugs: null, liveCardSlugs: null }))
+    expect(first.keptLive).toEqual([])
+    expect(JSON.parse(first.stateJson).live).toEqual(LIVE_DECKS.map((d) => d.slug).sort())
+  })
+
+  it('equal dates count as "as new": site-only decks are retired', async () => {
+    const p = await plan(NEW, published())
+    expect(p.keptLive).toEqual([])
+    expect(p.deckRedirects.map((r) => r.from)).toContain('newer-deck')
+    // The same instant written with an offset is still equal.
+    const q = await plan('2026-12-07T18:41:20.243+01:00', published())
+    expect(q.keptLive).toEqual([])
   })
 
   it('a kept deck is retired by the next build with newer data if it really dropped out', async () => {
@@ -556,12 +626,12 @@ describe('cached retired.json (RETIRED_STATE_CACHE)', () => {
   const CACHED = { decks: [{ slug: 'hoopa-ex-zoroark', since: '2026-11-20' }, { slug: 'cached-only', since: '2026-11-25' }], cards: [{ from: 'charizard-a1-025', id: 'A1-025', since: '2026-11-25' }], live: ['cached-live-deck'] }
   const cacheOk = (value = CACHED) => () => ({ status: 'ok', value })
   const fetchWith = (retired) => async () => {
-    const { impl } = fakeFetch({ 'deck-pages/retired.json': retired, 'deck-pages/index.json': { decks: [] }, 'sitemap.xml': sitemap([]) })
+    const { impl } = fakeFetch({ 'deck-pages/retired.json': retired, 'deck-pages/index.json': { fetchedAt: SITE_AT, decks: [] }, 'sitemap.xml': sitemap([]) })
     return fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, wait: async () => {}, warn: () => {} })
   }
   const plan = (opts) => {
     const warnings = []
-    const result = planRetiredPages({ floor: null, cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], now, warn: (m) => warnings.push(m), ...opts })
+    const result = planRetiredPages({ floor: null, cards: CARDS, liveDecks: LIVE_DECKS, buildFetchedAt: BUILD_AT, seed: ['entei-ex'], now, warn: (m) => warnings.push(m), ...opts })
     return { result, warnings }
   }
   const slugsOf = (p) => JSON.parse(p.stateJson).decks.map((d) => d.slug)
@@ -660,7 +730,10 @@ describe('cached retired.json (RETIRED_STATE_CACHE)', () => {
     const { result } = plan({ skip: true, fetchState: async () => (called = true), loadCache: cacheOk(), floor: { decks: [{ slug: 'snap-deck', since: null }], cards: [], live: [] } })
     const p = await result
     expect(called).toBe(false)
-    expect(slugsOf(p)).toEqual(['cached-live-deck', 'cached-only', 'entei-ex', 'hoopa-ex-zoroark', 'snap-deck'])
+    expect(slugsOf(p)).toEqual(['cached-only', 'entei-ex', 'hoopa-ex-zoroark', 'snap-deck'])
+    // Nothing shows this build is as new as the site, so the cache's `live` is carried forward, not retired.
+    expect(p.keptLive).toEqual(['cached-live-deck'])
+    expect(JSON.parse(p.stateJson).live).toContain('cached-live-deck')
     expect(p.summary).toMatch(/skipped \(RETIRED_PAGES_OFFLINE=1\)/)
   })
 
@@ -700,7 +773,8 @@ describe(`the ${RETIRED_CAP}-entry cap`, () => {
       liveDecks: LIVE_DECKS,
       seed: [],
       cap: 4,
-      fetchState: async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: ['new-a', 'new-b'], liveCardSlugs: [] }),
+      buildFetchedAt: BUILD_AT,
+      fetchState: async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: ['new-a', 'new-b'], liveFetchedAt: SITE_AT, liveCardSlugs: [] }),
       now,
       warn: (m) => warnings.push(m),
     })
@@ -730,7 +804,7 @@ describe(`the ${RETIRED_CAP}-entry cap`, () => {
     const published = { decks: Array.from({ length: RETIRED_CAP }, (_, i) => deck(i, i < 50 ? null : `2026-${String(1 + Math.floor(i / 50)).padStart(2, '0')}-01`)), cards: [], live: [] }
     const fresh = Array.from({ length: 100 }, (_, i) => `fresh-${i}`)
     const warnings = []
-    const plan = await planRetiredPages({ floor: null, cards: CARDS, liveDecks: LIVE_DECKS, seed: [], fetchState: async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: fresh, liveCardSlugs: [] }), now, warn: (m) => warnings.push(m) })
+    const plan = await planRetiredPages({ floor: null, cards: CARDS, liveDecks: LIVE_DECKS, seed: [], buildFetchedAt: BUILD_AT, fetchState: async () => ({ retired: published, retiredStatus: 'ok', liveDeckSlugs: fresh, liveFetchedAt: SITE_AT, liveCardSlugs: [] }), now, warn: (m) => warnings.push(m) })
     const slugs = JSON.parse(plan.stateJson).decks.map((d) => d.slug)
     expect(slugs).toHaveLength(RETIRED_CAP)
     for (const s of fresh) expect(slugs).toContain(s)
