@@ -293,6 +293,35 @@ export function accumulateCardRenames({ published = null, liveCardSlugs = null, 
 }
 
 /**
+ * What the deck matcher (src/utils/deckMatch.js) uses from a deck page
+ * (public/deck-pages/<slug>.json): { slug, name, games, strength, pokemon }.
+ * pokemon = the names of the Pokémon cards in its lists, once each.
+ */
+export function deckMatchFields(page) {
+  const pokemon = [...new Set(Object.values(page.cards ?? {}).filter((c) => c?.category === 'pokemon' && typeof c.name === 'string').map((c) => c.name))]
+  return { slug: page.slug, name: page.name, games: page.games, strength: typeof page.strength === 'number' ? page.strength : null, pokemon }
+}
+
+/**
+ * deck-pages/index.json with each row's `pokemon` and `strength` added from
+ * its deck page, so 404.html (which only loads the index) ranks candidates
+ * exactly as the build's redirect pages do. Rows without a page stay as they
+ * are. prerender writes this to dist/ only: the committed index is unchanged,
+ * and validateSnapshot (metaSnapshot.js) ignores the extra fields when
+ * restoreLiveMeta.js reads it back from the live site.
+ */
+export function enrichDeckIndex(index, pages) {
+  const bySlug = new Map(pages.map((p) => [p.slug, deckMatchFields(p)]))
+  return {
+    ...index,
+    decks: (index.decks ?? []).map((row) => {
+      const m = bySlug.get(row?.slug)
+      return m ? { ...row, strength: m.strength, pokemon: m.pokemon } : row
+    }),
+  }
+}
+
+/**
  * Deck redirect pages to write: [{ from, to, name }] for every retired slug
  * that is not a live deck in this build. `to` is a live deck slug, or null
  * for /meta-decks; `name` is the target deck's name.

@@ -26,6 +26,8 @@
 //                               redirect page for each retired deck slug
 //                               (scripts/retiredPages.js; not in the sitemap)
 //   dist/deck-pages/retired.json  retired URLs, read back by the next build
+//   dist/deck-pages/index.json  rewritten with each deck's pokemon and strength
+//                               (for the 404 page's deck matcher)
 //
 // Unknown routes still fall through to dist/404.html (copied from public/),
 // into which main() inlines the deck matcher (src/utils/deckMatch.js) so an
@@ -36,7 +38,8 @@ import { dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { cardMeta, deckPagePath, HOME_META, pageUrl, SITE_URL, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 import { redirectHtml, redirectsFor, SLUG_REDIRECTS } from './slugRedirects.js'
-import { deckRedirectHtml, fetchPublishedState, inlineDeckMatch, planRetiredPages, RETIRED_STATE_FILE, skipLiveFetch } from './retiredPages.js'
+import { deckMatchFields, deckRedirectHtml, enrichDeckIndex, fetchPublishedState, inlineDeckMatch, planRetiredPages, RETIRED_STATE_FILE, skipLiveFetch } from './retiredPages.js'
+import { RESERVED_DECK_SLUGS } from './metaSnapshot.js'
 
 export function escapeHtml(value) {
   return value
@@ -344,13 +347,8 @@ async function main() {
     await renderer.close()
   }
   // Retired deck slugs and renamed card slugs (published state + seed list).
-  const liveDecks = deckPages.map(page => ({
-    slug: page.slug,
-    name: page.name,
-    games: page.games,
-    strength: page.strength ?? null,
-    pokemon: Object.values(page.cards ?? {}).filter(c => c?.category === 'pokemon').map(c => c.name),
-  }))
+  const liveDecks = deckPages.map(deckMatchFields)
+  if (liveDecks.some(d => RESERVED_DECK_SLUGS.includes(d.slug))) throw new Error('prerender: a deck page uses a reserved slug (index / retired)')
   // A seed-only retired.json must never be deployed (it would forget every
   // retired slug since the seed list was written).
   if (skipLiveFetch() && process.env.GITHUB_ACTIONS === 'true') {
@@ -370,6 +368,11 @@ async function main() {
   const written = prerender({ distDir, cards, bodies, metaOverrides, deckRoutes, redirects, deckRedirects: retired.deckRedirects })
   mkdirSync(join(distDir, 'deck-pages'), { recursive: true })
   writeFileSync(join(distDir, RETIRED_STATE_FILE), retired.stateJson)
+  // The 404 page's matcher only loads the index: give it the same fields.
+  const distIndex = join(distDir, 'deck-pages', 'index.json')
+  if (existsSync(distIndex)) {
+    writeFileSync(distIndex, JSON.stringify(enrichDeckIndex(JSON.parse(readFileSync(distIndex, 'utf8')), deckPages), null, 1) + '\n')
+  }
   const page404 = join(distDir, '404.html')
   writeFileSync(page404, inlineDeckMatch(readFileSync(page404, 'utf8'), readFileSync(resolve(root, 'src/utils/deckMatch.js'), 'utf8')))
   console.log(`✓ Prerendered ${written.length} pages (${bodies.size} with body HTML, ${deckRoutes.length} deck pages) → dist/ in ${((Date.now() - started) / 1000).toFixed(1)}s`)

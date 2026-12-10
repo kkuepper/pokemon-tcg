@@ -4,12 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { fileURLToPath } from 'url'
 import { runInNewContext } from 'vm'
 import {
   accumulateCardRenames,
   accumulateRetiredDecks,
+  deckMatchFields,
   deckRedirectHtml,
   deckRedirectsFor,
+  enrichDeckIndex,
   fetchPublishedState,
   inlineDeckMatch,
   MAX_JSON_BYTES,
@@ -20,7 +23,8 @@ import {
   SEED_SLUGS,
   skipLiveFetch,
 } from './retiredPages.js'
-import { prerender } from './prerender.js'
+import { prerender, readDeckPages } from './prerender.js'
+import { RESERVED_DECK_SLUGS, validateSnapshot } from './metaSnapshot.js'
 import { buildSitemap, cardToSlug, deckPagePath, pageUrl, readDeckIndex, SITE_URL } from './seoMeta.js'
 import { bestDeckMatch } from '../src/utils/deckMatch.js'
 
@@ -571,7 +575,64 @@ describe('404.html deck matcher', () => {
     }
   })
 
+  it('agrees with the build on every seed slug, given the index prerender publishes', async () => {
+    const pages = readDeckPages([fileURLToPath(new URL('../public/deck-pages', import.meta.url))], () => {})
+    expect(pages.length).toBeGreaterThan(0)
+    const enriched = enrichDeckIndex(DECK_INDEX, pages)
+    const buildDecks = pages.map(deckMatchFields)
+    const plan = deckRedirectsFor(SEED_SLUGS.map((slug) => ({ slug })), buildDecks)
+    const built = inlineDeckMatch(page404, source)
+    for (const { from, to } of plan) {
+      const url = await run404(built, `/pokemon-tcg/meta-decks/${from}`, { index: enriched })
+      expect(url.replace(/\?retired=.*$/, '')).toBe(`/pokemon-tcg/meta-decks${to ? `/${to}` : ''}`)
+    }
+    // Every row got the matcher's fields from its page, the rest of the row is untouched.
+    for (const row of enriched.decks) {
+      const page = pages.find((p) => p.slug === row.slug)
+      expect(row.pokemon).toEqual(deckMatchFields(page).pokemon)
+      expect(row.pokemon.length).toBeGreaterThan(0)
+      expect(row.strength).toBe(page.strength ?? null)
+      const { pokemon, strength, ...rest } = row
+      expect(rest).toEqual(DECK_INDEX.decks.find((d) => d.slug === row.slug))
+    }
+  })
+
   it('fails loudly without exactly one placeholder', () => {
     expect(() => inlineDeckMatch('<script></script>', source)).toThrow(/expected one/)
+  })
+})
+
+describe('deck page index for the matcher', () => {
+  it('deckMatchFields: Pokémon names once each, strength or null', () => {
+    const page = {
+      slug: 'a-b', name: 'A B', games: 9, strength: 0.52,
+      cards: { 'pk:1': { name: 'Froakie', category: 'pokemon' }, 'pk:2': { name: 'Froakie', category: 'pokemon' }, 'tr:1': { name: 'Rare Candy', category: 'trainer' } },
+    }
+    expect(deckMatchFields(page)).toEqual({ slug: 'a-b', name: 'A B', games: 9, strength: 0.52, pokemon: ['Froakie'] })
+    expect(deckMatchFields({ ...page, strength: undefined, cards: undefined })).toMatchObject({ strength: null, pokemon: [] })
+  })
+
+  it('enrichDeckIndex leaves rows without a page alone and keeps the snapshot valid', () => {
+    const index = { fetchedAt: 'x', decks: [{ slug: 'a', id: 'A' }, { slug: 'b', id: 'B' }] }
+    const out = enrichDeckIndex(index, [{ slug: 'a', games: 1, cards: { k: { name: 'Pikachu ex', category: 'pokemon' } } }])
+    expect(out.decks).toEqual([{ slug: 'a', id: 'A', strength: null, pokemon: ['Pikachu ex'] }, { slug: 'b', id: 'B' }])
+    expect(index.decks[0]).toEqual({ slug: 'a', id: 'A' })
+
+    // restoreLiveMeta.js validates the live (enriched) index like a fresh one.
+    const fetchedAt = '2026-12-05T00:00:00.000Z'
+    const payload = { fetchedAt, decks: [{ id: 'A', slug: 'a' }] }
+    const pages = new Map([['a', { slug: 'a', id: 'A', fetchedAt }]])
+    expect(validateSnapshot({ payload, index: enrichDeckIndex({ fetchedAt, decks: [{ slug: 'a', id: 'A' }] }, [...pages.values()]), pages })).toEqual([])
+  })
+
+  it('a deck slug can never be retired or index (it would overwrite those files)', () => {
+    expect(RESERVED_DECK_SLUGS).toEqual(['index', 'retired'])
+    const fetchedAt = '2026-12-05T00:00:00.000Z'
+    const problems = validateSnapshot({
+      payload: { fetchedAt, decks: [{ id: 'R', slug: 'retired' }] },
+      index: { fetchedAt, decks: [{ slug: 'retired', id: 'R' }] },
+      pages: new Map([['retired', { slug: 'retired', id: 'R', fetchedAt }]]),
+    })
+    expect(problems.join('\n')).toMatch(/reserved slug retired/)
   })
 })
