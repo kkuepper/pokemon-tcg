@@ -136,6 +136,8 @@ describe('redirect stubs in dist', () => {
   it('escapes the card title', () => {
     const html = redirectHtml({ to: 'x-a1-001', card: card('A1-001', 'A & <B>') })
     expect(html).toContain('<title>A &amp; &lt;B&gt; (A1-001) — Pack Odds</title>')
+    expect(html).toContain('<html lang="en">')
+    expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1" />')
   })
 })
 
