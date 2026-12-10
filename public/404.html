@@ -7,13 +7,45 @@
       // spa-github-pages: encode path into query string and redirect to root
       var pathSegmentsToKeep = 1
       var l = window.location
-      l.replace(
-        l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
-        l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
-        l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
-        (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
-        l.hash
-      )
+      var redirected = false
+      function spaRedirect() {
+        if (redirected) return
+        redirected = true
+        l.replace(
+          l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
+          l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
+          l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
+          (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
+          l.hash
+        )
+      }
+
+      // Unknown /meta-decks/<slug> (a deck that dropped out of the meta, or a
+      // typo): go to the best-matching live deck page, else /meta-decks.
+      // scripts/prerender.js replaces the next line with src/utils/deckMatch.js
+      // (the matcher the build's retired-page redirects use). Without it, or
+      // if deck-pages/index.json can't be loaded, the SPA redirect above runs.
+      var deckMatch = null // DECK_MATCH
+      var deckPath = l.pathname.toLowerCase().match(/^(\/[^/]+\/)meta-decks\/([a-z0-9-]+)\/?$/)
+      if (deckMatch && deckPath && window.fetch) {
+        var base = deckPath[1]
+        var slug = deckPath[2]
+        setTimeout(spaRedirect, 5000)
+        fetch(base + 'deck-pages/index.json', { cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) throw new Error(String(res.status))
+            return res.json()
+          })
+          .then(function (index) {
+            if (redirected || !index || !Array.isArray(index.decks)) return spaRedirect()
+            var target = deckMatch.bestDeckMatch(slug, index.decks)
+            redirected = true
+            l.replace(base + 'meta-decks' + (target ? '/' + target : ''))
+          })
+          .catch(spaRedirect)
+      } else {
+        spaRedirect()
+      }
     </script>
   </head>
   <body></body>

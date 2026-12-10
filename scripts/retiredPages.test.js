@@ -1,0 +1,422 @@
+// Hermetic: the published site is an injected fetch, nothing reaches GitHub
+// Pages. Files are written to temp directories only.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { runInNewContext } from 'vm'
+import {
+  accumulateCardRenames,
+  accumulateRetiredDecks,
+  deckRedirectHtml,
+  deckRedirectsFor,
+  fetchPublishedState,
+  inlineDeckMatch,
+  planRetiredPages,
+  RETIRED_CAP,
+  SEED_SLUGS,
+  skipLiveFetch,
+} from './retiredPages.js'
+import { prerender } from './prerender.js'
+import { buildSitemap, cardToSlug, deckPagePath, pageUrl, readDeckIndex, SITE_URL } from './seoMeta.js'
+import { bestDeckMatch } from '../src/utils/deckMatch.js'
+
+const BASE = 'https://live.test/pokemon-tcg'
+const DECK_INDEX = JSON.parse(readFileSync(new URL('../public/deck-pages/index.json', import.meta.url), 'utf8'))
+const LIVE_DECKS = [
+  { slug: 'entei-ex-charizard', name: 'Entei ex Charizard', games: 247 },
+  { slug: 'mega-charizard-y-ex-entei-ex', name: 'Mega Charizard Y ex Entei ex', games: 511 },
+  { slug: 'mega-greninja-ex-greninja-ex', name: 'Mega Greninja ex Greninja ex', games: 34 },
+  { slug: 'mega-altaria-ex-greninja', name: 'Mega Altaria ex Greninja', games: 181 },
+  { slug: 'suicune-ex-baxcalibur', name: 'Suicune ex Baxcalibur', games: 408 },
+]
+const CARDS = [
+  { id: 'A1-025', name: 'Charizard ex', set: 'A1', setName: 'Genetic Apex', pack: 'Charizard', rarity: 'RR', perPackRate: 0.003 },
+  { id: 'B4-095', name: 'Galarian Zigzagoon', set: 'B4', setName: 'Set', pack: 'P', rarity: 'C', perPackRate: 0.01 },
+]
+
+/** Fake fetch over a { path: body | Error | status } table, relative to BASE. */
+function fakeFetch(table) {
+  const calls = []
+  const impl = async (url) => {
+    calls.push(url)
+    const path = url.slice(BASE.length + 1)
+    const v = table[path]
+    if (v instanceof Error) throw v
+    if (typeof v === 'number') return { ok: false, status: v, text: async () => '' }
+    if (v === undefined) return { ok: false, status: 404, text: async () => 'Not found' }
+    return { ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)) }
+  }
+  return { impl, calls }
+}
+
+const sitemap = (slugs) =>
+  `<?xml version="1.0"?>\n<urlset>\n${slugs.map((s) => `  <url><loc>${SITE_URL}/${s}</loc></url>`).join('\n')}\n</urlset>\n`
+
+describe('fetchPublishedState', () => {
+  it('reads retired.json, the deck index and the sitemap card URLs', async () => {
+    const { impl, calls } = fakeFetch({
+      'deck-pages/retired.json': { decks: [{ slug: 'old-deck', since: '2026-11-01' }, { slug: '../bad' }, 'x'], cards: [{ from: 'charizard-a1-025', id: 'A1-025' }], live: ['entei-ex-charizard', 'BAD'] },
+      'deck-pages/index.json': { decks: [{ slug: 'entei-ex-charizard' }, { slug: 'gone-deck' }, { slug: 5 }] },
+      'sitemap.xml': sitemap(['tracker', 'meta-decks/entei-ex-charizard', 'charizard-ex-a1-025']),
+    })
+    const state = await fetchPublishedState({ baseUrl: `${BASE}/`, fetchImpl: impl, warn: () => {} })
+    expect(state.retired).toEqual({ decks: [{ slug: 'old-deck', since: '2026-11-01' }], cards: [{ from: 'charizard-a1-025', id: 'A1-025' }], live: ['entei-ex-charizard'] })
+    expect(state.liveDeckSlugs).toEqual(['entei-ex-charizard', 'gone-deck'])
+    // Single-segment URLs only; tracker has no card id but is filtered later by card lookup.
+    expect(state.liveCardSlugs).toEqual(['charizard-ex-a1-025'])
+    expect(calls.sort()).toEqual([`${BASE}/deck-pages/index.json`, `${BASE}/deck-pages/retired.json`, `${BASE}/sitemap.xml`])
+  })
+
+  it('404, malformed JSON, wrong shape and network errors each give null with a warning, never a throw', async () => {
+    const warnings = []
+    const { impl } = fakeFetch({
+      'deck-pages/retired.json': 404,
+      'deck-pages/index.json': '{ not json',
+      'sitemap.xml': new TypeError('fetch failed'),
+    })
+    const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, warn: (m) => warnings.push(m) })
+    expect(state).toEqual({ retired: null, liveDeckSlugs: null, liveCardSlugs: null })
+    expect(warnings.join('\n')).toMatch(/retired\.json not available \(HTTP 404\)/)
+    expect(warnings.join('\n')).toMatch(/index\.json is not valid JSON/)
+    expect(warnings.join('\n')).toMatch(/sitemap\.xml not available \(fetch failed\)/)
+
+    const shape = await fetchPublishedState({
+      baseUrl: BASE,
+      fetchImpl: fakeFetch({ 'deck-pages/retired.json': [1, 2], 'deck-pages/index.json': { nope: true } }).impl,
+      warn: () => {},
+    })
+    expect(shape.retired).toBeNull()
+    expect(shape.liveDeckSlugs).toBeNull()
+  })
+
+  it('gives up on a fetch that hangs past the timeout', async () => {
+    const hang = (url, { signal }) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error(`timeout ${url.split('/').pop()}`))))
+    const warnings = []
+    const state = await fetchPublishedState({ baseUrl: BASE, fetchImpl: hang, timeoutMs: 20, warn: (m) => warnings.push(m) })
+    expect(state).toEqual({ retired: null, liveDeckSlugs: null, liveCardSlugs: null })
+    expect(warnings).toHaveLength(3)
+  })
+})
+
+describe('accumulateRetiredDecks', () => {
+  const today = '2026-12-10'
+
+  it('old retired ∪ (published live − current) ∪ seed, minus current, sorted by slug', () => {
+    const out = accumulateRetiredDecks({
+      seed: ['entei-ex', 'entei-ex-charizard'],
+      published: { decks: [{ slug: 'old-deck', since: '2026-11-02' }], live: ['shared-deck', 'dropped-b'] },
+      liveDeckSlugs: ['shared-deck', 'dropped-a'],
+      currentSlugs: ['shared-deck', 'entei-ex-charizard', 'new-deck'],
+      today,
+    })
+    expect(out).toEqual([
+      { slug: 'dropped-a', since: today },
+      { slug: 'dropped-b', since: today },
+      { slug: 'entei-ex', since: null },
+      { slug: 'old-deck', since: '2026-11-02' },
+    ])
+  })
+
+  it('a deck that comes back is no longer retired, and keeps its first-retired date if it drops again', () => {
+    const back = accumulateRetiredDecks({ published: { decks: [{ slug: 'a', since: '2026-10-01' }] }, currentSlugs: ['a'], today })
+    expect(back).toEqual([])
+    const again = accumulateRetiredDecks({ published: { decks: [{ slug: 'a', since: '2026-10-01' }] }, liveDeckSlugs: ['a'], currentSlugs: [], today })
+    expect(again).toEqual([{ slug: 'a', since: '2026-10-01' }])
+  })
+
+  it('works with nothing published (first deploy: seed only)', () => {
+    expect(accumulateRetiredDecks({ seed: ['entei-ex'], published: null, liveDeckSlugs: null, currentSlugs: [], today })).toEqual([{ slug: 'entei-ex', since: null }])
+  })
+
+  it(`caps the list at ${RETIRED_CAP}, dropping the oldest first`, () => {
+    const published = { decks: Array.from({ length: RETIRED_CAP }, (_, i) => ({ slug: `deck-${String(i).padStart(4, '0')}`, since: `2026-01-${String((i % 28) + 1).padStart(2, '0')}` })) }
+    const out = accumulateRetiredDecks({ seed: ['seed-deck'], published, liveDeckSlugs: ['brand-new'], currentSlugs: [], today })
+    expect(out).toHaveLength(RETIRED_CAP)
+    expect(out.map((r) => r.slug)).toContain('brand-new')
+    expect(out.map((r) => r.slug)).not.toContain('seed-deck')
+    expect(out.map((r) => r.slug)).toEqual([...out.map((r) => r.slug)].sort())
+  })
+})
+
+describe('accumulateCardRenames', () => {
+  it('finds published card URLs whose card now has another slug, and keeps earlier ones', () => {
+    const out = accumulateCardRenames({
+      published: { cards: [{ from: 'galarianzigzagoon-b4-095', id: 'B4-095', since: '2026-11-01' }, { from: 'gone-z9-001', id: 'Z9-001' }] },
+      liveCardSlugs: ['charizard-a1-025', 'charizard-ex-a1-025', 'tracker', 'meta-decks'],
+      cards: CARDS,
+      today: '2026-12-10',
+    })
+    expect(out).toEqual([
+      { from: 'charizard-a1-025', id: 'A1-025', since: '2026-12-10' },
+      { from: 'galarianzigzagoon-b4-095', id: 'B4-095', since: '2026-11-01' },
+    ])
+  })
+})
+
+describe('deckRedirectsFor', () => {
+  it('maps each retired slug to the best live deck (or null), skipping live slugs', () => {
+    const out = deckRedirectsFor(
+      [{ slug: 'entei-ex' }, { slug: 'greninja-giratina-ex' }, { slug: 'lopunny-raboot' }, { slug: 'suicune-ex-baxcalibur' }],
+      LIVE_DECKS,
+    )
+    expect(out).toEqual([
+      { from: 'entei-ex', to: 'entei-ex-charizard', name: 'Entei ex Charizard' },
+      { from: 'greninja-giratina-ex', to: 'mega-greninja-ex-greninja-ex', name: 'Mega Greninja ex Greninja ex' },
+      { from: 'lopunny-raboot', to: null, name: null },
+    ])
+  })
+
+  it('rejects an unsafe slug', () => {
+    expect(() => deckRedirectsFor([{ slug: '../x' }], LIVE_DECKS)).toThrow(/unexpected deck slug/)
+  })
+})
+
+describe('deckRedirectHtml', () => {
+  it('canonical, meta refresh, location.replace and a visible link to the target deck', () => {
+    const html = deckRedirectHtml({ from: 'entei-ex', to: 'entei-ex-charizard', name: 'Entei ex Charizard' })
+    const url = 'https://kkuepper.github.io/pokemon-tcg/meta-decks/entei-ex-charizard'
+    expect(html).toContain(`<link rel="canonical" href="${url}" />`)
+    expect(html).toContain(`<meta http-equiv="refresh" content="0;url=${url}" />`)
+    expect(html).toContain(`<script>location.replace("${url}")</script>`)
+    expect(html).toContain(`<a href="${url}">Entei ex Charizard deck</a>`)
+    expect(html).toContain('<title>Entei ex Charizard Deck — Pokémon TCG Pocket</title>')
+    expect(html).not.toMatch(/noindex/)
+  })
+
+  it('falls back to /meta-decks', () => {
+    const html = deckRedirectHtml({ from: 'lopunny-raboot', to: null, name: null })
+    expect(html).toContain('<link rel="canonical" href="https://kkuepper.github.io/pokemon-tcg/meta-decks" />')
+    expect(html).toContain('location.replace("https://kkuepper.github.io/pokemon-tcg/meta-decks")')
+    expect(html).toContain('>the current meta decks</a>')
+  })
+
+  it('escapes the deck name', () => {
+    const html = deckRedirectHtml({ from: 'x', to: 'a-b', name: 'Farfetch’d & <"Friends">' })
+    expect(html).toContain('Farfetch’d &amp; &lt;&quot;Friends&quot;&gt; deck</a>')
+    expect(html).not.toContain('<"Friends">')
+  })
+})
+
+describe('planRetiredPages', () => {
+  const now = new Date('2026-12-10T08:00:00Z')
+
+  it('combines seed, published state and this build into redirects and the next retired.json', async () => {
+    const { impl } = fakeFetch({
+      'deck-pages/retired.json': { decks: [{ slug: 'hoopa-ex-greninja', since: '2026-12-01' }], cards: [], live: [] },
+      'deck-pages/index.json': { decks: [{ slug: 'entei-ex-charizard' }, { slug: 'mimikyu-ex-greninja' }] },
+      'sitemap.xml': sitemap(['charizard-a1-025']),
+    })
+    const plan = await planRetiredPages({
+      cards: CARDS,
+      liveDecks: LIVE_DECKS,
+      seed: ['entei-ex', 'greninja-giratina-ex', 'suicune-ex-baxcalibur'],
+      fetchState: () => fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, warn: () => {} }),
+      now,
+    })
+    expect(plan.deckRedirects.map((r) => [r.from, r.to])).toEqual([
+      ['entei-ex', 'entei-ex-charizard'],
+      ['greninja-giratina-ex', 'mega-greninja-ex-greninja-ex'],
+      // No Hoopa deck live: the plain-Greninja deck (same form) wins.
+      ['hoopa-ex-greninja', 'mega-altaria-ex-greninja'],
+      ['mimikyu-ex-greninja', 'mega-altaria-ex-greninja'],
+    ])
+    expect(plan.cardRedirects).toEqual([{ from: 'charizard-a1-025', id: 'A1-025' }])
+    const state = JSON.parse(plan.stateJson)
+    expect(state.generatedAt).toBe(now.toISOString())
+    expect(state.decks).toEqual([
+      { slug: 'entei-ex', since: null },
+      { slug: 'greninja-giratina-ex', since: null },
+      { slug: 'hoopa-ex-greninja', since: '2026-12-01' },
+      { slug: 'mimikyu-ex-greninja', since: '2026-12-10' },
+    ])
+    expect(state.live).toEqual(LIVE_DECKS.map((d) => d.slug).sort())
+    expect(state.cards).toEqual([{ from: 'charizard-a1-025', id: 'A1-025', since: '2026-12-10' }])
+  })
+
+  it('the build still succeeds when every fetch fails, or the fetcher itself throws', async () => {
+    const { impl } = fakeFetch({ 'deck-pages/retired.json': new Error('ECONNRESET'), 'deck-pages/index.json': 500, 'sitemap.xml': 503 })
+    const warnings = []
+    const plan = await planRetiredPages({
+      cards: CARDS,
+      liveDecks: LIVE_DECKS,
+      seed: ['entei-ex'],
+      fetchState: () => fetchPublishedState({ baseUrl: BASE, fetchImpl: impl, warn: (m) => warnings.push(m) }),
+      now,
+    })
+    expect(plan.deckRedirects.map((r) => r.from)).toEqual(['entei-ex'])
+    expect(warnings).toHaveLength(3)
+    const crashed = await planRetiredPages({ cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], fetchState: async () => { throw new Error('boom') }, now, warn: () => {} })
+    expect(crashed.deckRedirects.map((r) => r.from)).toEqual(['entei-ex'])
+  })
+
+  it('skip: no fetch at all (RETIRED_PAGES_OFFLINE=1)', async () => {
+    let called = false
+    const plan = await planRetiredPages({ cards: CARDS, liveDecks: LIVE_DECKS, seed: ['entei-ex'], skip: true, fetchState: async () => (called = true), now })
+    expect(called).toBe(false)
+    expect(plan.deckRedirects).toHaveLength(1)
+    expect(skipLiveFetch({ RETIRED_PAGES_OFFLINE: '1' })).toBe(true)
+    // LIMITLESS_OFFLINE is set on every CI build step; it must not stop the state from carrying forward.
+    expect(skipLiveFetch({ LIMITLESS_OFFLINE: '1' })).toBe(false)
+  })
+})
+
+describe('committed seed list', () => {
+  it('has safe, unique, sorted slugs including the known high-traffic ones', () => {
+    expect(SEED_SLUGS.length).toBeGreaterThan(0)
+    for (const s of SEED_SLUGS) expect(s).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    expect(new Set(SEED_SLUGS).size).toBe(SEED_SLUGS.length)
+    expect([...SEED_SLUGS].sort()).toEqual(SEED_SLUGS)
+    expect(SEED_SLUGS).toEqual(expect.arrayContaining(['entei-ex', 'greninja-giratina-ex']))
+  })
+
+  it('seed slugs that are live decks in the committed snapshot are skipped, the rest redirect to live decks', () => {
+    const live = DECK_INDEX.decks.map((d) => ({ slug: d.slug, name: d.name, games: d.games }))
+    const liveSlugs = new Set(live.map((d) => d.slug))
+    const retired = accumulateRetiredDecks({ seed: SEED_SLUGS, currentSlugs: [...liveSlugs], today: '2026-12-10' })
+    const redirects = deckRedirectsFor(retired, live)
+    for (const r of redirects) {
+      expect(liveSlugs.has(r.from)).toBe(false)
+      if (r.to !== null) expect(liveSlugs.has(r.to)).toBe(true)
+    }
+    const skipped = SEED_SLUGS.filter((s) => liveSlugs.has(s))
+    expect(redirects).toHaveLength(SEED_SLUGS.length - skipped.length)
+    expect(redirects.find((r) => r.from === 'entei-ex')?.to).toBe('entei-ex-charizard')
+  })
+})
+
+describe('sitemap', () => {
+  it('never lists a retired deck URL', () => {
+    const live = DECK_INDEX.decks.map((d) => d.slug)
+    const retired = accumulateRetiredDecks({ seed: SEED_SLUGS, liveDeckSlugs: ['gone-deck'], currentSlugs: live, today: '2026-12-10' })
+    expect(retired.length).toBeGreaterThan(0)
+    const xml = buildSitemap(CARDS, DECK_INDEX)
+    const committed = readFileSync(new URL('../public/sitemap.xml', import.meta.url), 'utf8')
+    for (const { slug } of retired) {
+      expect(xml).not.toContain(`<loc>${pageUrl(deckPagePath(slug))}</loc>`)
+      expect(committed).not.toContain(`<loc>${pageUrl(deckPagePath(slug))}</loc>`)
+    }
+    expect(readDeckIndex().decks.length).toBe(DECK_INDEX.decks.length)
+  })
+})
+
+describe('prerender with retired deck pages', () => {
+  const TEMPLATE = `<!doctype html>
+<html lang="en">
+  <head>
+    <title>Old title</title>
+    <meta name="description" content="Old description" />
+    <link rel="canonical" href="https://kkuepper.github.io/pokemon-tcg/" />
+    <meta property="og:title" content="Old title" />
+    <meta property="og:description" content="Old description" />
+    <meta property="og:url" content="https://kkuepper.github.io/pokemon-tcg/" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Old title" />
+    <meta name="twitter:description" content="Old description" />
+    <meta name="build-time" content="1764000000000">
+  </head>
+  <body><div id="app"></div></body>
+</html>
+`
+  const deckRoutes = LIVE_DECKS.map((d) => ({ path: deckPagePath(d.slug), title: `${d.name} Deck`, description: `${d.name} deck page` }))
+  let dist
+  beforeEach(() => {
+    dist = mkdtempSync(join(tmpdir(), 'retired-pages-'))
+    writeFileSync(join(dist, 'index.html'), TEMPLATE)
+  })
+  afterEach(() => rmSync(dist, { recursive: true, force: true }))
+  const run = (deckRedirects, warn = () => {}) => prerender({ distDir: dist, cards: CARDS, redirects: [], warn, deckRoutes, deckRedirects })
+
+  it('writes the redirect at meta-decks/<slug>/index.html and meta-decks/<slug>.html, like the live deck pages', () => {
+    const written = run(deckRedirectsFor([{ slug: 'entei-ex' }, { slug: 'lopunny-raboot' }], LIVE_DECKS))
+    expect(written).toContain('meta-decks/entei-ex/index.html')
+    for (const file of ['meta-decks/entei-ex/index.html', 'meta-decks/entei-ex.html']) {
+      expect(readFileSync(join(dist, file), 'utf8')).toContain('<link rel="canonical" href="https://kkuepper.github.io/pokemon-tcg/meta-decks/entei-ex-charizard" />')
+    }
+    expect(existsSync(join(dist, 'meta-decks', 'entei-ex-charizard', 'index.html'))).toBe(true)
+    expect(existsSync(join(dist, 'meta-decks', 'entei-ex-charizard.html'))).toBe(true)
+    expect(readFileSync(join(dist, 'meta-decks', 'lopunny-raboot.html'), 'utf8')).toContain('href="https://kkuepper.github.io/pokemon-tcg/meta-decks"')
+  })
+
+  it('never writes a redirect over a live deck page', () => {
+    const warnings = []
+    run([{ from: 'entei-ex-charizard', to: 'mega-charizard-y-ex-entei-ex', name: 'x' }], (m) => warnings.push(m))
+    const page = readFileSync(join(dist, 'meta-decks', 'entei-ex-charizard', 'index.html'), 'utf8')
+    expect(page).toContain('<title>Entei ex Charizard Deck</title>')
+    expect(page).not.toContain('http-equiv="refresh"')
+    expect(readFileSync(join(dist, 'meta-decks', 'entei-ex-charizard.html'), 'utf8')).toBe(page)
+    expect(warnings.join('\n')).toMatch(/entei-ex-charizard: a live page uses that URL/)
+  })
+
+  it('refuses a redirect to a deck that has no page in this build', () => {
+    expect(() => run([{ from: 'entei-ex', to: 'not-live-deck', name: 'x' }])).toThrow(/not a live deck page/)
+  })
+
+  it('writes auto-detected card renames through the existing card redirect pages', () => {
+    prerender({ distDir: dist, cards: CARDS, redirects: [{ from: 'charizard-a1-025', id: 'A1-025' }], warn: () => {}, deckRoutes })
+    const html = readFileSync(join(dist, 'charizard-a1-025.html'), 'utf8')
+    expect(html).toContain(`<link rel="canonical" href="${pageUrl(`/${cardToSlug(CARDS[0])}`)}" />`)
+  })
+})
+
+describe('404.html deck matcher', () => {
+  const page404 = readFileSync(new URL('../public/404.html', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/utils/deckMatch.js', import.meta.url), 'utf8')
+
+  /** Runs the 404 page's script for `path` with a fake location and fetch; resolves with the replaced URL. */
+  function run404(html, path, { index = { decks: LIVE_DECKS }, fetchFails = false } = {}) {
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
+    return new Promise((resolveUrl) => {
+      const location = {
+        protocol: 'https:',
+        hostname: 'kkuepper.github.io',
+        port: '',
+        pathname: path,
+        search: '',
+        hash: '',
+        replace: (url) => resolveUrl(url),
+      }
+      const fetch = async () => {
+        if (fetchFails) throw new Error('offline')
+        return { ok: true, json: async () => index }
+      }
+      runInNewContext(script, { window: { location, fetch }, fetch, setTimeout: () => {}, Array, Error, String })
+    })
+  }
+
+  it('the committed 404.html runs the plain SPA redirect until the build inlines the matcher', async () => {
+    expect(await run404(page404, '/pokemon-tcg/meta-decks/entei-ex')).toBe('https://kkuepper.github.io/pokemon-tcg/?/meta-decks/entei-ex')
+  })
+
+  it('the built 404.html sends an unknown deck slug to the best live deck, else /meta-decks', async () => {
+    const built = inlineDeckMatch(page404, source)
+    expect(built).not.toContain('// DECK_MATCH')
+    expect(await run404(built, '/pokemon-tcg/meta-decks/greninja-giratina-ex')).toBe('/pokemon-tcg/meta-decks/mega-greninja-ex-greninja-ex')
+    expect(await run404(built, '/pokemon-tcg/meta-decks/Entei-EX/')).toBe('/pokemon-tcg/meta-decks/entei-ex-charizard')
+    expect(await run404(built, '/pokemon-tcg/meta-decks/lopunny-raboot')).toBe('/pokemon-tcg/meta-decks')
+  })
+
+  it('falls through to the SPA redirect when the index cannot be loaded, and for other paths', async () => {
+    const built = inlineDeckMatch(page404, source)
+    expect(await run404(built, '/pokemon-tcg/meta-decks/entei-ex', { fetchFails: true })).toBe('https://kkuepper.github.io/pokemon-tcg/?/meta-decks/entei-ex')
+    expect(await run404(built, '/pokemon-tcg/meta-decks/entei-ex', { index: { nope: 1 } })).toBe('https://kkuepper.github.io/pokemon-tcg/?/meta-decks/entei-ex')
+    expect(await run404(built, '/pokemon-tcg/charizard-a1-025')).toBe('https://kkuepper.github.io/pokemon-tcg/?/charizard-a1-025')
+  })
+
+  it('the inlined matcher agrees with the module on fixtures', () => {
+    const built = inlineDeckMatch(page404, source)
+    const inlined = built.match(/var deckMatch = (\(function \(\) \{[\s\S]*?\}\)\(\))/)[1]
+    const { bestDeckMatch: inlineMatch } = runInNewContext(`(${inlined})`, {})
+    const live = DECK_INDEX.decks
+    for (const slug of [...SEED_SLUGS, 'entei-ex', 'qwerty', 'mega-charizard-x-ex', 'hoopa-ex', 'umbreon']) {
+      expect(inlineMatch(slug, live)).toBe(bestDeckMatch(slug, live))
+      expect(inlineMatch(slug, LIVE_DECKS)).toBe(bestDeckMatch(slug, LIVE_DECKS))
+    }
+  })
+
+  it('fails loudly without exactly one placeholder', () => {
+    expect(() => inlineDeckMatch('<script></script>', source)).toThrow(/expected one/)
+  })
+})
