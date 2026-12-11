@@ -20,15 +20,26 @@
 //                               body rendered from its JSON, which is also
 //                               inlined (window.__PRERENDERED_DECK__)
 //   dist/<old-slug>.html,       redirect page for each renamed card URL in
-//   dist/<old-slug>/index.html  scripts/slugRedirects.js (not in the sitemap)
+//   dist/<old-slug>/index.html  scripts/slugRedirects.js, plus renames found
+//                               by scripts/retiredPages.js (not in the sitemap)
+//   dist/meta-decks/<retired>/index.html + dist/meta-decks/<retired>.html
+//                               redirect page for each retired deck slug
+//                               (scripts/retiredPages.js; not in the sitemap)
+//   dist/deck-pages/retired.json  retired URLs, read back by the next build
+//   dist/deck-pages/index.json  rewritten with each deck's pokemon and strength
+//                               (for the 404 page's deck matcher)
 //
-// Unknown routes still fall through to dist/404.html (copied from public/).
+// Unknown routes still fall through to dist/404.html (copied from public/),
+// into which main() inlines the deck matcher (src/utils/deckMatch.js) so an
+// unknown /meta-decks/<slug> goes to the closest live deck page.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { cardMeta, deckPagePath, HOME_META, pageUrl, SITE_URL, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 import { redirectHtml, redirectsFor, SLUG_REDIRECTS } from './slugRedirects.js'
+import { deckMatchFields, deckRedirectHtml, enrichDeckIndex, fetchPublishedState, inlineDeckMatch, planRetiredPages, readRetiredStateFile, RETIRED_STATE_FILE, skipLiveFetch } from './retiredPages.js'
+import { RESERVED_DECK_SLUGS } from './metaSnapshot.js'
 
 export function escapeHtml(value) {
   return value
@@ -201,15 +212,19 @@ function distFileFor(distDir, url) {
  *                  (renderBodies). Routes without an entry keep the empty #app.
  * @param redirects old card slugs to redirect ({ from, id }, slugRedirects.js)
  * @param metaOverrides meta by path replacing siteMeta.json's (routesFor)
+ * @param deckRedirects retired deck slugs to redirect ({ from, to, name },
+ *                  retiredPages.js deckRedirectsFor)
  */
-export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn, metaOverrides = {}, deckRoutes = [] }) {
+export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG_REDIRECTS, warn = console.warn, metaOverrides = {}, deckRoutes = [], deckRedirects = [] }) {
   const { buildTime, html: template } = takeBuildTime(readFileSync(join(distDir, 'index.html'), 'utf8'))
   // Without the build's ?v= the preload URL wouldn't match the fetch and the
   // file would be downloaded twice, so skip it.
   if (!buildTime) warn('⚠ no <meta name="build-time"> in index.html — /meta-decks gets no preload link')
   const written = []
+  const livePaths = new Set()
   const missingImages = []
   for (const listed of routesFor(cards, metaOverrides, deckRoutes)) {
+    livePaths.add(listed.path)
     // og:image must be a file the site serves: drop it (and twitter:image)
     // rather than point crawlers at a 404 when a card's art wasn't downloaded.
     let route = listed
@@ -245,6 +260,24 @@ export function prerender({ distDir, cards, bodies = new Map(), redirects = SLUG
     writeFileSync(join(distDir, redirect.from, 'index.html'), html)
     writeFileSync(join(distDir, `${redirect.from}.html`), html)
     written.push(`${redirect.from}/index.html`)
+  }
+  // Same layout as the live deck pages, written last and never over a page
+  // this build wrote (a deck that came back), nor to a target that isn't live.
+  for (const redirect of deckRedirects) {
+    const path = deckPagePath(redirect.from)
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(redirect.from)) throw new Error(`prerender: unexpected deck slug ${redirect.from}`)
+    if (livePaths.has(path)) {
+      warn(`⚠ deck redirect ${redirect.from}: a live page uses that URL, no redirect written`)
+      continue
+    }
+    if (redirect.to !== null && !livePaths.has(deckPagePath(redirect.to))) {
+      throw new Error(`prerender: deck redirect ${redirect.from} → ${redirect.to}, which is not a live deck page`)
+    }
+    const html = deckRedirectHtml(redirect)
+    mkdirSync(join(distDir, 'meta-decks', redirect.from), { recursive: true })
+    writeFileSync(join(distDir, 'meta-decks', redirect.from, 'index.html'), html)
+    writeFileSync(join(distDir, 'meta-decks', `${redirect.from}.html`), html)
+    written.push(`meta-decks/${redirect.from}/index.html`)
   }
   return written
 }
@@ -313,7 +346,47 @@ async function main() {
   } finally {
     await renderer.close()
   }
-  const written = prerender({ distDir, cards, bodies, metaOverrides, deckRoutes })
+  // Retired deck slugs and renamed card slugs (published state + seed list).
+  const liveDecks = deckPages.map(deckMatchFields)
+  if (liveDecks.some(d => RESERVED_DECK_SLUGS.includes(d.slug))) throw new Error('prerender: a deck page uses a reserved slug (index / retired)')
+  // A deploy must start from the newest state there is, which is the
+  // published retired.json; the cache is only the fallback for when the site
+  // can't be read (it may be older, or evicted, and then only the committed
+  // snapshot and seed list would be left).
+  if (skipLiveFetch() && process.env.GITHUB_ACTIONS === 'true') {
+    throw new Error('prerender: RETIRED_PAGES_OFFLINE=1 is for local builds only; a deploy must read the published deck-pages/retired.json')
+  }
+  // RETIRED_STATE_CACHE: the retired.json the deploy workflow cached from its
+  // previous run (relative paths are from the repo root). Throws
+  // RetiredStateUnavailable only when the published retired.json can't be read
+  // (other than a 404) and there is no usable cached copy: the build fails
+  // and the live site stays as is.
+  const cachePath = process.env.RETIRED_STATE_CACHE ? resolve(root, process.env.RETIRED_STATE_CACHE) : null
+  // When this build's deck data is older than the site's, decks live there are
+  // not retired (planRetiredPages → publishedLiveToKeep). Same index as readDeckPages.
+  const deckIndexPath = [join(distDir, 'deck-pages', 'index.json'), resolve(root, 'public/deck-pages/index.json')].find(existsSync)
+  const buildFetchedAt = deckIndexPath ? JSON.parse(readFileSync(deckIndexPath, 'utf8')).fetchedAt ?? null : null
+  const retired = await planRetiredPages({
+    cards,
+    liveDecks,
+    buildFetchedAt,
+    skip: skipLiveFetch(),
+    fetchState: () => fetchPublishedState({ baseUrl: process.env.LIVE_SITE_URL || SITE_URL }),
+    loadCache: () => readRetiredStateFile(cachePath),
+  })
+  console.log(`  ${retired.summary}`)
+  const known = new Set(SLUG_REDIRECTS.map(r => r.from))
+  const redirects = [...SLUG_REDIRECTS, ...retired.cardRedirects.filter(r => !known.has(r.from))]
+  const written = prerender({ distDir, cards, bodies, metaOverrides, deckRoutes, redirects, deckRedirects: retired.deckRedirects })
+  mkdirSync(join(distDir, 'deck-pages'), { recursive: true })
+  writeFileSync(join(distDir, RETIRED_STATE_FILE), retired.stateJson)
+  // The 404 page's matcher only loads the index: give it the same fields.
+  const distIndex = join(distDir, 'deck-pages', 'index.json')
+  if (existsSync(distIndex)) {
+    writeFileSync(distIndex, JSON.stringify(enrichDeckIndex(JSON.parse(readFileSync(distIndex, 'utf8')), deckPages), null, 1) + '\n')
+  }
+  const page404 = join(distDir, '404.html')
+  writeFileSync(page404, inlineDeckMatch(readFileSync(page404, 'utf8'), readFileSync(resolve(root, 'src/utils/deckMatch.js'), 'utf8')))
   console.log(`✓ Prerendered ${written.length} pages (${bodies.size} with body HTML, ${deckRoutes.length} deck pages) → dist/ in ${((Date.now() - started) / 1000).toFixed(1)}s`)
 }
 

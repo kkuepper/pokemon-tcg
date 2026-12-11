@@ -1,0 +1,93 @@
+{
+ "about": "Slugs of the published https://kkuepper.github.io/pokemon-tcg/deck-pages/index.json as fetched on 2026-12-10 (snapshot fetchedAt below; other fields dropped). Test fixture for scripts/retiredPages.test.js: the seed in scripts/retiredState.seed.json must not list any of these. Refresh it when the seed is refreshed.",
+ "fetchedAt": "2026-12-07T17:41:20.243Z",
+ "decks": [
+  {
+   "slug": "chien-pao-ex-baxcalibur"
+  },
+  {
+   "slug": "dedenne-ex-indeedee-ex"
+  },
+  {
+   "slug": "dragonair-mega-rayquaza-ex"
+  },
+  {
+   "slug": "entei-ex-charizard"
+  },
+  {
+   "slug": "hoopa-ex-mega-absol-ex"
+  },
+  {
+   "slug": "hoopa-ex-mega-sableye-ex"
+  },
+  {
+   "slug": "hydreigon-mega-absol-ex"
+  },
+  {
+   "slug": "hydreigon-mega-sableye-ex"
+  },
+  {
+   "slug": "magnezone-miraidon-ex"
+  },
+  {
+   "slug": "mega-altaria-ex-espeon"
+  },
+  {
+   "slug": "mega-altaria-ex-greninja"
+  },
+  {
+   "slug": "mega-charizard-y-ex-entei-ex"
+  },
+  {
+   "slug": "mega-diancie-ex-carbink"
+  },
+  {
+   "slug": "mega-greninja-ex-greninja-ex"
+  },
+  {
+   "slug": "mega-lucario-ex-greninja"
+  },
+  {
+   "slug": "mega-lucario-ex-lucario"
+  },
+  {
+   "slug": "mega-mewtwo-x-ex-mega-diancie-ex"
+  },
+  {
+   "slug": "mega-mewtwo-x-ex-mew-ex"
+  },
+  {
+   "slug": "mega-rayquaza-ex-dragonair"
+  },
+  {
+   "slug": "mega-sceptile-ex-greninja"
+  },
+  {
+   "slug": "mega-sharpedo-ex-chien-pao-ex"
+  },
+  {
+   "slug": "melmetal-mega-skarmory-ex"
+  },
+  {
+   "slug": "miraidon-ex-magnezone"
+  },
+  {
+   "slug": "pikachu-ex-pawmot"
+  },
+  {
+   "slug": "suicune-ex-baxcalibur"
+  },
+  {
+   "slug": "umbreon-ex-umbreon"
+  },
+  {
+   "slug": "umbreon-greninja"
+  },
+  {
+   "slug": "umbreon-hydreigon"
+  },
+  {
+   "slug": "vespiquen-ex-shuckle-ex"
+  }
+ ]
+}

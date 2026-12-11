@@ -1,0 +1,71 @@
+{
+ "about": "Deck URLs that are retired on the published site, and the floor of the accumulated retired-URL state: unioned into every build (scripts/retiredPages.js), so a slug in here is never forgotten even if the published deck-pages/retired.json and the deploy cache are both lost. Only slugs that had a /meta-decks/<slug> page once (git history of public/deck-pages/index.json and public/meta-decks.json) and are NOT live on the published site (https://kkuepper.github.io/pokemon-tcg/deck-pages/index.json); scripts/retiredPages.test.js checks this against scripts/fixtures/liveDeckIndex.json. since: the commit date that removed the slug from public/deck-pages/index.json (1bf7edc, 2026-12-06), or, for slugs still in the committed index, the fetchedAt date of the first published snapshot without them (2026-12-07). To refresh, add decks from the published deck-pages/retired.json and update the fixture. Lives in scripts/, not public/deck-pages/, where writeSnapshot deletes files it does not know.",
+ "decks": [
+  {
+   "slug": "entei-ex",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "giratina-ex-darkrai-ex",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "greninja-ex-mega-greninja-ex",
+   "since": "2026-12-07"
+  },
+  {
+   "slug": "greninja-giratina-ex",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "ho-oh-ex-charizard",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "hoopa-ex-greninja",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "lopunny-raboot",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "mega-blaziken-ex",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "mega-dragonite-ex-dragonite",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "mega-greninja-ex-greninja",
+   "since": "2026-12-07"
+  },
+  {
+   "slug": "mega-manectric-ex-heliolisk",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "mega-skarmory-ex-mantyke",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "mega-tyranitar-ex",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "milotic-ex-eevee-ex",
+   "since": "2026-12-07"
+  },
+  {
+   "slug": "mimikyu-ex-greninja",
+   "since": "2026-12-06"
+  },
+  {
+   "slug": "umbreon-mega-absol-ex",
+   "since": "2026-12-06"
+  }
+ ],
+ "cards": [],
+ "live": []
+}

@@ -7,13 +7,66 @@
       // spa-github-pages: encode path into query string and redirect to root
       var pathSegmentsToKeep = 1
       var l = window.location
-      l.replace(
-        l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
-        l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
-        l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
-        (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
-        l.hash
-      )
+      var redirected = false
+      function spaRedirect() {
+        if (redirected) return
+        redirected = true
+        l.replace(
+          l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
+          l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
+          l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
+          (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
+          l.hash
+        )
+      }
+
+      // Unknown /meta-decks/<slug> (a deck that dropped out of the meta, or a
+      // typo): go to the best-matching live deck page, else
+      // /meta-decks?retired=<slug>, keeping the visitor's ?query and #hash.
+      // A slug in deck-pages/retired.json's `live` list that it doesn't list as
+      // retired is a deck the build kept live without a page (it couldn't show
+      // its data is as new as the site's): it goes to /meta-decks?retired=<slug>
+      // (a neutral "isn't available" note), never to another deck. If
+      // retired.json can't be loaded, only the matcher decides.
+      // scripts/prerender.js replaces the next line with src/utils/deckMatch.js
+      // (the matcher the build's retired-page redirects use). Without it, or
+      // if deck-pages/index.json can't be loaded, the SPA redirect above runs.
+      var deckMatch = null // DECK_MATCH
+      var deckPath = l.pathname.toLowerCase().match(/^(\/[^/]+\/)meta-decks\/([a-z0-9-]+)\/?$/)
+      function keptLive(retired, slug) {
+        if (!retired || !Array.isArray(retired.live) || !Array.isArray(retired.decks)) return false
+        if (retired.live.indexOf(slug) < 0) return false
+        for (var i = 0; i < retired.decks.length; i++) if (retired.decks[i] && retired.decks[i].slug === slug) return false
+        return true
+      }
+      if (deckMatch && deckPath && window.fetch) {
+        var base = deckPath[1]
+        var slug = deckPath[2]
+        setTimeout(spaRedirect, 5000)
+        var retiredState = fetch(base + 'deck-pages/retired.json', { cache: 'no-store' })
+          .then(function (res) {
+            return res.ok ? res.json() : null
+          })
+          .catch(function () {
+            return null
+          })
+        fetch(base + 'deck-pages/index.json', { cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) throw new Error(String(res.status))
+            return res.json()
+          })
+          .then(function (index) {
+            return retiredState.then(function (retired) {
+              if (redirected || !index || !Array.isArray(index.decks)) return spaRedirect()
+              var target = keptLive(retired, slug) ? null : deckMatch.bestDeckMatch(slug, index.decks)
+              redirected = true
+              l.replace(deckMatch.withSearch(deckMatch.deckRedirectTarget(base, slug, target), l.search, l.hash))
+            })
+          })
+          .catch(spaRedirect)
+      } else {
+        spaRedirect()
+      }
     </script>
   </head>
   <body></body>

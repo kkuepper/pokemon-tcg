@@ -19,6 +19,8 @@ import {
   trackMetaDeckCount,
 } from '../utils/metaDeckEvents'
 import type { MetaDeckKeyCard, MetaDeckListItem } from '../types/metaDeck'
+import { retiredParam } from '../utils/deckMatch.js'
+import { loadRetiredList, retiredNote, type RetiredList } from '../utils/retiredDecks'
 
 const route = useRoute()
 const router = useRouter()
@@ -161,6 +163,27 @@ function setSort(mode: MetaSort) {
   const query = { ...route.query }
   if (mode === 'strength') delete query.sort
   else query.sort = mode
+  void router.replace({ query, hash: route.hash })
+}
+
+// ?retired=<slug>: the visitor came from a deck page that has retired (the
+// redirect pages, 404.html and DeckPageView add it). After mount only, so the
+// prerendered HTML stays the same for every URL; the canonical never has it.
+// Only a deck slug is shown, as text (Vue escapes it), and only if it is in
+// the published retired list; any other slug gets "couldn't find". A deck the
+// build kept live without a page (retired.json's `live`), or any slug if the
+// list can't be loaded, gets a neutral "isn't available" (nothing claimed). The note
+// waits for that list (one small fetch, only with ?retired), so its text
+// never switches once shown.
+const retiredSlug = computed(() => (mounted.value ? retiredParam(route.query.retired) : null))
+const retiredList = shallowRef<RetiredList | null>(null)
+watch(retiredSlug, (slug) => {
+  if (slug && !retiredList.value) void loadRetiredList().then((list) => (retiredList.value = list))
+})
+const retiredNoteShown = computed(() => retiredNote(retiredSlug.value, retiredList.value))
+function dismissRetired() {
+  const query = { ...route.query }
+  delete query.retired
   void router.replace({ query, hash: route.hash })
 }
 
@@ -395,6 +418,29 @@ const SOURCES = [
             </p>
           </div>
         </details>
+      </div>
+
+      <div
+        v-if="retiredNoteShown"
+        class="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-900 text-sm px-4 py-3"
+        role="status"
+      >
+        <p v-if="retiredNoteShown.kind === 'retired'" class="flex-1">
+          The <strong>{{ retiredNoteShown.name }}</strong> deck has dropped out of the meta, so its page has retired. Here are the decks
+          being played now.
+        </p>
+        <p v-else-if="retiredNoteShown.kind === 'unavailable'" class="flex-1">
+          This deck page isn't available. Here are the current meta decks.
+        </p>
+        <p v-else class="flex-1">
+          We couldn't find that deck. Here are the decks being played now.
+        </p>
+        <button
+          type="button"
+          class="-my-2.5 -mr-2 inline-flex items-center justify-center size-11 shrink-0 rounded-md text-blue-700 hover:bg-blue-100"
+          aria-label="Dismiss"
+          @click="dismissRetired"
+        >✕</button>
       </div>
 
       <div

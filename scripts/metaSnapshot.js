@@ -10,6 +10,12 @@ import { buildSitemap } from './seoMeta.js'
 
 /** Slugs as deckPages.js makes them; also keeps a fetched slug from naming a path outside deck-pages/. */
 export const DECK_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+/**
+ * deck-pages/<name>.json files that are not deck pages: the index, and the
+ * retired-URL state prerender writes to dist/ (scripts/retiredPages.js). A
+ * deck with one of these slugs would overwrite them.
+ */
+export const RESERVED_DECK_SLUGS = ['index', 'retired']
 
 const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v)
 
@@ -44,6 +50,8 @@ export function validateSnapshot({ payload, index, pages }) {
   for (const row of index.decks) {
     if (!isObject(row) || typeof row.slug !== 'string' || !DECK_SLUG.test(row.slug) || typeof row.id !== 'string') {
       problems.push(`deck-pages/index.json has an invalid row ${JSON.stringify(row)?.slice(0, 80)}`)
+    } else if (RESERVED_DECK_SLUGS.includes(row.slug)) {
+      problems.push(`deck-pages/index.json has a deck with the reserved slug ${row.slug}`)
     } else if (rows.has(row.slug)) {
       problems.push(`deck-pages/index.json lists ${row.slug} twice`)
     } else {
