@@ -8,14 +8,63 @@
 // The countdown pauses while the close button is hovered or focused.
 //
 // placement: 'bottom' normally; 'top' while the analytics banner owns the
-// bottom edge, so the two never overlap.
-import { ref, watch } from 'vue'
+// bottom edge, so the two never overlap. The top variant sits just below the
+// site <header> (it isn't sticky, so the offset follows it as it scrolls
+// away) and never covers its nav links. Measured only in the browser while
+// shown, so the prerender never touches window.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { TOAST_TOP_GAP_PX, toastTopOffset } from '../utils/dragHint'
 
 const props = withDefaults(
   defineProps<{ visible: boolean; message: string; placement?: 'top' | 'bottom' }>(),
   { placement: 'bottom' },
 )
 const emit = defineEmits<{ close: []; pause: []; resume: [] }>()
+
+// ── Top offset below the header ──────────────────────────────────────────────
+const topOffset = ref(TOAST_TOP_GAP_PX)
+let tracking = false
+let frame = 0
+
+function measure() {
+  frame = 0
+  const header = document.querySelector('header')
+  topOffset.value = toastTopOffset(header ? header.getBoundingClientRect().bottom : null)
+}
+
+function onViewportChange() {
+  if (!frame) frame = requestAnimationFrame(measure)
+}
+
+function syncTracking() {
+  if (typeof window === 'undefined') return
+  const want = props.visible && props.placement === 'top'
+  if (want === tracking) return
+  tracking = want
+  if (want) {
+    measure()
+    window.addEventListener('scroll', onViewportChange, { passive: true })
+    window.addEventListener('resize', onViewportChange, { passive: true })
+  } else {
+    window.removeEventListener('scroll', onViewportChange)
+    window.removeEventListener('resize', onViewportChange)
+    if (frame) { cancelAnimationFrame(frame); frame = 0 }
+  }
+}
+
+onMounted(syncTracking)
+watch(() => [props.visible, props.placement], syncTracking)
+onBeforeUnmount(() => {
+  if (!tracking) return
+  tracking = false
+  window.removeEventListener('scroll', onViewportChange)
+  window.removeEventListener('resize', onViewportChange)
+  if (frame) { cancelAnimationFrame(frame); frame = 0 }
+})
+
+const wrapperStyle = computed(() => (props.placement === 'top'
+  ? `padding-top: max(${topOffset.value}px, calc(${TOAST_TOP_GAP_PX}px + env(safe-area-inset-top, 0px)))`
+  : 'padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px))'))
 
 const hovered = ref(false)
 const focused = ref(false)
@@ -44,9 +93,7 @@ watch(() => props.visible, v => { if (!v) { hovered.value = false; focused.value
   <div
     class="pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4"
     :class="placement === 'top' ? 'top-0' : 'bottom-0'"
-    :style="placement === 'top'
-      ? 'padding-top: calc(1rem + env(safe-area-inset-top, 0px))'
-      : 'padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px))'"
+    :style="wrapperStyle"
     role="status"
     aria-live="polite"
   >

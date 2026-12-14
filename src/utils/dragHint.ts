@@ -98,14 +98,31 @@ export interface MaybeTouchSourced {
 
 /**
  * A mousedown/mouseup the browser synthesised after a tap (the "ghost" click),
- * as opposed to a real mouse. Chromium says so via sourceCapabilities; other
- * browsers: anything within TOUCH_MOUSE_COMPAT_MS of the last touch.
+ * as opposed to a real mouse. Where the event has sourceCapabilities
+ * (Chromium) that alone decides, so a real mouse used right after a touch on a
+ * hybrid device still works. Only without it (Safari, Firefox) does the timing
+ * fallback apply: anything within TOUCH_MOUSE_COMPAT_MS of the last touch.
  */
 export function isGhostMouseEvent(
   event: MaybeTouchSourced | null | undefined,
   lastTouchAt: number,
   now: number,
 ): boolean {
-  if (event?.sourceCapabilities?.firesTouchEvents === true) return true
+  const caps = event?.sourceCapabilities
+  if (caps !== undefined && caps !== null && typeof caps === 'object') return caps.firesTouchEvents === true
   return now >= lastTouchAt && now - lastTouchAt < TOUCH_MOUSE_COMPAT_MS
+}
+
+/** Space between the site header (or the viewport top) and the top toast, px. */
+export const TOAST_TOP_GAP_PX = 12
+
+/**
+ * Top offset (px) for the top-placed toast: just below the header while any
+ * of it is on screen, else TOAST_TOP_GAP_PX from the viewport top. The header
+ * isn't sticky, so this shrinks as it scrolls away. `headerBottom` is
+ * header.getBoundingClientRect().bottom, or null when there is no header.
+ */
+export function toastTopOffset(headerBottom: number | null | undefined): number {
+  const bottom = typeof headerBottom === 'number' && Number.isFinite(headerBottom) ? headerBottom : 0
+  return Math.max(0, Math.ceil(bottom)) + TOAST_TOP_GAP_PX
 }

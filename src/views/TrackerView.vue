@@ -27,7 +27,7 @@ import { useAnalyticsChoice } from '../composables/useAnalyticsChoice'
 import {
   canOfferHoldHint, canOfferToast, emptyStreak, HOLD_HINT_MOUSE_LABEL, HOLD_HINT_TOUCH_LABEL, isGhostMouseEvent,
   isToastUse, type MaybeTouchSourced, MOUSE_HOLD_HINT_MS, recordSingleMark, TOAST_AUTO_HIDE_MS, toastMessage,
-  touchHoldHintDelay, TOUCH_MOUSE_COMPAT_MS, type HintInput,
+  touchHoldHintDelay, type HintInput,
 } from '../utils/dragHint'
 import { defaultDragHintState, loadDragHintState, saveDragHintState, withDragged, withHoldShown, withToast } from '../utils/dragHintStorage'
 import {
@@ -438,8 +438,9 @@ function onToastClose() {
 
 /** A card was marked on its own (tap/click, not a drag). */
 function noteSingleCardMark(cardId: string | undefined, input: HintInput) {
+  // No time-since-touch check here: a 'mouse' mark only comes from a mouse
+  // gesture whose mousedown already passed isGhostMouseEvent.
   if (!cardId || gestureGrew) return
-  if (input === 'mouse' && Date.now() - lastTouchAt < TOUCH_MOUSE_COMPAT_MS) return
   if (!canOfferToast(hintState)) return
   const setCode = pendingSetCards.find(s => s.card?.id === cardId)?.card?.set
   if (!setCode) return

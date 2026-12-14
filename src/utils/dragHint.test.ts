@@ -11,7 +11,9 @@ import {
   recordSingleMark,
   TOAST_MOUSE_MESSAGE,
   TOAST_STREAK_GAP_MS,
+  TOAST_TOP_GAP_PX,
   TOAST_TOUCH_MESSAGE,
+  toastTopOffset,
   TOAST_USED_WINDOW_MS,
   toastMessage,
   TOUCH_HOLD_HINT_MS,
@@ -82,25 +84,53 @@ describe('toast trigger: 3 single marks in a row', () => {
 })
 
 describe('ghost mouse events after a tap', () => {
-  it('Chromium sourceCapabilities.firesTouchEvents marks it a ghost, whatever the time', () => {
+  it('(a) sourceCapabilities with firesTouchEvents true is a ghost, even long after any touch', () => {
     expect(isGhostMouseEvent({ sourceCapabilities: { firesTouchEvents: true } }, Number.NEGATIVE_INFINITY, 1e9)).toBe(true)
+    expect(isGhostMouseEvent({ sourceCapabilities: { firesTouchEvents: true } }, 1000, 1000 + 60_000)).toBe(true)
   })
 
-  it('a real mouse long after any touch is not a ghost', () => {
-    expect(isGhostMouseEvent({ sourceCapabilities: { firesTouchEvents: false } }, Number.NEGATIVE_INFINITY, 1e9)).toBe(false)
+  it('(b) sourceCapabilities with firesTouchEvents false is a real mouse, even within 1 s of a touch', () => {
+    const mouse = { sourceCapabilities: { firesTouchEvents: false } }
+    expect(isGhostMouseEvent(mouse, 1000, 1000)).toBe(false)
+    expect(isGhostMouseEvent(mouse, 1000, 1150)).toBe(false)
+    expect(isGhostMouseEvent(mouse, 1000, 1000 + TOUCH_MOUSE_COMPAT_MS - 1)).toBe(false)
+    expect(isGhostMouseEvent(mouse, Number.NEGATIVE_INFINITY, 1e9)).toBe(false)
+    // Present without the flag: still decided by the object, not the clock.
+    expect(isGhostMouseEvent({ sourceCapabilities: {} }, 1000, 1150)).toBe(false)
+  })
+
+  it('(c) without sourceCapabilities (Safari, Firefox), anything within 1 s of the last touch is a ghost', () => {
+    expect(isGhostMouseEvent({}, 1000, 1150)).toBe(true)
+    expect(isGhostMouseEvent({ sourceCapabilities: null }, 1000, 1300)).toBe(true)
+    expect(isGhostMouseEvent({ sourceCapabilities: undefined }, 1000, 1300)).toBe(true)
+    expect(isGhostMouseEvent(undefined, 1000, 1000 + TOUCH_MOUSE_COMPAT_MS - 1)).toBe(true)
+    expect(isGhostMouseEvent(undefined, 1000, 1000 + TOUCH_MOUSE_COMPAT_MS)).toBe(false)
     expect(isGhostMouseEvent({ sourceCapabilities: null }, 0, TOUCH_MOUSE_COMPAT_MS)).toBe(false)
     expect(isGhostMouseEvent(undefined, Number.NEGATIVE_INFINITY, 0)).toBe(false)
   })
 
-  it('without sourceCapabilities, anything within 1 s of the last touch is a ghost', () => {
-    expect(isGhostMouseEvent({}, 1000, 1150)).toBe(true)
-    expect(isGhostMouseEvent({}, 1000, 1300)).toBe(true)
-    expect(isGhostMouseEvent(undefined, 1000, 1000 + TOUCH_MOUSE_COMPAT_MS - 1)).toBe(true)
-    expect(isGhostMouseEvent(undefined, 1000, 1000 + TOUCH_MOUSE_COMPAT_MS)).toBe(false)
-  })
-
   it('a clock that went backwards is not treated as a recent touch', () => {
     expect(isGhostMouseEvent({}, 5000, 4000)).toBe(false)
+  })
+})
+
+describe('top toast offset below the site header', () => {
+  it('sits the gap below the header bottom while the header is on screen', () => {
+    expect(toastTopOffset(73)).toBe(73 + TOAST_TOP_GAP_PX)
+    expect(toastTopOffset(72.4)).toBe(73 + TOAST_TOP_GAP_PX)
+    expect(toastTopOffset(118)).toBe(118 + TOAST_TOP_GAP_PX) // wrapped nav on phones
+  })
+
+  it('follows the header as it scrolls away, down to the gap from the viewport top', () => {
+    expect(toastTopOffset(20)).toBe(20 + TOAST_TOP_GAP_PX)
+    expect(toastTopOffset(0)).toBe(TOAST_TOP_GAP_PX)
+    expect(toastTopOffset(-400)).toBe(TOAST_TOP_GAP_PX)
+  })
+
+  it('no header (or an unusable measurement) falls back to the gap', () => {
+    expect(toastTopOffset(null)).toBe(TOAST_TOP_GAP_PX)
+    expect(toastTopOffset(undefined)).toBe(TOAST_TOP_GAP_PX)
+    expect(toastTopOffset(Number.NaN)).toBe(TOAST_TOP_GAP_PX)
   })
 })
 
@@ -204,6 +234,14 @@ describe('TrackerView wiring', () => {
     for (const later of ['gestureState.value = ', 'setOwned(', 'holdCardTrackedFlush(']) {
       expect(body.indexOf(later)).toBeGreaterThan(ghost)
     }
+  })
+
+  it('the ghost check is the only mouse-vs-touch timing rule (real mouse near a touch still counts)', () => {
+    expect(tracker).not.toContain('TOUCH_MOUSE_COMPAT_MS')
+    expect(tracker.match(/lastTouchAt/g)?.length).toBeGreaterThan(0)
+    expect(fnBody('noteSingleCardMark')).not.toMatch(/lastTouchAt/)
+    expect(fnBody('onWindowMouseUp')).not.toMatch(/lastTouchAt/)
+    expect(tracker.match(/isGhostMouseEvent\(/g)).toHaveLength(1)
   })
 
   it('a mouseup without a mouse gesture (e.g. the ghost after a tap) does nothing', () => {
