@@ -34,6 +34,9 @@
           Deck pages send anonymous counts the same way: a deck QR code shown (once per page view), a QR image saved, a variant opened, a matchup opponent clicked, and the tracker section shown as "you can build this" or as "missing cards". They send no deck names, card names or IDs and no visitor id.
         </p>
         <p>
+          The Tracker shows a few tips about marking several cards at once by dragging. It sends anonymous counts the same way when a tip is shown, closed, or followed by a drag. They send no card names or IDs and no visitor id. PostHog gets the same tip events with only the tip type and whether a mouse or touch was used. Whether the tips were already shown is kept in this browser in localStorage under ptcgp-drag-hint. It is not an identifier and it is not sent.
+        </p>
+        <p>
           Before you accept, this tab stores an analytics session marker named a.s. It lives in sessionStorage, so it stays in this tab, and it is not sent.
         </p>
         <p>
