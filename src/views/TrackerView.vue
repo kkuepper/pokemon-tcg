@@ -22,6 +22,17 @@ import { slotMemoKey, trackerSlots, type TrackerSlot } from '../utils/trackerGri
 import { isMissionReward, type Card } from '../types/card'
 import { applyPageMeta, TRACKER_META } from '../utils/pageMeta'
 import { cardImagePath } from '../utils/cardImage'
+import DragHintToast from '../components/DragHintToast.vue'
+import { useAnalyticsChoice } from '../composables/useAnalyticsChoice'
+import {
+  canOfferHoldHint, canOfferToast, emptyStreak, hasCoarsePointer, HOLD_HINT_MOUSE_LABEL, HOLD_HINT_TOUCH_LABEL,
+  isToastUse, MOUSE_HOLD_HINT_MS, recordSingleMark, TOAST_AUTO_HIDE_MS, toastMessage, type HintInput,
+} from '../utils/dragHint'
+import { defaultDragHintState, loadDragHintState, saveDragHintState, withDragged, withHoldShown, withToast } from '../utils/dragHintStorage'
+import {
+  DRAG_HINT_HOLD_SHOWN, DRAG_HINT_HOLD_USED, DRAG_HINT_TOAST_CLOSED, DRAG_HINT_TOAST_SHOWN, DRAG_HINT_TOAST_USED,
+  trackDragHintCount,
+} from '../utils/dragHintEvents'
 
 // ── Lazy-src directive: sets src only when the image nears the viewport ───────
 
@@ -336,6 +347,128 @@ const dragRangeIds = shallowRef(new Set<string>())
 const pendingCardId = ref<string | null>(null)
 let mouseGestureHeld = false
 
+// ── Drag-select hints (toast after 3 single marks, label while holding) ──────
+// The page is prerendered: stored state is loaded in onMounted, and nothing
+// below touches window/localStorage outside event handlers and timers.
+
+let hintState = defaultDragHintState()
+const { choice: analyticsChoice } = useAnalyticsChoice()
+
+function updateHintState(next: typeof hintState) {
+  hintState = next
+  saveDragHintState(next)
+}
+
+let tapStreak = emptyStreak()
+// Browsers send compatibility mouse events after a tap; don't count them twice.
+let lastTouchAt = Number.NEGATIVE_INFINITY
+const TOUCH_MOUSE_COMPAT_MS = 1000
+// Set once the current gesture's selection went past one card, so a drag that
+// shrinks back to its start card isn't counted as a one-at-a-time mark.
+let gestureGrew = false
+
+const toastVisible = ref(false)
+const toastText = ref('')
+let toastInput: HintInput = 'mouse'
+let toastShownAt: number | null = null
+let toastUseCounted = false
+let toastTimer: ReturnType<typeof setTimeout> | null = null
+
+function hideToast() {
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null }
+  toastVisible.value = false
+}
+
+function showToast(input: HintInput) {
+  toastText.value = toastMessage(hasCoarsePointer())
+  toastVisible.value = true
+  toastInput = input
+  toastShownAt = Date.now()
+  updateHintState(withToast(hintState, 'shown'))
+  trackDragHintCount(DRAG_HINT_TOAST_SHOWN)
+  posthog.capture('drag_hint_shown', { kind: 'toast', input })
+  toastTimer = setTimeout(hideToast, TOAST_AUTO_HIDE_MS)
+}
+
+function onToastClose() {
+  if (!toastVisible.value) return
+  hideToast()
+  updateHintState(withToast(hintState, 'dismissed'))
+  trackDragHintCount(DRAG_HINT_TOAST_CLOSED)
+  posthog.capture('drag_hint_closed', { kind: 'toast', input: toastInput })
+}
+
+/** A card was marked on its own (tap/click, not a drag). */
+function noteSingleCardMark(cardId: string | undefined, input: HintInput) {
+  if (!cardId || gestureGrew) return
+  if (input === 'mouse' && Date.now() - lastTouchAt < TOUCH_MOUSE_COMPAT_MS) return
+  if (!canOfferToast(hintState)) return
+  const setCode = pendingSetCards.find(s => s.card?.id === cardId)?.card?.set
+  if (!setCode) return
+  const { streak, reached } = recordSingleMark(tapStreak, setCode, Date.now())
+  tapStreak = streak
+  // Wait while the analytics banner sits at the bottom; the next mark retries.
+  if (reached && analyticsChoice.value !== 'unknown') showToast(input)
+}
+
+const holdHint = ref<{ text: string; left: number; top: number } | null>(null)
+let holdHintInput: HintInput = 'touch'
+let holdTargetEl: HTMLElement | null = null
+let mouseHoldHintTimer: ReturnType<typeof setTimeout> | null = null
+const HOLD_HINT_EDGE_PX = 80
+const HOLD_HINT_MIN_TOP_PX = 36
+
+function cancelMouseHoldHint() {
+  if (mouseHoldHintTimer !== null) { clearTimeout(mouseHoldHintTimer); mouseHoldHintTimer = null }
+}
+
+function hideHoldHint() {
+  cancelMouseHoldHint()
+  holdHint.value = null
+}
+
+function showHoldHint(input: HintInput, el: HTMLElement | null) {
+  if (!el || !canOfferHoldHint(hintState)) return
+  // Above the held card, so the finger doesn't cover it; kept on screen.
+  const rect = el.getBoundingClientRect()
+  const maxLeft = Math.max(HOLD_HINT_EDGE_PX, window.innerWidth - HOLD_HINT_EDGE_PX)
+  const left = Math.min(Math.max(rect.left + rect.width / 2, HOLD_HINT_EDGE_PX), maxLeft)
+  const top = Math.max(rect.top - 6, HOLD_HINT_MIN_TOP_PX)
+  holdHint.value = { text: input === 'touch' ? HOLD_HINT_TOUCH_LABEL : HOLD_HINT_MOUSE_LABEL, left, top }
+  holdHintInput = input
+  updateHintState(withHoldShown(hintState))
+  trackDragHintCount(DRAG_HINT_HOLD_SHOWN)
+  posthog.capture('drag_hint_shown', { kind: 'hold', input })
+  if (input === 'touch') {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(10)
+    } catch {
+      // Haptics are optional.
+    }
+  }
+}
+
+/** The drag selection just went past one card. */
+function onSelectionGrew() {
+  gestureGrew = true
+  if (holdHint.value) {
+    trackDragHintCount(DRAG_HINT_HOLD_USED)
+    posthog.capture('drag_hint_used', { kind: 'hold', input: holdHintInput })
+  }
+  hideHoldHint()
+  if (toastVisible.value) hideToast()
+}
+
+/** A multi-card drag select finished (same branches that mark it bulk). */
+function onMultiCardDragDone(input: HintInput) {
+  if (!hintState.dragged) updateHintState(withDragged(hintState))
+  if (!toastUseCounted && isToastUse(toastShownAt, Date.now())) {
+    toastUseCounted = true
+    trackDragHintCount(DRAG_HINT_TOAST_USED)
+    posthog.capture('drag_hint_used', { kind: 'toast', input })
+  }
+}
+
 function cardIndexInSet(slots: TrackerSlot[], cardId: string): number {
   return slots.findIndex(s => s.card?.id === cardId)
 }
@@ -354,6 +487,7 @@ function applyRange(slots: TrackerSlot[], fromIdx: number, toIdx: number) {
     if (!newRange.has(id)) setOwned(id, preDragSnapshot.get(id) ?? false)
   }
   dragRangeIds.value = newRange
+  if (newRange.size > 1) onSelectionGrew()
 }
 
 function ownedSnapshot(slots: TrackerSlot[]): Map<string, boolean> {
@@ -379,6 +513,7 @@ function startLongPress(card: Card, slots: TrackerSlot[]) {
     preDragSnapshot.set(card.id, !touchOptimisticState!)  // restore pre-tap state for rollback
     dragRangeIds.value = new Set([card.id])
     // setOwned already called optimistically — no-op here
+    showHoldHint('touch', holdTargetEl)
   }, LONG_PRESS_MS)
 }
 
@@ -393,6 +528,9 @@ function endGesture() {
   pendingCardId.value = null
   dragStartIdx = -1; dragCurrentIdx = -1
   pendingCard = null; pendingSetCards = []
+  hideHoldHint()
+  holdTargetEl = null
+  gestureGrew = false
 }
 
 // ── Mouse handlers ────────────────────────────────────────────────────────────
@@ -406,8 +544,9 @@ function logCollectTiming(startedAt: number, card: Card, owned: boolean) {
   }))
 }
 
-function onCardMouseDown(card: Card, slots: TrackerSlot[]) {
+function onCardMouseDown(card: Card, slots: TrackerSlot[], event?: MouseEvent) {
   if (gestureState.value !== 'idle') return
+  const cardEl = (event?.currentTarget as HTMLElement | null | undefined) ?? null
   const startedAt = performance.now()
   pendingSetCards = slots
   gestureState.value = 'dragging'
@@ -422,6 +561,15 @@ function onCardMouseDown(card: Card, slots: TrackerSlot[]) {
   mouseGestureHeld = true
   setOwned(card.id, dragTargetState, 'tracker')
   logCollectTiming(startedAt, card, dragTargetState)
+  if (canOfferHoldHint(hintState) && Date.now() - lastTouchAt >= TOUCH_MOUSE_COMPAT_MS) {
+    cancelMouseHoldHint()
+    mouseHoldHintTimer = setTimeout(() => {
+      mouseHoldHintTimer = null
+      if (gestureState.value === 'dragging' && mouseGestureHeld && dragRangeIds.value.size === 1) {
+        showHoldHint('mouse', cardEl)
+      }
+    }, MOUSE_HOLD_HINT_MS)
+  }
 }
 
 function onCardMouseEnter(card: Card) {
@@ -447,9 +595,11 @@ function onWindowMouseUp() {
   try {
     if (count === 1) {
       posthog.capture('card_collected_toggled', { card_id: [...dragRangeIds.value][0], owned: dragTargetState })
+      noteSingleCardMark([...dragRangeIds.value][0], 'mouse')
     } else if (count > 1) {
       setTrackedSource(dragRangeIds.value, 'bulk')
       posthog.capture('cards_bulk_collected_toggled', { count, owned: dragTargetState })
+      onMultiCardDragDone('mouse')
     }
   } finally {
     endGesture()
@@ -467,6 +617,8 @@ function onCardTouchStart(event: TouchEvent, card: Card, slots: TrackerSlot[]) {
   const startedAt = performance.now()
   const touch = event.touches[0]
   touchStartX = touch.clientX; touchStartY = touch.clientY
+  lastTouchAt = Date.now()
+  holdTargetEl = event.currentTarget as HTMLElement | null
   gestureState.value = 'pending'
   touchOptimisticState = !isOwned(card.id)
   holdCardTrackedFlush()
@@ -501,7 +653,10 @@ function onGridTouchMove(event: TouchEvent) {
 }
 
 function onWindowTouchEnd() {
+  lastTouchAt = Date.now()
   try {
+    // A tap that a scroll undid already went back to 'idle' in onGridTouchMove,
+    // so it never reaches these branches and never counts toward the toast.
     if (gestureState.value === 'pending') {
       cancelLongPress()
       const card = pendingCard
@@ -509,14 +664,17 @@ function onWindowTouchEnd() {
       touchOptimisticState = null
       if (card && owned !== null) {
         posthog.capture('card_collected_toggled', { card_id: card.id, owned })
+        noteSingleCardMark(card.id, 'touch')
       }
     } else if (gestureState.value === 'dragging') {
       const count = dragRangeIds.value.size
       if (count === 1) {
         posthog.capture('card_collected_toggled', { card_id: [...dragRangeIds.value][0], owned: dragTargetState })
+        noteSingleCardMark([...dragRangeIds.value][0], 'touch')
       } else if (count > 1) {
         setTrackedSource(dragRangeIds.value, 'bulk')
         posthog.capture('cards_bulk_collected_toggled', { count, owned: dragTargetState })
+        onMultiCardDragDone('touch')
       }
     }
   } finally {
@@ -529,8 +687,10 @@ function onWindowTouchEnd() {
 
 onMounted(() => {
   applyPageMeta(TRACKER_META)
+  hintState = loadDragHintState()
   window.addEventListener('mouseup', onWindowMouseUp)
   window.addEventListener('touchend', onWindowTouchEnd)
+  window.addEventListener('touchcancel', hideHoldHint, { passive: true })
   document.addEventListener('visibilitychange', onTwoStarEventTabVisible)
   window.addEventListener('focus', refreshTwoStarEventVisibility)
   refreshTwoStarEventVisibility()
@@ -538,11 +698,17 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('mouseup', onWindowMouseUp)
   window.removeEventListener('touchend', onWindowTouchEnd)
+  window.removeEventListener('touchcancel', hideHoldHint)
   document.removeEventListener('visibilitychange', onTwoStarEventTabVisible)
   window.removeEventListener('focus', refreshTwoStarEventVisibility)
   if (twoStarEventTimer) clearTimeout(twoStarEventTimer)
   cancelLongPress()
-  if (dragRangeIds.value.size > 1) setTrackedSource(dragRangeIds.value, 'bulk')
+  hideHoldHint()
+  hideToast()
+  if (dragRangeIds.value.size > 1) {
+    setTrackedSource(dragRangeIds.value, 'bulk')
+    onMultiCardDragDone(mouseGestureHeld ? 'mouse' : 'touch')
+  }
   if (mouseGestureHeld) {
     mouseGestureHeld = false
     releaseCardTrackedFlush(dragRangeIds.value.size > 1)
@@ -807,7 +973,7 @@ onUnmounted(() => {
                 class="relative aspect-[2/3] rounded overflow-hidden"
                 :class="slot.card && gestureState === 'idle' ? 'cursor-pointer' : slot.card ? 'cursor-grabbing' : ''"
                 :style="slot.card && isOwned(slot.card.id) ? 'touch-action: manipulation; background: linear-gradient(135deg, #5f7067, #625b6e)' : 'touch-action: manipulation'"
-                @mousedown.prevent="slot.card && onCardMouseDown(slot.card, slotsForSet(set.code))"
+                @mousedown.prevent="slot.card && onCardMouseDown(slot.card, slotsForSet(set.code), $event)"
                 @mouseenter="slot.card && onCardMouseEnter(slot.card)"
                 @touchstart="slot.card && onCardTouchStart($event, slot.card, slotsForSet(set.code))"
               >
@@ -919,5 +1085,15 @@ onUnmounted(() => {
     </main>
 
     <SiteFooter />
+
+    <!-- Drag-select hints. The hold label never takes pointer events, so it
+         can't get in the way of the drag, scrolling or elementFromPoint. -->
+    <div
+      v-if="holdHint"
+      class="pointer-events-none fixed z-40 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full bg-blue-600 px-2.5 py-1 text-xs font-medium text-white shadow-md"
+      :style="{ left: `${holdHint.left}px`, top: `${holdHint.top}px` }"
+      aria-hidden="true"
+    >{{ holdHint.text }}</div>
+    <DragHintToast :visible="toastVisible" :message="toastText" @close="onToastClose" />
   </div>
 </template>
