@@ -1,6 +1,6 @@
 {
  "$comment": "Cards you can get without opening packs, and rental decks. How to update: docs/free-cards.md. Times are UTC; start inclusive, end exclusive, null = no limit. quantity null = bought per copy (shop), so it covers every copy a deck runs.",
- "checked": "2026-12-02",
+ "checked": "2026-12-16",
  "freeCards": [
   {
    "id": "A1-225",
@@ -884,37 +884,49 @@
    "deck": "Lugia ex Deck",
    "set": "C2",
    "setName": "Legend of the Silver Ocean",
-   "highlightCardIds": [],
+   "highlightCardIds": [
+    "C2-079",
+    "C2-105",
+    "C2-114",
+    "C2-116"
+   ],
    "highlightNames": [
     "Lugia ex"
    ],
    "start": "2026-12-16T01:00:00Z",
    "end": "2027-01-28T00:59:00Z",
-   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-coming-soon"
+   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-now-available"
   },
   {
    "deck": "Mega Delphox ex Deck",
    "set": "C2",
    "setName": "Legend of the Silver Ocean",
-   "highlightCardIds": [],
+   "highlightCardIds": [
+    "C2-014",
+    "C2-100",
+    "C2-109"
+   ],
    "highlightNames": [
     "Mega Delphox ex"
    ],
    "start": "2026-12-16T01:00:00Z",
    "end": "2027-01-28T00:59:00Z",
-   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-coming-soon"
+   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-now-available"
   },
   {
    "deck": "Grimsley Deck",
    "set": "C2",
    "setName": "Legend of the Silver Ocean",
-   "highlightCardIds": [],
+   "highlightCardIds": [
+    "C2-086",
+    "C2-107"
+   ],
    "highlightNames": [
     "Grimsley"
    ],
    "start": "2026-12-16T01:00:00Z",
    "end": "2027-01-28T00:59:00Z",
-   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-coming-soon"
+   "url": "https://www.pokemon.com/us/news/pokemon-tcg-pocket-legend-of-the-silver-ocean-expansion-now-available"
   }
  ]
 }
