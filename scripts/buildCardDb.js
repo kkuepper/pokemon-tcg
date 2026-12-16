@@ -112,11 +112,16 @@ function cardPoolKey(card) {
 // Rarities eligible for Rare Pack
 const RARE_PACK_RARITIES = new Set(['AR', 'SR', 'SAR', 'IM', 'UR', 'SSR'])
 
-// Mission rewards that ship with no packs array. This list is not tied to
-// estimatedSets: once upstream publishes C1 pull rates, these cards must still
-// stay out of both Dual Fusion packs. A1 #283 Mew also omits packs and is
-// intentionally NOT here — it keeps falling back to the A1 packs.
-const MISSION_SOURCE_IDS = new Set(['C1-152', 'C1-183', 'C1-185'])
+// Mission rewards that are not in a booster. Not tied to estimatedSets: once
+// upstream publishes pull rates, these cards must still stay out of the pools.
+// C1-152, C1-183 and C1-185 ship with no packs array. C2-099 Silver Feather
+// (AR, mission reward "Silver Feathers Shining in the Sea") and C2-116 Lugia
+// ex (IM, reward "Seabed Where Legends Dwell") are not in the booster either.
+// Unlike C1's mission cards, upstream lists those two WITH
+// `packs: ["Legend of the Silver Ocean"]`, so this list is what keeps them
+// out of the pools. A1 #283 Mew also omits packs and is intentionally NOT
+// here — it keeps falling back to the A1 packs.
+const MISSION_SOURCE_IDS = new Set(['C1-152', 'C1-183', 'C1-185', 'C2-099', 'C2-116'])
 
 function sourceCardId(card) {
   return `${card.set}-${String(card.number).padStart(3, '0')}`
@@ -130,7 +135,8 @@ function isMissionSourceCard(card) {
 // card that omits the field falls back to every pack of its set — that is how
 // promo sets, which never name a pack per card, still resolve, and how A1 Mew
 // stays in the Genetic Apex packs. The mission ids above are the exception:
-// they are not in a booster, so they get no pack and no pool weight.
+// they are not in a booster, so they get no pack and no pool weight even when
+// upstream still names a pack (C2-099 Silver Feather, C2-116 Lugia ex).
 function packsFor(card) {
   if (isMissionSourceCard(card)) return []
   if (Array.isArray(card.packs)) return card.packs
@@ -212,10 +218,11 @@ for (const card of cards) {
   // whether or not a card names a pack.
   if (!rates) continue
 
-  // No booster pack: mission rewards and other cards that ship without a
-  // packs array. Emit one row so the tracker has a slot at this number, but
-  // do not touch the pool maps — those cards were already excluded above, and
-  // a pull rate of 0 keeps them out of pack math.
+  // No booster pack: mission rewards (packsFor already dropped them, even if
+  // upstream named a pack) and other cards that ship without packs. Emit one
+  // row so the tracker has a slot at this number, but do not touch the pool
+  // maps — those cards were already excluded above, and a pull rate of 0
+  // keeps them out of pack math.
   if (!packs.length) {
     output.push({
       id: `${set}-${String(number).padStart(3, '0')}`,

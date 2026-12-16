@@ -56,8 +56,9 @@ describe('card resolution (Limitless rows → game entities and site printings)'
     expect(resolver.resolve({ name: "Professor's Research" }, 'trainer').key).toBe('tr:40')
   })
 
-  it('resolves the newest sets in cards.json (Dual Fusion C1 and every other set)', () => {
+  it('resolves the newest sets in cards.json (Legend of the Silver Ocean C2, Dual Fusion C1, and every other set)', () => {
     const sets = [...new Set(SITE.map((c) => c.set))]
+    expect(sets).toContain('C2')
     expect(sets).toContain('C1')
     for (const set of sets) {
       const card = SITE.find((c) => c.set === set)
