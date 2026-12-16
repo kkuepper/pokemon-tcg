@@ -8,6 +8,27 @@
    "setName": "Genetic Apex"
   },
   {
+   "id": "C2-131",
+   "name": "Piplup ex",
+   "path": "/piplup-ex-c2-131",
+   "rarity": "UR",
+   "setName": "Legend of the Silver Ocean"
+  },
+  {
+   "id": "C2-109",
+   "name": "Mega Delphox ex",
+   "path": "/mega-delphox-ex-c2-109",
+   "rarity": "SAR",
+   "setName": "Legend of the Silver Ocean"
+  },
+  {
+   "id": "C2-089",
+   "name": "Bellossom",
+   "path": "/bellossom-c2-089",
+   "rarity": "AR",
+   "setName": "Legend of the Silver Ocean"
+  },
+  {
    "id": "C1-215",
    "name": "Fuecoco ex",
    "path": "/fuecoco-ex-c1-215",
@@ -69,30 +90,29 @@
    "path": "/delphox-b4a-073",
    "rarity": "AR",
    "setName": "Team Rocket’s Ambition"
-  },
-  {
-   "id": "B4-202",
-   "name": "Rotom ex",
-   "path": "/rotom-ex-b4-202",
-   "rarity": "IM",
-   "setName": "Ruler of the Skies"
-  },
-  {
-   "id": "B4-203",
-   "name": "Mega Rayquaza ex",
-   "path": "/mega-rayquaza-ex-b4-203",
-   "rarity": "IM",
-   "setName": "Ruler of the Skies"
-  },
-  {
-   "id": "B4-156",
-   "name": "Wurmple",
-   "path": "/wurmple-b4-156",
-   "rarity": "AR",
-   "setName": "Ruler of the Skies"
   }
  ],
  "sets": [
+  {
+   "code": "C2",
+   "name": "Legend of the Silver Ocean",
+   "cards": [
+    {
+     "id": "C2-025",
+     "name": "Piplup ex",
+     "path": "/piplup-ex-c2-025",
+     "rarity": "RR",
+     "setName": "Legend of the Silver Ocean"
+    },
+    {
+     "id": "C2-014",
+     "name": "Mega Delphox ex",
+     "path": "/mega-delphox-ex-c2-014",
+     "rarity": "RR",
+     "setName": "Legend of the Silver Ocean"
+    }
+   ]
+  },
   {
    "code": "C1",
    "name": "Dual Fusion",

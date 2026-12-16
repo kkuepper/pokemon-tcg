@@ -121,6 +121,61 @@ const C1_SLOTS_1_TO_5 = {
 
 const C1_RARE_SLOT = { AR: 36.364, SR: 54.545, IM: 3.636, UR: 5.455 }
 
+// ---------------------------------------------------------------------------
+// C2 "Legend of the Silver Ocean" (released 2026-12-16, 132 cards, 1 pack)
+//
+// Read from 16 screenshots of the in-game Offering Rates screen (Regular,
+// Rare and Regular +1 card tabs), ordered by capture time. The screen
+// truncates to 3 decimals. Same pack split as the B-series main sets and C1:
+//
+//   Pack selection (read): Regular 94.711%, Regular +1 card 5.238%, Rare 0.050%
+//
+// Every tier total that was on screen is identical to C1's. Per-card values
+// differ only where the pool differs (UR 2 vs 3, U 28 vs 23). Read:
+//   slots 1-3   C 100, 2.272% each (100/44 = 2.2727)
+//   slot 4      UR 0.040 (0.020 each, Piplup ex / Jirachi), IM 0.222
+//               (Alolan Raichu alone), SR+SAR 0.500 (0.033 each; the tier
+//               ends on SAR Lugia ex), AR 2.572 (0.257 each)
+//   slot 5      UR 0.160 (0.080 each), IM 0.889, SR+SAR 2.000 (tier ends on
+//               SAR Perrserker ex / SAR Lugia ex at 0.133), AR 10.286 (1.028
+//               each), R 20.000 (2.000 each)
+//   slot 4 RR   per card 0.277 read; slot 4 R per card 0.500 read;
+//   slot 4 U    per card 3.214 read (Sunken Temple); slot 5 RR per card
+//               1.111 read; slot 5 U 2.142 read (Grafaiai ... Sunken Temple)
+// Inferred (tier headers scrolled past): RR 1.667 / 6.667 (6 cards, same as
+// C1; 1.667/6 = 0.2778 -> 0.277, 6.667/6 = 1.1112 -> 1.111), R slot 4 5.000
+// (10 x 0.500), U 89.999 / 59.998 (28 x 3.21425 -> 3.214, 28 x 2.14279 ->
+// 2.142). Both slots then sum to 100.000.
+//
+// The AR tier is 10 cards (2.572/0.257, 10.286/1.028) and the IM tier is
+// Alolan Raichu alone, although the set has 11 AR and 2 IM. Silver Feather
+// AR (C2-099) and Lugia ex IM (C2-116) are mission rewards and not in the
+// booster. Unlike C1's mission cards they ship WITH a packs array, so they
+// are added to MISSION_SOURCE_IDS in buildCardDb.js to keep them out of the
+// pools. Without that, AR would be divided by 11 and IM by 2.
+//
+// SAR folds into SR (poolKey). The +1 pack's slots 1-3 and slot 4 were read
+// identical to Regular, and its slot 5 ends on the same U cards at 2.142%.
+// Slot 6 (read): SSR 31.820 (4 x 7.955), S 68.180 (10 x 6.818).
+//
+// Rare pack (read): cards 1-5 share one table, a uniform draw over the
+// 28-card rare pool (AR 10 + SR 9 + SAR 6 + IM 1 + UR 2): crown 7.142% =
+// 2 x 3.571, IM 3.571, AR 35.714 = 10 x 3.571. One pack, so the set-wide
+// table equals the pack table, rounded to 3 decimals:
+//   UR 2/28 = 7.143   IM 1/28 = 3.571   SR 15/28 = 53.571   AR 10/28 = 35.714
+// ---------------------------------------------------------------------------
+
+const C2_SLOTS_1_TO_5 = {
+  1: { C: 100 }, // read
+  2: { C: 100 }, // read
+  3: { C: 100 }, // read
+  4: { UR: 0.04, IM: 0.222, SR: 0.5, AR: 2.572, RR: 1.667, R: 5, U: 89.999 }, // tier totals read except RR (inferred)
+  5: { UR: 0.16, IM: 0.889, SR: 2, AR: 10.286, RR: 6.667, R: 20, U: 59.998 }, // tier totals read except RR and U (inferred from per-card values)
+}
+
+// read per card (3.571%); rarity totals rounded to 3 decimals
+const C2_RARE_SLOT = { AR: 35.714, SR: 53.571, IM: 3.571, UR: 7.143 }
+
 export const ESTIMATED_PULL_RATES = {
   B4b: {
     'Regular Pack': {
@@ -170,6 +225,32 @@ export const ESTIMATED_PULL_RATES = {
       slots: {
         ...C1_SLOTS_1_TO_5,
         6: { SSR: 31.82, S: 68.18 }, // B-series shiny slot; not on the screenshots
+      },
+    },
+  },
+  C2: {
+    'Regular Pack': {
+      appearance_rate: 94.711,
+      cards: 5,
+      slots: { ...C2_SLOTS_1_TO_5 },
+    },
+    'Rare Pack': {
+      appearance_rate: 0.05,
+      cards: 5,
+      slots: {
+        1: { ...C2_RARE_SLOT },
+        2: { ...C2_RARE_SLOT },
+        3: { ...C2_RARE_SLOT },
+        4: { ...C2_RARE_SLOT },
+        5: { ...C2_RARE_SLOT },
+      },
+    },
+    'Regular Pack +1': {
+      appearance_rate: 5.238,
+      cards: 6,
+      slots: {
+        ...C2_SLOTS_1_TO_5,
+        6: { SSR: 31.82, S: 68.18 }, // slot 6 read
       },
     },
   },

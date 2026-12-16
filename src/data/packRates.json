@@ -2,6 +2,126 @@
  "defaultSet": "B4a",
  "sets": [
   {
+   "code": "C2",
+   "name": "Legend of the Silver Ocean",
+   "releaseDate": "2026-12-16",
+   "estimated": true,
+   "boosters": [
+    "Legend of the Silver Ocean"
+   ],
+   "packTypes": [
+    {
+     "name": "Regular Pack",
+     "appearanceRate": 94.711,
+     "cards": 5,
+     "slots": [
+      {
+       "C": 100
+      },
+      {
+       "C": 100
+      },
+      {
+       "C": 100
+      },
+      {
+       "U": 89.999,
+       "R": 5,
+       "RR": 1.667,
+       "AR": 2.572,
+       "SR": 0.5,
+       "IM": 0.222,
+       "UR": 0.04
+      },
+      {
+       "U": 59.998,
+       "R": 20,
+       "RR": 6.667,
+       "AR": 10.286,
+       "SR": 2,
+       "IM": 0.889,
+       "UR": 0.16
+      }
+     ]
+    },
+    {
+     "name": "Regular Pack +1",
+     "appearanceRate": 5.238,
+     "cards": 6,
+     "slots": [
+      {
+       "C": 100
+      },
+      {
+       "C": 100
+      },
+      {
+       "C": 100
+      },
+      {
+       "U": 89.999,
+       "R": 5,
+       "RR": 1.667,
+       "AR": 2.572,
+       "SR": 0.5,
+       "IM": 0.222,
+       "UR": 0.04
+      },
+      {
+       "U": 59.998,
+       "R": 20,
+       "RR": 6.667,
+       "AR": 10.286,
+       "SR": 2,
+       "IM": 0.889,
+       "UR": 0.16
+      },
+      {
+       "S": 68.18,
+       "SSR": 31.82
+      }
+     ]
+    },
+    {
+     "name": "Rare Pack",
+     "appearanceRate": 0.05,
+     "cards": 5,
+     "slots": [
+      {
+       "AR": 35.714,
+       "SR": 53.571,
+       "IM": 3.571,
+       "UR": 7.143
+      },
+      {
+       "AR": 35.714,
+       "SR": 53.571,
+       "IM": 3.571,
+       "UR": 7.143
+      },
+      {
+       "AR": 35.714,
+       "SR": 53.571,
+       "IM": 3.571,
+       "UR": 7.143
+      },
+      {
+       "AR": 35.714,
+       "SR": 53.571,
+       "IM": 3.571,
+       "UR": 7.143
+      },
+      {
+       "AR": 35.714,
+       "SR": 53.571,
+       "IM": 3.571,
+       "UR": 7.143
+      }
+     ]
+    }
+   ]
+  },
+  {
    "code": "C1",
    "name": "Dual Fusion",
    "releaseDate": "2026-10-29",

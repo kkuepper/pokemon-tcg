@@ -52,7 +52,10 @@ describe('buildHomeLinks', () => {
     const ids = new Set(cardsJson.map(c => c.id))
     const all = [...generated.popular, ...generated.sets.flatMap(s => s.cards)]
     expect(all.length).toBeGreaterThanOrEqual(30)
-    expect(all.length).toBeLessThanOrEqual(60)
+    // Popular links stay capped at the four newest sets. Each set adds at most
+    // two per-set links, so one new set raises this by 2. C2 took the list
+    // from 59 to 61; 62 keeps the previous one-link spare.
+    expect(all.length).toBeLessThanOrEqual(62)
     expect(new Set(all.map(l => l.id)).size).toBe(all.length)
     for (const l of all) {
       expect(ids.has(l.id)).toBe(true)

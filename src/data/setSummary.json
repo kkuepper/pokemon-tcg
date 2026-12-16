@@ -1,5 +1,12 @@
 [
  {
+  "code": "C2",
+  "name": "Legend of the Silver Ocean",
+  "releaseDate": "2026-12-16",
+  "cards": 132,
+  "missionRewards": 2
+ },
+ {
   "code": "C1",
   "name": "Dual Fusion",
   "releaseDate": "2026-10-29",

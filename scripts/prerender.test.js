@@ -492,7 +492,9 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html).toContain('<details')
     const links = new Set([...html.matchAll(/href="\/pokemon-tcg\/([a-z0-9-]+-[a-z0-9]+-\d{3})"/g)].map((m) => m[1]))
     expect(links.size).toBeGreaterThanOrEqual(30)
-    expect(links.size).toBeLessThanOrEqual(60)
+    // Same ceiling as homeLinks.test.js. C2 adds one set of per-set links
+    // (61 total); the popular block stays capped, so 62 still fits one set.
+    expect(links.size).toBeLessThanOrEqual(62)
     // the hint that only showed on desktop is gone
     expect(html).not.toContain('Select a card to see its odds')
   })
