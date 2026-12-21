@@ -112,11 +112,10 @@ describe('prerender', () => {
     expect(head.jsonLd).toBe(true)
     expect(head.title.toLowerCase()).toContain('pack odds')
     expect(head.title.toLowerCase()).toContain('pull rates')
-    expect(head.title).toContain('Tracker')
+    expect(head.title.toLowerCase()).toContain('god pack odds')
     for (const text of [head.description, head.ogDescription]) {
       expect(text.toLowerCase()).toContain('pull rates')
       expect(text.toLowerCase()).toContain('god pack')
-      expect(text.toLowerCase()).toContain('tracker')
     }
   })
 
@@ -183,6 +182,10 @@ describe('prerender', () => {
     const godPack = new Set(rates.sets.map((s) => s.packTypes.find((p) => p.name === 'Rare Pack')?.appearanceRate))
     expect([...godPack]).toEqual([0.05])
     expect(seo.HOME_META.description).toContain('0.05% god pack')
+    // Search queries ask for "god pack odds" of the current set: name the newest set.
+    expect(seo.HOME_META.title).toContain('Pull Rates')
+    expect(seo.HOME_META.title).toContain('God Pack Odds')
+    expect(seo.HOME_META.description).toContain(rates.sets[0].name)
     // slot 4 and 5 exist in every non-Deluxe set
     expect(rates.sets.filter((s) => s.packTypes[0].cards === 5).every((s) => s.packTypes[0].slots.length === 5)).toBe(true)
   })
@@ -480,7 +483,7 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
 
   it('home: one H1, intro, default-set table with upstream numbers, crawlable card links', async () => {
     const html = await render('/')
-    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Pack Odds &amp; Pull Rates'])
+    expect(h1s(html)).toEqual(['Pokémon TCG Pocket Pull Rates &amp; God Pack Odds'])
     const t = text(html)
     expect(t).toContain('cards 1–3 are Commons and cards 4 and 5 are the rare slots')
     expect(t).toContain('1 in 2,000 packs (0.05%)')
