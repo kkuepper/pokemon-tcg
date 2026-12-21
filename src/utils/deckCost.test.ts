@@ -382,12 +382,14 @@ describe('expiry', () => {
     expect(liveFreeCards([entry({ sourceType: 'rental' }), entry({ sourceType: 'promo_pack' })], NOW)).toEqual([])
   })
 
-  it('the shipped list: current missions and the shop are live on Dec 2 2026, past gifts are not', () => {
-    const live = liveFreeCards(FREE_CARDS.freeCards, NOW)
+  it('the shipped list: current missions and the shop are live on Dec 16 2026, past gifts are not', () => {
+    const checked = new Date('2026-12-16T12:00:00Z')
+    expect(FREE_CARDS.checked).toBe('2026-12-16')
+    const live = liveFreeCards(FREE_CARDS.freeCards, checked)
     expect(new Set(live.map(l => l.sourceType))).toEqual(new Set(['mission', 'shop']))
     expect(live.filter(l => l.sourceType === 'mission').map(l => l.name).sort()).toEqual(['Rare Candy', 'Red', 'Rocky Helmet', 'Sabrina', 'Starting Plains'])
     expect(live.filter(l => l.sourceType === 'mission').every(l => l.quantity === 1)).toBe(true)
-    expect(FREE_CARDS.freeCards.filter(l => l.sourceType === 'elite_gift').every(l => !isLive(l, NOW))).toBe(true)
+    expect(FREE_CARDS.freeCards.filter(l => l.sourceType === 'elite_gift').every(l => !isLive(l, checked))).toBe(true)
     // Ids in the card DB format (Promo-A isn't in the DB; matched by Trainer name).
     for (const f of FREE_CARDS.freeCards) expect(f.id).toMatch(/^(P-A|[A-C]\d[a-z]?)-\d{3}$/)
   })
