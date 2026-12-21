@@ -34,7 +34,7 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -198,5 +198,22 @@ jobs:
         with:
           path: dist
 
+      # GitHub sometimes doesn't list the artifact yet a second after the upload,
+      # and deploy-pages then fails with 'No artifacts named "github-pages"'. So
+      # a failed attempt gets one more try, without uploading again: re-running
+      # the job would add a second artifact, which deploy-pages refuses. If the
+      # retry fails too, the job fails.
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Wait before retrying the deployment
+        if: steps.deployment.outcome == 'failure'
+        run: |
+          echo "::warning::Publishing to GitHub Pages failed; retrying once in 30 s."
+          sleep 30
+
+      - name: Retry the deployment
+        id: deployment-retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
