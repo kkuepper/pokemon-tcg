@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One custom mission deck on /step-up-missions: honest "custom build" label,
+// One mission deck on /step-up-missions: honest "simulator-tested" label,
 // the mission tasks its list meets, F2P cost (from scratch, and for what a
 // tracked collection is missing), the 20-card list and an in-game deck code.
 import { computed } from 'vue'
@@ -8,10 +8,9 @@ import DeckQr from './DeckQr.vue'
 import {
   C2_TASK_MIN,
   CUSTOM_DECK_LABEL,
-  EXPERT_BATTLES,
   type MissionDeck,
 } from '../data/stepUpMissions'
-import { cardPath, checkDeck, deckCoverage, deckQrFileName, deckRows, isC2, type DeckRow, type MissionDeckCost } from '../utils/stepUpMissions'
+import { cardPath, checkDeck, deckQrFileName, deckRows, isC2, type DeckRow, type MissionDeckCost } from '../utils/stepUpMissions'
 import { formatFreeTime } from '../utils/deckCost'
 import { energyLabel } from '../utils/deckPage'
 import { roundPacks } from '../utils/metaDecksMeta'
@@ -26,15 +25,17 @@ const props = defineProps<{
   costError?: boolean
   /** Show the tracked-collection cost (enough cards tracked). */
   showMissing: boolean
+  /** Element id prefix, so the same deck can show in two places on a page. */
+  idPrefix?: string
 }>()
 
+const anchor = computed(() => `${props.idPrefix ?? 'deck'}-${props.deck.id}`)
+
 const check = computed(() => checkDeck(props.deck))
-const coverage = computed(() => deckCoverage(props.deck))
 const rows = computed(() => deckRows(props.deck))
 const pokemon = computed(() => rows.value.filter(r => r.card.category === 'pokemon'))
 const trainers = computed(() => rows.value.filter(r => r.card.category === 'trainer'))
 const copies = (list: DeckRow[]) => list.reduce((s, r) => s + r.copies, 0)
-const coveredBattles = computed(() => EXPERT_BATTLES.filter(b => coverage.value.battles.includes(b.id)))
 
 /** Copies of each card covered by free sources (shop, missions). */
 const freeById = computed(() => new Map((props.cost?.scratch.rows ?? []).map(r => [r.key, r.free])))
@@ -63,10 +64,10 @@ function imageUrl(id: string): string {
 </script>
 
 <template>
-  <article :id="`deck-${deck.id}`" class="scroll-mt-4" :aria-labelledby="`deck-${deck.id}-title`">
+  <article :id="anchor" class="scroll-mt-4" :aria-labelledby="`${anchor}-title`">
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="min-w-0">
-        <h3 :id="`deck-${deck.id}-title`" class="text-lg font-semibold text-gray-900 text-pretty">{{ deck.name }}</h3>
+        <h3 :id="`${anchor}-title`" class="text-lg font-semibold text-gray-900 text-pretty">{{ deck.name }}</h3>
         <p class="text-sm text-gray-600 mt-0.5">{{ deck.summary }}</p>
       </div>
       <span class="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
@@ -85,13 +86,6 @@ function imageUrl(id: string): string {
       </li>
       <li class="rounded-full border border-gray-200 bg-white px-2 py-0.5 font-medium text-gray-700">Energy: {{ energyLabel(deck.energy) }}</li>
     </ul>
-    <p v-if="coveredBattles.length" class="mt-2 text-sm text-gray-800">
-      <strong>Clears 4 tasks (5 with a 3–0 win) on:</strong>
-      <template v-for="(b, i) in coveredBattles" :key="b.id">
-        {{ i ? ' and ' : ' ' }}<span class="font-medium">{{ b.boss }}</span>
-      </template>.
-      Elsewhere it still meets No ex, No Stadium and 12+ Silver Ocean cards.
-    </p>
 
     <div class="mt-4 grid gap-4 lg:grid-cols-[1fr_15rem] items-start">
       <div class="min-w-0 space-y-4">
