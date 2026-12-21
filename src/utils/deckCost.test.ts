@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'fs'
 import {
   deckCost,
@@ -303,6 +303,33 @@ describe('reviewer check: real decks from the built summary', () => {
     expect(summary.costCache![cost.simKey]).toMatchObject({ packs: cost.packs, p90: cost.p90 })
     expect(SIM_RUNS).toBeGreaterThanOrEqual(2000)
   })
+
+  // Each call runs in fresh modules, so nothing is cached: these are what the
+  // browser computes on a direct load.
+  const freshCost = async (list: [string, number][], table: CostTable, at: Date) => {
+    vi.resetModules()
+    const m = await import('./deckCost')
+    const c = m.deckCost(list, table, { free: m.liveFreeCards(FREE_CARDS.freeCards, at) })
+    return { simKey: c.simKey, packs: c.packs, p90: c.p90, points: c.points, sets: c.sets }
+  }
+
+  it('every cached cost equals a fresh simulation (a primed cache never shows another number)', async () => {
+    const at = new Date(summary.costsAt!)
+    for (const deck of summary.decks.filter(d => d.buildList?.length)) {
+      const fresh = await freshCost(deck.buildList!, summary.costTable!, at)
+      const cached = summary.costCache![fresh.simKey]
+      expect({ deck: deck.name, packs: cached?.packs, p90: cached?.p90 }).toEqual({ deck: deck.name, packs: fresh.packs, p90: fresh.p90 })
+    }
+  }, 60_000)
+
+  it("the deck list's order never changes the cost", async () => {
+    const at = new Date(summary.costsAt!)
+    for (const deck of summary.decks.filter(d => d.buildList && d.buildList.length > 1).slice(0, 25)) {
+      const list = deck.buildList!
+      const reordered = [...list.slice(1), list[0]].reverse()
+      expect(await freshCost(reordered, summary.costTable!, at)).toEqual(await freshCost(list, summary.costTable!, at))
+    }
+  }, 60_000)
 })
 
 describe('weeks of free daily packs', () => {

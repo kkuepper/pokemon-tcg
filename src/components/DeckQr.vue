@@ -10,7 +10,7 @@ const props = defineProps<{
   payload: string
   label: string
   fileName: string
-  /** Smaller at lg, for the pinned deck-code card. */
+  /** Smaller at lg (12rem: all 24 deck codes read in zbar and zxing at 1x desktop), for the deck-code card in the summary strip. */
   compact?: boolean
 }>()
 const emit = defineEmits<{ visible: []; save: [] }>()
@@ -60,11 +60,15 @@ function save() {
   <div ref="root" class="flex flex-col items-center gap-2">
     <figure
       class="w-full max-w-[16rem] rounded-2xl bg-[#eff6fa] ring-1 ring-[#d8e8f2] pb-2.5 overflow-hidden"
-      :class="{ 'lg:max-w-[13rem]': compact }"
+      :class="{ 'lg:max-w-[12rem]': compact }"
       data-testid="deck-qr"
     >
       <div class="aspect-square [&>svg]:block [&>svg]:w-full [&>svg]:h-full" v-html="svg" />
-      <figcaption class="-mt-1 px-2 text-center text-[13px] font-semibold text-[#0b5db8]">{{ QR_CAPTION }}</figcaption>
+      <!-- Compact at lg: one line in the 12rem card. -->
+      <figcaption
+        class="-mt-1 px-2 text-center text-[13px] font-semibold text-[#0b5db8]"
+        :class="{ 'lg:text-[11px] lg:whitespace-nowrap': compact }"
+      >{{ QR_CAPTION }}</figcaption>
     </figure>
     <button
       type="button"

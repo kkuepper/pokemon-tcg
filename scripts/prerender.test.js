@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -635,6 +635,47 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html.match(/<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 61 61"/g)).toHaveLength(1)
     // no collection in the prerender
     expect(html).not.toContain('data-testid="deck-tracker"')
+    // Dec 3: before Silver Ocean, the Dual Fusion rentals are live
+    expect(t).toContain('Rental decks now')
+    expect(t).toContain('Dual Fusion: Pikachu ex Deck')
+  })
+
+  it('deck page leads with the F2P cost of the recommended list (at the build date), live rentals and the QR', async () => {
+    const page = DECK_PAGE
+    const now = Date.parse('2026-12-20T12:00:00Z')
+    const html = await render(`/meta-decks/${page.slug}`, null, { deckPage: page, now })
+    const t = text(html)
+    const { deckCost, formatF2pWeeks, liveFreeCards } = await import('../src/utils/deckCost.ts')
+    const { FREE_CARDS, roundPacks } = await import('../src/utils/metaDecksMeta.ts')
+    const cost = deckCost(page.buildList, page.costTable, { free: liveFreeCards(FREE_CARDS.freeCards, new Date(now)) })
+    expect(cost.packs).toBeGreaterThan(0)
+    expect(t).toContain(formatF2pWeeks(cost.packs))
+    expect(t).toContain(`about ${roundPacks(cost.packs).toLocaleString('en-US')} packs`)
+    expect(t).toContain('Legend of the Silver Ocean: Lugia ex Deck, Mega Delphox ex Deck, Grimsley Deck (until Jan 27)')
+    expect(t).toContain('You don’t keep its cards, so rentals never lower the F2P cost.')
+    expect(t).not.toContain('Dual Fusion: Pikachu ex Deck')
+    expect(t).not.toContain('unlock')
+    // order: cost, rentals, QR, then the recommended list; one QR
+    const at = (s) => html.indexOf(s)
+    expect(at('data-testid="deck-cost"')).toBeGreaterThan(-1)
+    expect(at('data-testid="deck-cost"')).toBeLessThan(at('data-testid="deck-rentals"'))
+    expect(at('data-testid="deck-rentals"')).toBeLessThan(at('data-testid="deck-qr"'))
+    expect(at('data-testid="deck-qr"')).toBeLessThan(at('Recommended list'))
+    expect(html.match(/data-testid="deck-qr"/g)).toHaveLength(1)
+
+    // After the rentals end: no rental block at all
+    const later = text(await render(`/meta-decks/${page.slug}`, null, { deckPage: page, now: Date.parse('2027-01-28T00:59:00Z') }))
+    expect(later).not.toContain('Rental')
+    expect(later).toContain('Cost to build')
+  })
+
+  it('deck page without a deck code says why, still leads with the cost', async () => {
+    const page = { ...DECK_PAGE, variants: [{ ...DECK_PAGE.variants[0], qr: null, qrIssue: 'energy' }, ...DECK_PAGE.variants.slice(1)] }
+    const html = await render(`/meta-decks/${page.slug}`, null, { deckPage: page, now: Date.parse('2026-12-20T12:00:00Z') })
+    const t = text(html)
+    expect(html).not.toContain('data-testid="deck-qr"')
+    expect(t).toContain('No deck code for this list')
+    expect(t).toContain('Cost to build')
   })
 
   it('deck page with an unknown slug: not-found message and a link back to /meta-decks', async () => {
@@ -652,6 +693,98 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
   it('without the card (unknown slug) it renders the home view, still with a single H1', async () => {
     const html = await render('/charizard-a1-035', null)
     expect(h1s(html)).toHaveLength(1)
+  })
+})
+
+// The F2P cost must not depend on how a page was reached. The build renders
+// /meta-decks first (which primes the simulation cache from the summary's
+// costCache) and then every deck page in the same module instance; a direct
+// load in the browser starts from an empty cache. Both must show the same
+// cost, and /meta-decks the same as a deck page whose recommended list is the
+// deck's core list (same cards, often in another order).
+describe('deck page cost: same on every load path', { timeout: 120000 }, () => {
+  const root = new URL('..', import.meta.url).pathname
+  const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
+  const pages = readDeckPages([join(root, 'public/deck-pages')])
+  // The build's "now" is when it wrote the summary, so the primed entries are the ones used.
+  const now = Date.parse(summary.costsAt)
+  const plain = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+  /** The cost line under "Cost to build": "F2P: about 10 weeks · about 145 packs · estimated pull rates". */
+  const deckPageCostLine = (html) => {
+    const at = html.indexOf('data-testid="deck-cost"')
+    expect(at).toBeGreaterThan(-1)
+    const p = html.slice(at).match(/<p[^>]*>([\s\S]*?)<\/p>/)
+    return plain(p[1])
+  }
+  const parts = (line) => ({ weeks: line.match(/F2P: [^·]+?(?= ·|$)/)?.[0].trim(), packs: line.match(/about [\d,]+ packs/)?.[0] ?? null })
+  const sameCards = (a, b) => {
+    const key = (l) => l.map(([k, n]) => `${k}x${n}`).sort().join(',')
+    return key(a) === key(b)
+  }
+
+  let prerendered // Map<path, { app }> from the build's render order
+  let direct // Map<slug, html> from a fresh module instance, deck page only
+  beforeAll(async () => {
+    expect(pages.length).toBeGreaterThan(5)
+    const build = await loadRenderer(root)
+    try {
+      prerendered = await renderBodies([], { render: build.render, cardScript: build.cardScript, metaDecks: summary, now, deckPages: pages })
+    } finally {
+      await build.close()
+    }
+    const fresh = await loadRenderer(root)
+    try {
+      direct = new Map()
+      for (const page of pages) direct.set(page.slug, await fresh.render(`/meta-decks/${page.slug}`, null, { deckPage: page, now }))
+    } finally {
+      await fresh.close()
+    }
+  }, 120000)
+
+  it('static HTML (rendered after /meta-decks) equals a direct load (unprimed cache)', () => {
+    for (const page of pages) {
+      const built = deckPageCostLine(prerendered.get(`/meta-decks/${page.slug}`).app)
+      expect({ slug: page.slug, line: deckPageCostLine(direct.get(page.slug)) }).toEqual({ slug: page.slug, line: built })
+    }
+  })
+
+  it('the browser computes the same cost from scratch (fresh modules, nothing primed)', async () => {
+    vi.resetModules()
+    const { deckPageCost } = await import('../src/utils/deckPageLead.ts')
+    const { FREE_CARDS } = await import('../src/utils/metaDecksMeta.ts')
+    for (const page of pages) {
+      const lead = deckPageCost(page, FREE_CARDS.freeCards, new Date(now))
+      const built = parts(deckPageCostLine(prerendered.get(`/meta-decks/${page.slug}`).app))
+      expect({ slug: page.slug, weeks: lead.weeks, packs: lead.packs }).toEqual({ slug: page.slug, ...built })
+    }
+  })
+
+  // Same list and the same priced needs (simKey). Deck pages build their cost
+  // table with every printing of a card (scripts/deckPages.js), /meta-decks
+  // with the printings the lists use (coreList), so most same-list decks still
+  // price different needs; those are a cost-table question, not a load-path one.
+  it('/meta-decks shows the same cost as the deck page when the core list is the recommended list', async () => {
+    const { deckCost, liveFreeCards } = await import('../src/utils/deckCost.ts')
+    const { FREE_CARDS } = await import('../src/utils/metaDecksMeta.ts')
+    const free = liveFreeCards(FREE_CARDS.freeCards, new Date(now))
+    const list = prerendered.get('/meta-decks').app
+    const compared = []
+    for (const page of pages) {
+      const deck = summary.decks.find((d) => d.slug === page.slug)
+      if (!deck?.buildList || !sameCards(deck.buildList, page.buildList)) continue
+      const simKey = (l, table) => deckCost(l, table, { free }).simKey
+      if (simKey(deck.buildList, summary.costTable) !== simKey(page.buildList, page.costTable)) continue
+      const row = list.indexOf(`href="/pokemon-tcg/meta-decks/${page.slug}"`)
+      expect(row).toBeGreaterThan(-1)
+      // That deck's row only (a row without a cost must not borrow the next one's).
+      const shown = parts(plain(list.slice(row, list.indexOf('</li>', row))))
+      if (!shown.weeks) continue
+      const onPage = parts(deckPageCostLine(direct.get(page.slug)))
+      expect({ slug: page.slug, ...shown }).toEqual({ slug: page.slug, ...onPage })
+      compared.push(page.slug)
+    }
+    // The deck the review found (same cards, other order; 145 vs 150 before canonical simulation).
+    expect(compared).toContain('mega-mewtwo-x-ex-mega-diancie-ex')
   })
 })
 
