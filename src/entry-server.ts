@@ -2,7 +2,7 @@
 // ssrLoadModule, so .vue files, Tailwind classes and import.meta.env.BASE_URL
 // resolve exactly as in the client bundle).
 //
-// It renders the real App.vue, TrackerView and MetaDecksView routes, in the state the browser's first render
+// It renders the real App.vue, TrackerView, MetaDecksView and StepUpMissionsView routes, in the state the browser's first render
 // will have: cards.json not loaded yet, nothing tracked, signed out, and for a
 // card page the prerendered card already selected (INITIAL_CARD_KEY). The
 // client mounts over this HTML (see main.ts), and because both renders start
@@ -15,6 +15,7 @@ import App from './App.vue'
 import TrackerView from './views/TrackerView.vue'
 import MetaDecksView from './views/MetaDecksView.vue'
 import DeckPageView from './views/DeckPageView.vue'
+import StepUpMissionsView from './views/StepUpMissionsView.vue'
 import type { Card } from './types/card'
 import type { MetaDeckSummary } from './types/metaDeck'
 import type { DeckPageData } from './types/deckPage'
@@ -38,7 +39,8 @@ const Empty = defineComponent({ render: () => null })
  *                   rentals are live; defaults to this module's __BUILD_TIME__
  * @param deckPage   /meta-decks/<slug>: that page's data (inlined for the client, see prerenderedDeckScript)
  * /tracker renders its loading state (cards.json not loaded, nothing owned)
- * below its intro, exactly as the browser's first render does.
+ * below its intro, exactly as the browser's first render does. /step-up-missions
+ * renders with no saved progress and its costs still loading, the same way.
  */
 export async function render(
   path: string,
@@ -56,6 +58,7 @@ export async function render(
       { path: '/tracker', component: TrackerView },
       { path: '/meta-decks', component: MetaDecksView },
       { path: '/meta-decks/:deckSlug', component: DeckPageView },
+      { path: '/step-up-missions', component: StepUpMissionsView },
       { path: '/:slug?', component: App },
     ],
   })

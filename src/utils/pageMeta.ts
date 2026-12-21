@@ -21,6 +21,7 @@ export interface PageMeta {
 export const HOME_META: PageMeta = siteMeta.home
 export const META_DECKS_META: PageMeta = siteMeta.metaDecks
 export const TRACKER_META: PageMeta = siteMeta.tracker
+export const STEP_UP_MISSIONS_META: PageMeta = siteMeta.stepUpMissions
 export const PRIVACY_META: PageMeta = siteMeta.privacy
 
 function formatPct(rate: number): string {

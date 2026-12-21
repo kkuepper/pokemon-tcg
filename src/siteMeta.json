@@ -14,6 +14,11 @@
     "title": "Pokémon TCG Pocket Collection Tracker — Track Your Cards",
     "description": "Track which Pokémon TCG Pocket cards you have pulled, see your set completion, and find the best pack to open for the cards you are still missing."
   },
+  "stepUpMissions": {
+    "path": "/step-up-missions",
+    "title": "Pokémon TCG Pocket Step-Up Battle Missions: Silver Ocean Decks",
+    "description": "Clear the 30 Legend of the Silver Ocean Expert Step-Up Battle missions with 4 budget decks: opponent lists, mission-stacking builds, deck codes and F2P cost."
+  },
   "privacy": {
     "path": "/privacy",
     "title": "Privacy — Pokémon TCG Pocket Tracker & Odds Calculator",

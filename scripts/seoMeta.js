@@ -24,7 +24,7 @@ export function pageUrl(path) {
 export const HOME_META = SITE_META.home
 
 /** Routes with their own view in src/router.ts (not the home/card route). */
-export const STATIC_PAGES = [SITE_META.metaDecks, SITE_META.tracker, SITE_META.privacy]
+export const STATIC_PAGES = [SITE_META.metaDecks, SITE_META.tracker, SITE_META.stepUpMissions, SITE_META.privacy]
 
 function formatPct(rate) {
   const pct = rate * 100
@@ -79,8 +79,8 @@ export function uniqueCards(cards) {
   })
 }
 
-/** Sitemap priority per static view; the tracker and meta-decks pages are search landing pages. */
-const STATIC_PRIORITY = { '/tracker': '0.8', '/meta-decks': '0.8' }
+/** Sitemap priority per static view; the tracker, meta-decks and step-up missions pages are search landing pages. */
+const STATIC_PRIORITY = { '/tracker': '0.8', '/meta-decks': '0.8', '/step-up-missions': '0.8' }
 
 /** App path of an archetype page. */
 export function deckPagePath(slug) {

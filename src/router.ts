@@ -15,6 +15,8 @@ export const router = createRouter({
     // prerendered deck page still swaps in within one frame. The prerender
     // (entry-server.ts) imports the view directly.
     { path: '/meta-decks/:deckSlug', component: () => import('./views/DeckPageView.vue') },
+    // Own chunk too (deck codes for the mission decks); prerendered like /tracker.
+    { path: '/step-up-missions', component: () => import('./views/StepUpMissionsView.vue') },
     { path: '/:slug?', component: App },
   ],
   // Opening a card (search, home page links) shows its odds from the top;

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import AuthButton from './AuthButton.vue'
 
-// Shared header for the odds, tracker and meta-decks views. The site name is
+// Shared header for the odds, tracker, meta-decks and step-up missions views. The site name is
 // not a heading: each page's own content carries its single H1.
-defineProps<{ active: 'odds' | 'tracker' | 'meta'; subtitle?: string }>()
+defineProps<{ active: 'odds' | 'tracker' | 'meta' | 'missions'; subtitle?: string }>()
 
 const TABS = [
   { key: 'tracker', to: '/tracker', label: 'Tracker' },
   { key: 'meta', to: '/meta-decks', label: 'Meta Decks' },
+  { key: 'missions', to: '/step-up-missions', label: 'Step-Up' },
   { key: 'odds', to: '/', label: 'Pack Odds' },
 ] as const
 </script>
@@ -23,12 +24,13 @@ const TABS = [
         </p>
         <p v-if="subtitle" class="hidden sm:block text-sm text-gray-500 mt-0.5">{{ subtitle }}</p>
       </div>
-      <nav class="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-1 text-sm font-medium sm:mt-1">
+      <!-- Four short tabs: they fit a 360px phone in one row (tighter padding below sm). -->
+      <nav class="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-0.5 sm:gap-1 text-sm font-medium sm:mt-1">
         <RouterLink
           v-for="tab in TABS"
           :key="tab.key"
           :to="tab.to"
-          class="px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors"
+          class="px-2 sm:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors"
           :class="tab.key === active ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
         >{{ tab.label }}</RouterLink>
       </nav>

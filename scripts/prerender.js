@@ -2,7 +2,7 @@
 // GitHub Pages answers with HTTP 200 and page-specific <head> tags instead of
 // the 404.html SPA redirect.
 //
-// Home, /tracker, /meta-decks and card pages also get real body HTML inside #app: main() renders the
+// Home, /tracker, /step-up-missions, /meta-decks and card pages also get real body HTML inside #app: main() renders the
 // same Vue components the app uses (src/entry-server.ts through Vite's
 // ssrLoadModule + vue/server-renderer), so text and numbers can't drift from
 // what the app shows. Card pages inline their card as JSON so the client's
@@ -173,10 +173,10 @@ export function injectBody(html, { app = '', script = '' } = {}) {
 }
 
 /** Static views with prerendered bodies (the privacy page stays an empty shell). */
-export const BODY_STATIC_PATHS = ['/tracker', '/meta-decks']
+export const BODY_STATIC_PATHS = ['/tracker', '/step-up-missions', '/meta-decks']
 
 /**
- * Render home, /tracker, /meta-decks and every card page with
+ * Render home, /tracker, /step-up-missions, /meta-decks and every card page with
  * `render(path, card, { metaDecks })` (entry-server's render).
  * Card pages get `cardScript(card)`. /meta-decks is rendered from `metaDecks`
  * (public/meta-decks-summary.json, which the client fetches before mounting;
@@ -187,6 +187,7 @@ export async function renderBodies(cards, { render, cardScript, deckScript = nul
   const bodies = new Map()
   bodies.set(HOME_META.path, { app: await render(HOME_META.path, null) })
   bodies.set('/tracker', { app: await render('/tracker', null) })
+  bodies.set('/step-up-missions', { app: await render('/step-up-missions', null) })
   if (metaDecks) {
     bodies.set('/meta-decks', { app: await render('/meta-decks', null, { metaDecks, now }) })
   }
