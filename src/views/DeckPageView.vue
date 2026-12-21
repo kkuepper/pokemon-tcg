@@ -32,6 +32,7 @@ import {
 } from '../utils/deckPage'
 import { FREE_CARDS, roundPacks } from '../utils/metaDecksMeta'
 import { liveFreeCards } from '../utils/deckCost'
+import { deckPageCost, deckPageRentals } from '../utils/deckPageLead'
 import {
   DECK_PAGE_TRACKER_BUILD,
   DECK_PAGE_TRACKER_MISSING,
@@ -97,6 +98,14 @@ watch(tracker, (t) => {
   trackerReported.add(key)
   trackMetaDeckCount(t.canBuild ? DECK_PAGE_TRACKER_BUILD : DECK_PAGE_TRACKER_MISSING)
 })
+
+// Summary strip: F2P cost of the recommended list (priced like /meta-decks)
+// and the rental decks live now. "now" is the build time in the prerender and
+// the first render, then the visitor's clock, so a page built before a free
+// card or rental starts or ends corrects itself after mount (the simulation is
+// cached by its needs, so the after-mount recompute is cheap when nothing changed).
+const leadCost = computed(() => (page.value ? deckPageCost(page.value, FREE_CARDS.freeCards, now.value) : null))
+const rentals = computed(() => deckPageRentals(page.value?.highlightCards ?? [], FREE_CARDS.rentals, now.value))
 
 function aboutPacks(n: number): string {
   if (!isFinite(n)) return '—'
@@ -262,9 +271,86 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
           </dl>
         </section>
 
-        <!-- Desktop: list, tracker and variants on the left; the deck code and
-             matchups stay pinned on the right. Mobile: list, code, matchups,
-             tracker, variants. -->
+        <!-- Summary strip, before the details: what the recommended list costs
+             a free-to-play player, the rental decks live now, and its deck code
+             (the only copy of the recommended list's QR on the page). Desktop:
+             cost and rentals on the left, the code in the right-hand column
+             above the matchups. Mobile: cost, rentals, code. -->
+        <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm grid gap-4 sm:grid-cols-[1fr_auto] lg:grid-cols-3" data-testid="deck-summary">
+          <div class="min-w-0 space-y-3 lg:col-span-2">
+            <section v-if="leadCost" aria-labelledby="deck-cost-heading" data-testid="deck-cost">
+              <h2 id="deck-cost-heading" class="text-base font-semibold text-gray-900">Cost to build</h2>
+              <!-- Each "·" ends the item before it (no-break space), so a
+                   wrapped line never starts with a separator. -->
+              <p class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-gray-900 tabular-nums">
+                <span><strong class="text-lg font-semibold">{{ leadCost.weeks }}</strong><span v-if="leadCost.packs || leadCost.estimated" class="text-sm text-gray-700">&nbsp;·</span></span>
+                <span v-if="leadCost.packs" class="text-sm text-gray-700">{{ leadCost.packs }}<template v-if="leadCost.estimated">&nbsp;·</template></span>
+                <span v-if="leadCost.estimated" class="text-sm text-amber-800">estimated pull rates</span>
+              </p>
+              <p class="mt-1 text-xs text-gray-500">
+                For the recommended list, the one the deck code builds: the median free-to-play player opens packs, then
+                buys what’s still missing with pack points. Free mission and shop cards are subtracted; weeks count only the free daily
+                packs.<template v-if="leadCost.estimated"> Some of its cards are from sets without datamined pull rates yet, so we estimate them.</template>
+                <RouterLink to="/meta-decks" class="text-blue-600 underline hover:text-blue-800">How we count</RouterLink>
+              </p>
+            </section>
+
+            <section
+              v-if="rentals.groups.length"
+              aria-labelledby="deck-rentals-heading"
+              class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950"
+              data-testid="deck-rentals"
+            >
+              <h2 id="deck-rentals-heading" class="text-xs font-semibold uppercase tracking-wide text-sky-800">Rental decks now</h2>
+              <p v-if="rentals.matchText" class="mt-1 font-medium">{{ rentals.matchText }}</p>
+              <ul class="mt-1 space-y-0.5">
+                <li v-for="g in rentals.groups" :key="`${g.setName}-${g.until}`">
+                  <span class="text-sky-800">{{ g.setName }}:</span> {{ g.decks.join(', ') }}<template v-if="g.until"> (until {{ g.until }})</template>
+                </li>
+              </ul>
+              <p class="mt-1 text-xs text-sky-900">
+                A rental deck is one the game lends you to try for a limited time. You don’t keep its cards, so rentals never lower the F2P cost.
+              </p>
+            </section>
+          </div>
+
+          <section v-if="best" aria-labelledby="deck-code-heading" class="min-w-0 sm:w-56 lg:w-auto">
+            <h2 id="deck-code-heading" class="text-base font-semibold text-gray-900">Deck code</h2>
+            <!-- Desktop: a smaller code with the scan notes beside it, so the
+                 column is about as tall as the cost and rentals. -->
+            <div v-if="best.qr" class="lg:mt-2 lg:flex lg:items-start lg:gap-3">
+              <div class="mt-3 lg:mt-0 lg:w-48 lg:shrink-0">
+                <DeckQr
+                  :key="page.slug"
+                  compact
+                  :payload="best.qr"
+                  :label="`Deck code QR for ${page.name}`"
+                  :file-name="qrFileName(page.slug, 0)"
+                  @visible="onQrVisible"
+                  @save="onQrSave"
+                />
+              </div>
+              <div class="min-w-0">
+                <p class="mt-3 lg:mt-0 text-sm lg:text-xs text-gray-700">
+                  <strong>How to scan:</strong> point the game’s camera at this code, or save the image and scan the screenshot on the same phone.
+                </p>
+                <p class="mt-1.5 lg:mt-1 text-xs text-gray-500">
+                  Energy: <strong class="text-gray-700">{{ energyLabel(best.energy) }}</strong>. Limitless lists don’t record Energy, so we picked it from the deck’s Pokémon types. Check it after scanning.
+                </p>
+              </div>
+            </div>
+            <p v-else class="mt-2 text-sm text-gray-600">
+              <template v-if="best.qrIssue === 'cards'">No deck code for this list: {{ (best.qrMissing ?? []).join(', ') }} can’t be encoded yet. Build it from the card list instead.</template>
+              <template v-else>No deck code for this list: we can’t tell which Energy it uses. Build it from the card list instead.</template>
+            </p>
+            <p class="mt-2 text-[11px] text-gray-500 lg:hidden">
+              Deck codes made with <a :href="QR_REPO" target="_blank" rel="noopener" class="underline hover:text-gray-700">tcgp-deck-qr</a> by Kevin Gutowski (MIT). Unofficial format.
+            </p>
+          </section>
+        </div>
+
+        <!-- Desktop: list, tracker and variants on the left; matchups stay
+             pinned on the right. Mobile: list, matchups, tracker, variants. -->
         <div class="grid gap-4 items-start lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr]">
           <!-- Recommended list -->
           <section v-if="best" class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:col-span-2 lg:col-start-1 lg:row-start-1">
@@ -318,40 +404,9 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
 
           <aside
             class="space-y-4 lg:col-start-3 lg:row-start-1 lg:row-span-3 lg:sticky lg:top-4 lg:flex lg:flex-col lg:space-y-0 lg:gap-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
-            aria-label="Deck code and matchups"
+            aria-label="Matchups"
             data-testid="deck-aside"
           >
-            <!-- Deck code -->
-            <section v-if="best" class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm shrink-0">
-              <h2 class="text-base font-semibold text-gray-900">Deck code</h2>
-              <template v-if="best.qr">
-                <div class="mt-3 lg:mt-2">
-                  <DeckQr
-                    :key="page.slug"
-                    compact
-                    :payload="best.qr"
-                    :label="`Deck code QR for ${page.name}`"
-                    :file-name="qrFileName(page.slug, 0)"
-                    @visible="onQrVisible"
-                    @save="onQrSave"
-                  />
-                </div>
-                <p class="mt-3 lg:mt-2 text-sm lg:text-xs text-gray-700">
-                  <strong>How to scan:</strong> point the game’s camera at this code, or save the image and scan the screenshot on the same phone.
-                </p>
-                <p class="mt-1.5 lg:mt-1 text-xs text-gray-500">
-                  Energy: <strong class="text-gray-700">{{ energyLabel(best.energy) }}</strong>. Limitless lists don’t record Energy, so we picked it from the deck’s Pokémon types. Check it after scanning.
-                </p>
-              </template>
-              <p v-else class="mt-2 text-sm text-gray-600">
-                <template v-if="best.qrIssue === 'cards'">No deck code for this list: {{ (best.qrMissing ?? []).join(', ') }} can’t be encoded yet. Build it from the card list instead.</template>
-                <template v-else>No deck code for this list: we can’t tell which Energy it uses. Build it from the card list instead.</template>
-              </p>
-              <p class="mt-2 text-[11px] text-gray-500 lg:hidden">
-                Deck codes made with <a :href="QR_REPO" target="_blank" rel="noopener" class="underline hover:text-gray-700">tcgp-deck-qr</a> by Kevin Gutowski (MIT). Unofficial format.
-              </p>
-            </section>
-
             <!-- Matchups -->
             <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm lg:min-h-0 lg:flex lg:flex-col" data-testid="matchup-card">
               <h2 class="text-base font-semibold text-gray-900">Matchups</h2>

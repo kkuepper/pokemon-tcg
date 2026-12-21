@@ -8,7 +8,7 @@ import { useTracker } from '../composables/useTracker'
 import { applyPageMeta } from '../utils/pageMeta'
 import { INITIAL_META_DECKS_KEY, INITIAL_NOW_KEY } from '../utils/initialCard'
 import { FREE_CARDS, metaDecksMeta, roundPacks, sortMetaDecks, type MetaSort } from '../utils/metaDecksMeta'
-import { deckCost, formatF2pWeeks, liveFreeCards, primeDeckCache, SIM_RUNS, type DeckCost } from '../utils/deckCost'
+import { deckCost, formatF2pWeeks, liveFreeCards, primeDeckCache, showsEstimatedRates, SIM_RUNS, type DeckCost } from '../utils/deckCost'
 import { PACK_POINT_CAP, PACK_POINTS_PER_PACK } from '../utils/packPoints'
 import {
   META_DECK_CLICK_LIMITLESS,
@@ -105,19 +105,9 @@ function costOf(deck: MetaDeckListItem): DeckCosts | null {
   return costs.value.get(deck.id) ?? null
 }
 
-/**
- * Flag "estimated pull rates" when expansions with estimated rates are a real
- * part of the cost (≥ 25% of the packs), or when a key card is priced in one.
- */
+/** "Estimated pull rates" flag (shared with the deck pages: deckCost.ts showsEstimatedRates). */
 function showsEstimated(cost: DeckCost, deck: MetaDeckListItem): boolean {
-  const est = cost.sets.filter(s => s.estimated).reduce((n, s) => n + s.packs, 0)
-  if (est > 0 && est >= 0.25 * cost.packs) return true
-  const estimatedSets = new Set(cost.sets.filter(s => s.estimated).map(s => s.set))
-  if (estimatedSets.size === 0) return false
-  return deck.highlightCards.some((h) => {
-    const row = cost.rows.find((r) => r.name === h.name)
-    return row?.set != null && estimatedSets.has(row.set)
-  })
+  return showsEstimatedRates(cost, deck.highlightCards)
 }
 
 /** "about 190" */
