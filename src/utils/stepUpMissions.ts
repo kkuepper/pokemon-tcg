@@ -1,18 +1,22 @@
 // Pure helpers for /step-up-missions (src/views/StepUpMissionsView.vue):
 // mission-rule checks for a deck, the in-game deck code, the F2P cost (same
-// model as the meta decks, src/utils/deckCost.ts), task coverage and the
-// saved progress checklist. Data: src/data/stepUpMissions.ts.
+// model as the meta decks, src/utils/deckCost.ts), the best deck per mission,
+// the starting path and the saved progress checklist. Data: src/data/stepUpMissions.ts.
 import {
+  BEST_DECKS,
   C2_TASK_MIN,
   EVENT_SET,
   EXPERT_BATTLES,
   MISSION_CARDS,
   MISSION_DECKS,
+  START_STEPS,
   TASK_KINDS,
   type ExpertBattle,
   type MissionCard,
   type MissionDeck,
+  type MissionPick,
   type PokemonType,
+  type StartStep,
   type TaskKind,
 } from '../data/stepUpMissions'
 import type { Card } from '../types/card'
@@ -134,60 +138,75 @@ export function taskId(battleId: string, kind: TaskKind): TaskId {
 
 export const ALL_TASK_IDS: readonly TaskId[] = EXPERT_BATTLES.flatMap(b => TASK_KINDS.map(k => taskId(b.id, k)))
 
-export interface DeckCoverage {
-  deckId: string
-  /** Tasks the deck's list meets (a win with it clears them). */
-  tasks: TaskId[]
-  /** Battles where the deck meets every task but "no points": up to 5 tasks with a 3–0 win. */
-  battles: string[]
-}
-
-export function deckCoverage(deck: MissionDeck, battles: readonly ExpertBattle[] = EXPERT_BATTLES): DeckCoverage {
-  const check = checkDeck(deck)
-  const tasks: TaskId[] = []
-  const covered: string[] = []
-  for (const b of battles) {
-    let all = true
-    for (const k of TASK_KINDS) {
-      const met = meetsTask(check, b, k)
-      if (met === true) tasks.push(taskId(b.id, k))
-      else if (met === false) all = false
-    }
-    if (all) covered.push(b.id)
-  }
-  return { deckId: deck.id, tasks, battles: covered }
-}
-
-/** Task id → the decks whose list meets it ("no points" is open to every deck). */
-export function coverageMatrix(decks: readonly MissionDeck[] = MISSION_DECKS): Map<TaskId, string[]> {
-  const matrix = new Map<TaskId, string[]>(ALL_TASK_IDS.map(id => [id, []]))
-  for (const d of decks) for (const t of deckCoverage(d).tasks) matrix.get(t)?.push(d.id)
-  return matrix
-}
-
-/** Fewest decks that meet every list condition: one per type the battles ask for. */
-export function minimumDeckCount(battles: readonly ExpertBattle[] = EXPERT_BATTLES): number {
-  return new Set(battles.map(b => b.requiredType)).size
-}
-
-/** Whether the given decks meet every list condition of every battle (all but "no points"). */
-export function coversAllListTasks(decks: readonly MissionDeck[], battles: readonly ExpertBattle[] = EXPERT_BATTLES): boolean {
-  const matrix = coverageMatrix(decks)
-  return battles.every(b => TASK_KINDS.every(k => k === 'noPoints' || (matrix.get(taskId(b.id, k))?.length ?? 0) > 0))
+/** "mega-delphox-ex:noEx" → its battle and task; null for anything else. */
+export function parseTaskId(id: string): { battle: string; kind: TaskKind } | null {
+  if (!ALL_TASK_IDS.includes(id)) return null
+  const i = id.lastIndexOf(':')
+  return { battle: id.slice(0, i), kind: id.slice(i + 1) as TaskKind }
 }
 
 export function remainingTasks(done: ReadonlySet<TaskId>): TaskId[] {
   return ALL_TASK_IDS.filter(id => !done.has(id))
 }
 
+// ---------------------------------------------------------------------------
+// Best deck per mission and the starting path
+
+export function missionDeck(id: string): MissionDeck {
+  const d = MISSION_DECKS.find(x => x.id === id)
+  if (!d) throw new Error(`stepUpMissions: unknown deck ${id}`)
+  return d
+}
+
+/** The best deck we found for a mission, with its simulated rate (whole percent). */
+export function bestPick(battleId: string, kind: TaskKind): MissionPick {
+  const pick = BEST_DECKS[battleId]?.[kind]
+  if (!pick) throw new Error(`stepUpMissions: no best deck for ${battleId}:${kind}`)
+  return pick
+}
+
+/** How many tries a mission takes with its best deck, from the simulated rate. */
+export function triesLabel(rate: number): string {
+  if (rate >= 70) return 'Usually clears in 1–2 tries.'
+  if (rate >= 60) return 'Usually clears in about 2 tries.'
+  return 'One of the hardest missions: the best deck we found wins about half its games, so expect several tries.'
+}
+
+export function stepTargetIds(step: StartStep): TaskId[] {
+  return step.targets.map(t => taskId(t.battle, t.kind))
+}
+
+/** A starting step's target missions that are still open. */
+export function openStepTargets(step: StartStep, done: ReadonlySet<TaskId>): TaskId[] {
+  return stepTargetIds(step).filter(id => !done.has(id))
+}
+
+/** The first starting step with an open target; null once all are done. */
+export function nextStartStep(done: ReadonlySet<TaskId>, steps: readonly StartStep[] = START_STEPS): StartStep | null {
+  return steps.find(s => openStepTargets(s, done).length > 0) ?? null
+}
+
+/** Open missions no starting step aims at: the ones to do one by one. */
+export function openOutsideStartPath(done: ReadonlySet<TaskId>, steps: readonly StartStep[] = START_STEPS): TaskId[] {
+  const targets = new Set(steps.flatMap(stepTargetIds))
+  return remainingTasks(done).filter(id => !targets.has(id))
+}
+
 /**
- * Open tasks a deck can still clear: tasks its list meets, plus "no points"
- * on the battles where it meets the type task (a 3–0 win with it).
+ * Other open missions of the same boss that a win with the mission's best
+ * deck also clears: list conditions the deck meets, plus "No points" (on a
+ * 3–0 win) when it's also that boss's No points pick.
  */
-export function openTasksFor(deck: MissionDeck, done: ReadonlySet<TaskId>): TaskId[] {
-  const cov = deckCoverage(deck)
-  const ids = [...cov.tasks, ...cov.battles.map(b => taskId(b, 'noPoints'))]
-  return ALL_TASK_IDS.filter(id => ids.includes(id) && !done.has(id))
+export function alsoClears(battleId: string, kind: TaskKind, done: ReadonlySet<TaskId>): TaskKind[] {
+  const battle = EXPERT_BATTLES.find(b => b.id === battleId)
+  if (!battle) return []
+  const deckId = bestPick(battleId, kind).deck
+  const check = checkDeck(missionDeck(deckId))
+  return TASK_KINDS.filter(k => {
+    if (k === kind || done.has(taskId(battleId, k))) return false
+    const met = meetsTask(check, battle, k)
+    return met === true || (met === 'play' && bestPick(battleId, k).deck === deckId)
+  })
 }
 
 // ---------------------------------------------------------------------------

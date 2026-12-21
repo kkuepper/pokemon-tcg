@@ -529,27 +529,61 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).not.toContain('via +1 bonus pack')
   })
 
-  it('/step-up-missions: one H1, quick answers, 30 unchecked tasks, two deck codes, custom-build labels and live deck links', async () => {
+  it('/step-up-missions: one H1, two paths, 30 unchecked tasks, starting steps, the mission lookup and all 30 answers', async () => {
     const html = await render('/step-up-missions')
     expect(h1s(html)).toEqual(['Step-Up Battle missions: Legend of the Silver Ocean'])
     const t = text(html)
-    for (const q of ['Can 1 deck beat all 30?', 'How many decks do you need?', 'Best mission-stacking decks?', 'Struggling with one mission?']) {
-      expect(t).toContain(q)
+    // Intro: two buttons that jump to the sections (plain anchors, so they work without JS).
+    expect(html).toMatch(/<a href="#just-starting"[^>]*>Just starting\? Start here<\/a>/)
+    expect(html).toMatch(/<a href="#stuck-on-a-mission"[^>]*>Stuck on a mission\?<\/a>/)
+    expect(html).toContain('id="just-starting"')
+    expect(html).toContain('id="stuck-on-a-mission"')
+    for (const old of ['Can 1 deck beat all 30?', 'Most open tasks per deck', 'as few decks as possible', 'stack the most', 'Custom budget mission build', 'C2 Budget', '/meta-decks/']) {
+      expect(html).not.toContain(old)
     }
     // The browser's first render: no saved progress, costs not worked out yet.
     expect(t).toContain('0 /30 done')
     expect(html.match(/type="checkbox"/g)).toHaveLength(30)
     expect(html).not.toMatch(/type="checkbox"[^>]*checked/)
+    // Every open cell offers its mission's best deck.
+    expect(html.match(/aria-label="Show the best deck for [^"]+"/g).length).toBeGreaterThanOrEqual(30)
+    expect(html).toContain('aria-label="Show the best deck for Mega Delphox ex: No ex"')
+    expect(t).toContain('Just starting? Start with step 1 below: Oricorio &amp; Heliolisk')
     expect(t).toContain('Working out the cost…')
-    // Only the open tabs carry a QR: Grass core deck + nothing on the no-points tab.
-    expect(html.match(/data-testid="deck-qr"/g)).toHaveLength(1)
-    expect(t).toContain('Custom budget mission build')
-    expect(t).toContain('Bellossom &amp; Golisopod (C2 Budget)')
-    for (const slug of ['suicune-ex-baxcalibur', 'magnezone-miraidon-ex', 'mega-lucario-ex-lucario', 'mega-charizard-y-ex-entei-ex', 'vespiquen-ex-shuckle-ex', 'mega-mewtwo-x-ex-mega-diancie-ex']) {
-      expect(html).toContain(`href="/pokemon-tcg/meta-decks/${slug}"`)
+    // Starting path: 5 steps in order, step 1 open, the rest collapsed.
+    expect(t).toContain('Just starting: clear missions fast')
+    const steps = [...html.matchAll(/id="start-step-(\d)"/g)].map((m) => m[1])
+    expect(steps).toEqual(['1', '2', '3', '4', '5'])
+    for (const name of ['Oricorio &amp; Heliolisk', 'C2 Oricorio &amp; Magnezone', 'Mega Blaziken ex &amp; Charizard', 'Suicune ex, Baxcalibur &amp; Greninja', 'Mega Altaria ex &amp; Mega Gardevoir ex']) {
+      expect(t).toContain(name)
     }
+    expect(t).toContain('Clears up to 12 missions')
+    expect(t).toContain('Mega Starmie ex · No ex · 92%')
+    expect(t).toContain('Galarian Perrserker ex · Psychic only · 69%')
+    expect(t).toContain('If the boss scored 0 points in your win, tick No points too.')
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(4)
+    // Lookup: defaults to the first mission in grid order.
+    expect(t).toContain('Best deck for Mega Delphox ex · Grass only')
+    expect(t).toContain('Wins 42% of simulated games.')
+    expect(t).toContain('One of the hardest missions')
+    expect(t).toContain('Sceptile &amp; Ogerpon')
+    expect(t).toContain('they are not exact odds in the game')
+    expect(t).not.toContain('Losing doesn')
+    // Two QRs: the open starting step and the lookup's deck.
+    expect(html.match(/data-testid="deck-qr"/g)).toHaveLength(2)
+    expect(t).toContain('Simulator-tested mission deck')
+    // All 30 answers are in the HTML for crawlers and no-JS readers.
+    expect(t).toContain('All 30 missions and their best decks')
+    const all = html.slice(html.indexOf('data-testid="all-missions"'))
+    expect(all.slice(0, all.indexOf('</details>')).match(/\d+%/g)).toHaveLength(30)
+    expect(t).toContain('Mega Sharpedo ex &amp; Chien-Pao ex')
+    expect(t).toContain('Mega Altaria ex (12 Silver Ocean cards)')
+    expect(t).toContain('Best deck per task:')
+    expect(t).toContain('Rules and gotchas')
     // Card odds links for non-promo cards; none for the Promo-A shop cards.
-    expect(html).toContain('href="/pokemon-tcg/wimpod-c2-007"')
+    expect(html).toContain('href="/pokemon-tcg/oricorio-a3-066"')
+    expect(html).toContain('href="/pokemon-tcg/mega-sceptile-ex-b3-008"')
     expect(html).not.toContain('promo-a-007')
     expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/step-up-missions"[^>]*class="[^"]*bg-blue-600/)
   })
