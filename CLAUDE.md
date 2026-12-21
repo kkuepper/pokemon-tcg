@@ -41,6 +41,10 @@ At runtime, `src/composables/useCardDb.ts` fetches `cards.json` once (singleton 
 
 `src/types/card.ts` defines the `Card` interface with precomputed fields: `slot4Rate`, `slot5Rate`, `perPackRate`, `rarePackContrib`. These are computed at build time, not at runtime.
 
+### Related cards
+
+`RelatedCards.vue` (under the odds in `App.vue` and `TrackerView.vue`) lists the selected card's other versions and its evolution line, from `src/utils/relatedCards.ts`. Evolutions go by exact card name through `evolvesFrom` in `cards.json`, which `scripts/evolutions.js` fills from upstream's `cards.extra.json`. A new set usually has no upstream evolution data yet: names printed in older sets resolve anyway, and the build logs the names it knows nothing about; add evolved Pokémon among them to `EVOLVES_FROM_FALLBACK`.
+
 ### URL routing
 
 Single catch-all route `/:slug?`. Slug format: `{kebab-card-name}-{card-id}` (e.g., `charizard-ex-a1-025`). Slug conversion helpers live in `App.vue`.

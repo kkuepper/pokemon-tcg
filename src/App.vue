@@ -12,6 +12,7 @@ import { HOME_LINKS, PACK_RATES } from './utils/oddsData'
 import CardSearch from './components/CardSearch.vue'
 import CardDetail from './components/CardDetail.vue'
 import PackOdds from './components/PackOdds.vue'
+import RelatedCards from './components/RelatedCards.vue'
 import MultiPackSimulator from './components/MultiPackSimulator.vue'
 import CompleteTheSet from './components/CompleteTheSet.vue'
 import SiteHeader from './components/SiteHeader.vue'
@@ -114,6 +115,7 @@ watchEffect(() => {
             <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
               <PackOdds :card="selectedCard" />
             </div>
+            <RelatedCards :card="selectedCard" :cards="cards" :is-owned="isOwned" links />
             <p class="text-sm">
               <RouterLink to="/" class="text-blue-700 hover:underline">← Pull rates by rarity for every set</RouterLink>
             </p>

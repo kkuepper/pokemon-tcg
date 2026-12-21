@@ -31,6 +31,8 @@ export interface Card {
    * pack-pool math and completion-odds.
    */
   obtainable?: 'mission'
+  /** Name of the card this Pokémon evolves from. Unset for Basics and Trainers. */
+  evolvesFrom?: string
 }
 
 /** A card that cannot be pulled from a pack. */
