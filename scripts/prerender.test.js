@@ -565,9 +565,9 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(4)
     // Lookup: defaults to the first mission in grid order.
     expect(t).toContain('Best deck for Mega Delphox ex · Grass only')
-    expect(t).toContain('Wins 42% of simulated games.')
-    expect(t).toContain('One of the hardest missions')
-    expect(t).toContain('Sceptile &amp; Ogerpon')
+    expect(t).toContain('Wins 69% of simulated games.')
+    expect(t).toContain('Usually clears in about 2 tries.')
+    expect(t).toContain('Mega Sceptile ex &amp; Genesect')
     expect(t).toContain('they are not exact odds in the game')
     expect(t).not.toContain('Losing doesn')
     // Two QRs: the open starting step and the lookup's deck.
