@@ -235,7 +235,7 @@ describe('deck legality and mission rules', () => {
       'c2-oricorio-magnezone': { singleType: 'Lightning', exCount: 0, stadiumCount: 2, c2Count: 12 },
       'mega-blaziken-charizard': { singleType: 'Fire', exCount: 2, stadiumCount: 0, c2Count: 0 },
       'suicune-baxcalibur-greninja': { singleType: 'Water', exCount: 2, stadiumCount: 0, c2Count: 0 },
-      'mega-altaria-mega-gardevoir': { singleType: 'Psychic', exCount: 4, stadiumCount: 0, c2Count: 4 },
+      'mega-gardevoir-polteageist': { singleType: 'Psychic', exCount: 2, stadiumCount: 0, c2Count: 4 },
       'mega-manectric-heliolisk-v1': { singleType: 'Lightning', exCount: 2, stadiumCount: 1, c2Count: 0 },
       'mega-manectric-nostadium': { singleType: 'Lightning', exCount: 2, stadiumCount: 0, c2Count: 0 },
       'heliolisk-manectric': { singleType: 'Lightning', exCount: 0, stadiumCount: 0, c2Count: 0 },
@@ -295,7 +295,7 @@ describe('best deck per mission', () => {
     'mega-starmie-ex': [['mega-blaziken-charizard', 72], ['oricorio-heliolisk', 92], ['oricorio-heliolisk', 92], ['c2-oricorio-magnezone', 71], ['mega-manectric-heliolisk-v1', 53]],
     'alolan-raichu': [['suicune-baxcalibur-greninja', 73], ['heliolisk-manectric', 89], ['mega-manectric-nostadium', 94], ['mega-altaria-12-c2', 64], ['mega-manectric-heliolisk-v1', 65]],
     'mega-eelektross-ex': [['suicune-baxcalibur-greninja', 48], ['oricorio-heliolisk', 85], ['mega-manectric-nostadium', 90], ['mega-altaria-12-c2', 50], ['mega-manectric-heliolisk-v1', 66]],
-    'galarian-perrserker-ex': [['mega-altaria-mega-gardevoir', 69], ['heliolisk-manectric', 84], ['mega-manectric-nostadium', 85], ['mega-altaria-12-c2', 44], ['mega-sharpedo-chien-pao', 46]],
+    'galarian-perrserker-ex': [['mega-gardevoir-polteageist', 85], ['heliolisk-manectric', 84], ['mega-manectric-nostadium', 85], ['mega-altaria-12-c2', 44], ['mega-sharpedo-chien-pao', 46]],
     'lugia-ex': [['mega-blaziken-charizard', 63], ['no-ex-oricorio-magnezone', 93], ['no-ex-oricorio-magnezone', 93], ['c2-oricorio-magnezone', 83], ['no-ex-oricorio-magnezone', 45]],
   }
 
@@ -364,7 +364,7 @@ describe('starting path', () => {
       [2, 'c2-oricorio-magnezone', 2],
       [3, 'mega-blaziken-charizard', 2],
       [4, 'suicune-baxcalibur-greninja', 1],
-      [5, 'mega-altaria-mega-gardevoir', 1],
+      [5, 'mega-gardevoir-polteageist', 1],
     ])
     const targets = START_STEPS.flatMap(stepTargetIds)
     expect(targets).toHaveLength(18)
@@ -390,7 +390,7 @@ describe('starting path', () => {
       ['mega-starmie-ex:c2Cards:71', 'lugia-ex:c2Cards:83'],
       ['mega-starmie-ex:typeOnly:72', 'lugia-ex:typeOnly:63'],
       ['alolan-raichu:typeOnly:73'],
-      ['galarian-perrserker-ex:typeOnly:69'],
+      ['galarian-perrserker-ex:typeOnly:85'],
     ])
   })
 

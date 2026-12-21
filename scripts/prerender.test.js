@@ -554,12 +554,12 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).toContain('Just starting: clear missions fast')
     const steps = [...html.matchAll(/id="start-step-(\d)"/g)].map((m) => m[1])
     expect(steps).toEqual(['1', '2', '3', '4', '5'])
-    for (const name of ['Oricorio &amp; Heliolisk', 'C2 Oricorio &amp; Magnezone', 'Mega Blaziken ex &amp; Charizard', 'Suicune ex, Baxcalibur &amp; Greninja', 'Mega Altaria ex &amp; Mega Gardevoir ex']) {
+    for (const name of ['Oricorio &amp; Heliolisk', 'C2 Oricorio &amp; Magnezone', 'Mega Blaziken ex &amp; Charizard', 'Suicune ex, Baxcalibur &amp; Greninja', 'Mega Gardevoir ex &amp; Polteageist']) {
       expect(t).toContain(name)
     }
     expect(t).toContain('Clears up to 12 missions')
     expect(t).toContain('Mega Starmie ex · No ex · 92%')
-    expect(t).toContain('Galarian Perrserker ex · Psychic only · 69%')
+    expect(t).toContain('Galarian Perrserker ex · Psychic only · 85%')
     expect(t).toContain('If the boss scored 0 points in your win, tick No points too.')
     expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(4)
