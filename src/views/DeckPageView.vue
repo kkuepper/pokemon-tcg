@@ -280,10 +280,12 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
           <div class="min-w-0 space-y-3 lg:col-span-2">
             <section v-if="leadCost" aria-labelledby="deck-cost-heading" data-testid="deck-cost">
               <h2 id="deck-cost-heading" class="text-base font-semibold text-gray-900">Cost to build</h2>
+              <!-- Each "·" ends the item before it (no-break space), so a
+                   wrapped line never starts with a separator. -->
               <p class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-gray-900 tabular-nums">
-                <strong class="text-lg font-semibold">{{ leadCost.weeks }}</strong>
-                <span v-if="leadCost.packs" class="text-sm text-gray-700">· {{ leadCost.packs }}</span>
-                <span v-if="leadCost.estimated" class="text-sm text-amber-800">· estimated pull rates</span>
+                <span><strong class="text-lg font-semibold">{{ leadCost.weeks }}</strong><span v-if="leadCost.packs || leadCost.estimated" class="text-sm text-gray-700">&nbsp;·</span></span>
+                <span v-if="leadCost.packs" class="text-sm text-gray-700">{{ leadCost.packs }}<template v-if="leadCost.estimated">&nbsp;·</template></span>
+                <span v-if="leadCost.estimated" class="text-sm text-amber-800">estimated pull rates</span>
               </p>
               <p class="mt-1 text-xs text-gray-500">
                 For the recommended list, the one the deck code builds: the median free-to-play player opens packs, then
@@ -314,8 +316,10 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
 
           <section v-if="best" aria-labelledby="deck-code-heading" class="min-w-0 sm:w-56 lg:w-auto">
             <h2 id="deck-code-heading" class="text-base font-semibold text-gray-900">Deck code</h2>
-            <template v-if="best.qr">
-              <div class="mt-3 lg:mt-2">
+            <!-- Desktop: a smaller code with the scan notes beside it, so the
+                 column is about as tall as the cost and rentals. -->
+            <div v-if="best.qr" class="lg:mt-2 lg:flex lg:items-start lg:gap-3">
+              <div class="mt-3 lg:mt-0 lg:w-40 lg:shrink-0">
                 <DeckQr
                   :key="page.slug"
                   compact
@@ -326,13 +330,15 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
                   @save="onQrSave"
                 />
               </div>
-              <p class="mt-3 lg:mt-2 text-sm lg:text-xs text-gray-700">
-                <strong>How to scan:</strong> point the game’s camera at this code, or save the image and scan the screenshot on the same phone.
-              </p>
-              <p class="mt-1.5 lg:mt-1 text-xs text-gray-500">
-                Energy: <strong class="text-gray-700">{{ energyLabel(best.energy) }}</strong>. Limitless lists don’t record Energy, so we picked it from the deck’s Pokémon types. Check it after scanning.
-              </p>
-            </template>
+              <div class="min-w-0">
+                <p class="mt-3 lg:mt-0 text-sm lg:text-xs text-gray-700">
+                  <strong>How to scan:</strong> point the game’s camera at this code, or save the image and scan the screenshot on the same phone.
+                </p>
+                <p class="mt-1.5 lg:mt-1 text-xs text-gray-500">
+                  Energy: <strong class="text-gray-700">{{ energyLabel(best.energy) }}</strong>. Limitless lists don’t record Energy, so we picked it from the deck’s Pokémon types. Check it after scanning.
+                </p>
+              </div>
+            </div>
             <p v-else class="mt-2 text-sm text-gray-600">
               <template v-if="best.qrIssue === 'cards'">No deck code for this list: {{ (best.qrMissing ?? []).join(', ') }} can’t be encoded yet. Build it from the card list instead.</template>
               <template v-else>No deck code for this list: we can’t tell which Energy it uses. Build it from the card list instead.</template>

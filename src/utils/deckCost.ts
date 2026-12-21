@@ -357,15 +357,48 @@ export interface SetGroup {
   needs: SetNeed[]
 }
 
-/** Canonical text of an expansion's needs: the seed and the cache key. */
+/** Total order on needs by content: cost, copies, then rates (exact), highest first. */
+function compareNeeds(a: SetNeed, b: SetNeed): number {
+  if (a.cost !== b.cost) return b.cost - a.cost
+  if (a.copies !== b.copies) return b.copies - a.copies
+  const n = Math.max(a.rates.length, b.rates.length)
+  for (let i = 0; i < n; i++) {
+    const ra = a.rates[i] ?? 0, rb = b.rates[i] ?? 0
+    if (ra !== rb) return rb - ra
+  }
+  return 0
+}
+
+/**
+ * The group in canonical order: boosters by pack key, needs by content
+ * (compareNeeds). simulateSet is order-sensitive (ties between waiting times,
+ * boosters and priciest cards, and the order it draws random numbers in), so
+ * every simulation runs on this form: the result then depends only on what
+ * the cache key describes, never on the deck list's order. Needs that compare
+ * equal are identical, so their order can't change the result.
+ */
+export function canonicalGroup(g: SetGroup): SetGroup {
+  const order = g.boosters.map((key, i) => ({ key, i })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  return {
+    set: g.set,
+    boosters: order.map(o => o.key),
+    needs: g.needs.map(c => ({ cost: c.cost, copies: c.copies, rates: order.map(o => c.rates[o.i] ?? 0) })).sort(compareNeeds),
+  }
+}
+
+/** Canonical text of an expansion's needs (a canonicalGroup): the seed and the cache key. */
 function setSignature(g: SetGroup): string {
-  const needs = g.needs.map(c => `${c.cost}x${c.copies}@${c.rates.map(r => r.toPrecision(6)).join('/')}`).sort()
+  const needs = g.needs.map(c => `${c.cost}x${c.copies}@${c.rates.map(r => r.toPrecision(6)).join('/')}`)
   return `${g.set}[${g.boosters.join(',')}]${needs.join(';')}`
 }
 
-/** Cache key of a deck's simulation: hash of its expansions' needs (and the model's constants). */
+/**
+ * Cache key of a deck's simulation: hash of its expansions' needs (and the
+ * model's constants). v4: simulations run on canonicalGroup; v3 results were
+ * simulated in deck-list order, so they must not be reused.
+ */
 export function deckSignature(groups: readonly SetGroup[]): string {
-  const text = `v3|${SIM_RUNS}|${SIM_SEED}|` + groups.map(setSignature).sort().join('|')
+  const text = `v4|${SIM_RUNS}|${SIM_SEED}|` + groups.map(g => setSignature(canonicalGroup(g))).sort().join('|')
   return hashString(text).toString(36) + hashString(text, 0x2c1b3c6d).toString(36)
 }
 
@@ -394,10 +427,11 @@ function simulateGroup(g: SetGroup): SetSimulation {
 }
 
 /** Simulate a deck's expansions (or take the cached result) and combine them: T = Σ_e T_e per run. */
-export function simulateDeck(groups: readonly SetGroup[]): DeckSimResult {
-  const key = deckSignature(groups)
+export function simulateDeck(input: readonly SetGroup[]): DeckSimResult {
+  const key = deckSignature(input)
   const cached = deckCache.get(key)
   if (cached) return cached
+  const groups = input.map(canonicalGroup)
   const total = new Float64Array(SIM_RUNS)
   const sets: SetResult[] = []
   for (const g of groups) {
@@ -619,8 +653,9 @@ export function deckCost(list: readonly BuildListEntry[], table: CostTable, opts
     g.needs.push({ cost: optionCost(opt), copies: r.need, rates })
   }
   for (const g of groups.values()) for (const c of g.needs) c.rates = g.boosters.map((_, i) => c.rates[i] ?? 0)
-  // Sorted by code so the same needs give the same cache key in any order.
-  const sorted = [...groups.values()].sort((a, b) => (a.set < b.set ? -1 : a.set > b.set ? 1 : 0))
+  // Canonical needs and boosters, sets by code: the same needs give the same
+  // cache key and the same simulated result in any list order.
+  const sorted = [...groups.values()].map(canonicalGroup).sort((a, b) => (a.set < b.set ? -1 : a.set > b.set ? 1 : 0))
   const sim = simulateDeck(sorted)
 
   const sets: SetPlan[] = sim.sets

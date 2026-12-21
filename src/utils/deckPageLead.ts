@@ -8,8 +8,11 @@
 // (deckCost(list, costTable, { free: liveFreeCards(FREE_CARDS.freeCards, now) }),
 // formatF2pWeeks, "about N packs", the "estimated pull rates" rule). A deck
 // page's buildList is its recommended list (scripts/deckPages.js), i.e. the
-// cards its QR encodes; /meta-decks prices the deck's core list, so the two
-// numbers can differ a little.
+// cards its QR encodes; /meta-decks prices the deck's core list with the
+// summary's cost table (printings the lists use), the page with its own table
+// (every printing of each card), so the two numbers can differ. The same
+// priced needs always give the same number on any load path (deckCost.ts
+// canonicalGroup).
 //
 // Rentals (docs/free-cards.md): decks the game lends you to try for a limited
 // time. You don't keep their cards, so they never lower the cost, and

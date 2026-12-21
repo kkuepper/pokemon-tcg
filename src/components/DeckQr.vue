@@ -60,7 +60,7 @@ function save() {
   <div ref="root" class="flex flex-col items-center gap-2">
     <figure
       class="w-full max-w-[16rem] rounded-2xl bg-[#eff6fa] ring-1 ring-[#d8e8f2] pb-2.5 overflow-hidden"
-      :class="{ 'lg:max-w-[13rem]': compact }"
+      :class="{ 'lg:max-w-[10rem]': compact }"
       data-testid="deck-qr"
     >
       <div class="aspect-square [&>svg]:block [&>svg]:w-full [&>svg]:h-full" v-html="svg" />
