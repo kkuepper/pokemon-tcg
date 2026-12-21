@@ -12,7 +12,7 @@ them as history.
 | When | What | Where to check |
 | --- | --- | --- |
 | About every 3 months, when the **Handy Card Collection** solo battle missions rotate (last: Oct 30 2026 – Jan 27 2027, next rotation due late Jan 2027) | Add the new block of `mission` entries | [Bulbapedia: Mission (TCG Pocket)](https://bulbapedia.bulbagarden.net/wiki/Mission_(TCG_Pocket)), section "Handy Card Collection Missions" |
-| Same rotation: an **Elite Deck Gift** (reach player level 3) may come back | Add `elite_gift` entries with the exact quantities (×1 / ×2) | Same page, section "Elite Deck Gift Missions". None after Oct 27 2026 (checked Dec 2 2026) |
+| Same rotation: an **Elite Deck Gift** (reach player level 3) may come back | Add `elite_gift` entries with the exact quantities (×1 / ×2) | Same page, section "Elite Deck Gift Missions". None after Oct 27 2026 (checked Dec 16 2026) |
 | Each event with card rewards you keep | Add `mission` entries for cards that are in the card DB | Same page, the event's mission section |
 | Each new set | Add its `rentals` (deck name, set code, key card name / id, start = set launch, end = next set launch; Dual Fusion: 2026-10-30T00:00:00Z – 2026-12-16T01:00:00Z) and end the previous set's rentals | The set's Bulbapedia page, section "Rental Decks", and the launch news on [pokemon.com](https://www.pokemon.com/us/news) (exact launch time) |
 | Shop changes | `shop` entries | [Bulbapedia: Promo-A](https://bulbapedia.bulbagarden.net/wiki/Promo-A_(TCG_Pocket)) and [Promo-B](https://bulbapedia.bulbagarden.net/wiki/Promo-B_(TCG_Pocket)). Only Shop **Ticket** cards; Premium Ticket cards are paid, leave them out |
@@ -65,4 +65,4 @@ precomputed costs for the free cards live at build time; commit it with the
 data change (`scripts/metaDeckSummary.test.js` checks it matches).
 
 The `deckCost.test.ts` "shipped list" test pins which entries are live on
-Dec 2 2026; update it alongside the data.
+Dec 16 2026; update it alongside the data.
