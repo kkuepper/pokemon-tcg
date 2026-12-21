@@ -606,6 +606,47 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html.match(/<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 61 61"/g)).toHaveLength(1)
     // no collection in the prerender
     expect(html).not.toContain('data-testid="deck-tracker"')
+    // Dec 3: before Silver Ocean, the Dual Fusion rentals are live
+    expect(t).toContain('Rental decks now')
+    expect(t).toContain('Dual Fusion: Pikachu ex Deck')
+  })
+
+  it('deck page leads with the F2P cost of the recommended list (at the build date), live rentals and the QR', async () => {
+    const page = DECK_PAGE
+    const now = Date.parse('2026-12-20T12:00:00Z')
+    const html = await render(`/meta-decks/${page.slug}`, null, { deckPage: page, now })
+    const t = text(html)
+    const { deckCost, formatF2pWeeks, liveFreeCards } = await import('../src/utils/deckCost.ts')
+    const { FREE_CARDS, roundPacks } = await import('../src/utils/metaDecksMeta.ts')
+    const cost = deckCost(page.buildList, page.costTable, { free: liveFreeCards(FREE_CARDS.freeCards, new Date(now)) })
+    expect(cost.packs).toBeGreaterThan(0)
+    expect(t).toContain(formatF2pWeeks(cost.packs))
+    expect(t).toContain(`about ${roundPacks(cost.packs).toLocaleString('en-US')} packs`)
+    expect(t).toContain('Legend of the Silver Ocean: Lugia ex Deck, Mega Delphox ex Deck, Grimsley Deck (until Jan 27)')
+    expect(t).toContain('You don’t keep its cards, so rentals never lower the F2P cost.')
+    expect(t).not.toContain('Dual Fusion: Pikachu ex Deck')
+    expect(t).not.toContain('unlock')
+    // order: cost, rentals, QR, then the recommended list; one QR
+    const at = (s) => html.indexOf(s)
+    expect(at('data-testid="deck-cost"')).toBeGreaterThan(-1)
+    expect(at('data-testid="deck-cost"')).toBeLessThan(at('data-testid="deck-rentals"'))
+    expect(at('data-testid="deck-rentals"')).toBeLessThan(at('data-testid="deck-qr"'))
+    expect(at('data-testid="deck-qr"')).toBeLessThan(at('Recommended list'))
+    expect(html.match(/data-testid="deck-qr"/g)).toHaveLength(1)
+
+    // After the rentals end: no rental block at all
+    const later = text(await render(`/meta-decks/${page.slug}`, null, { deckPage: page, now: Date.parse('2027-01-28T00:59:00Z') }))
+    expect(later).not.toContain('Rental')
+    expect(later).toContain('Cost to build')
+  })
+
+  it('deck page without a deck code says why, still leads with the cost', async () => {
+    const page = { ...DECK_PAGE, variants: [{ ...DECK_PAGE.variants[0], qr: null, qrIssue: 'energy' }, ...DECK_PAGE.variants.slice(1)] }
+    const html = await render(`/meta-decks/${page.slug}`, null, { deckPage: page, now: Date.parse('2026-12-20T12:00:00Z') })
+    const t = text(html)
+    expect(html).not.toContain('data-testid="deck-qr"')
+    expect(t).toContain('No deck code for this list')
+    expect(t).toContain('Cost to build')
   })
 
   it('deck page with an unknown slug: not-found message and a link back to /meta-decks', async () => {

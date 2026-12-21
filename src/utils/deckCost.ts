@@ -694,6 +694,22 @@ export function formatF2pTag(packs: number, bestPack: string | null | undefined)
   return packs > 0 && bestPack ? `${cost} · Best pack — ${bestPack}` : cost
 }
 
+/**
+ * Flag "estimated pull rates" when expansions with estimated rates are a real
+ * part of the cost (≥ 25% of the packs), or when one of the deck's key cards
+ * is priced in one. Shared by /meta-decks and the deck pages.
+ */
+export function showsEstimatedRates(cost: DeckCost, keyCards: readonly { name: string }[]): boolean {
+  const est = cost.sets.filter(s => s.estimated).reduce((n, s) => n + s.packs, 0)
+  if (est > 0 && est >= 0.25 * cost.packs) return true
+  const estimatedSets = new Set(cost.sets.filter(s => s.estimated).map(s => s.set))
+  if (estimatedSets.size === 0) return false
+  return keyCards.some((h) => {
+    const row = cost.rows.find((r) => r.name === h.name)
+    return row?.set != null && estimatedSets.has(row.set)
+  })
+}
+
 /** A deck key card as meta-decks-summary.json has it. */
 export interface RentalMatchCard {
   name: string
