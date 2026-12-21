@@ -184,7 +184,7 @@ describe('mission cards resolve against the card data', () => {
 
   it('ex and C2 flags come from the name and the printing', () => {
     expect(isEx(MISSION_CARDS['B1-102'])).toBe(true)
-    expect(isEx(MISSION_CARDS['B2-017'])).toBe(true)
+    expect(isEx(MISSION_CARDS['B3-008'])).toBe(true)
     expect(isEx(MISSION_CARDS['A2-053'])).toBe(false)
     expect(isEx({ category: 'trainer', name: 'Rex' })).toBe(false)
     expect(isC2(MISSION_CARDS['C2-085'])).toBe(true)
@@ -242,7 +242,7 @@ describe('deck legality and mission rules', () => {
       'no-ex-oricorio-magnezone': { singleType: 'Lightning', exCount: 0, stadiumCount: 0, c2Count: 0 },
       'mega-altaria-12-c2': { singleType: null, exCount: 2, stadiumCount: 0, c2Count: 12 },
       'mega-sharpedo-chien-pao': { singleType: 'Water', exCount: 4, stadiumCount: 1, c2Count: 0 },
-      'sceptile-ogerpon': { singleType: 'Grass', exCount: 5, stadiumCount: 0, c2Count: 0 },
+      'mega-sceptile-genesect': { singleType: 'Grass', exCount: 2, stadiumCount: 0, c2Count: 0 },
     }
     expect(Object.keys(facts).sort()).toEqual(MISSION_DECKS.map(d => d.id).sort())
     for (const d of MISSION_DECKS) expect(checkDeck(d), d.id).toMatchObject(facts[d.id])
@@ -272,7 +272,7 @@ describe('deck legality and mission rules', () => {
   })
 
   it('meetsTask: list conditions, and "no points" depends on play', () => {
-    const grass = checkDeck(deck('sceptile-ogerpon'))
+    const grass = checkDeck(deck('mega-sceptile-genesect'))
     const delphox = battle('mega-delphox-ex')
     expect(meetsTask(grass, delphox, 'typeOnly')).toBe(true)
     expect(meetsTask(grass, battle('lugia-ex'), 'typeOnly')).toBe(false)
@@ -291,7 +291,7 @@ describe('deck legality and mission rules', () => {
 describe('best deck per mission', () => {
   /** The displayed whole-percent rates Karsten approved (4,000 games per matchup). */
   const EXPECTED: Record<string, [string, number][]> = {
-    'mega-delphox-ex': [['sceptile-ogerpon', 42], ['oricorio-heliolisk', 83], ['oricorio-heliolisk', 83], ['mega-altaria-12-c2', 49], ['mega-sharpedo-chien-pao', 52]],
+    'mega-delphox-ex': [['mega-sceptile-genesect', 69], ['oricorio-heliolisk', 83], ['oricorio-heliolisk', 83], ['mega-altaria-12-c2', 49], ['mega-sharpedo-chien-pao', 52]],
     'mega-starmie-ex': [['mega-blaziken-charizard', 72], ['oricorio-heliolisk', 92], ['oricorio-heliolisk', 92], ['c2-oricorio-magnezone', 71], ['mega-manectric-heliolisk-v1', 53]],
     'alolan-raichu': [['suicune-baxcalibur-greninja', 73], ['heliolisk-manectric', 89], ['mega-manectric-nostadium', 94], ['mega-altaria-12-c2', 64], ['mega-manectric-heliolisk-v1', 65]],
     'mega-eelektross-ex': [['suicune-baxcalibur-greninja', 48], ['oricorio-heliolisk', 85], ['mega-manectric-nostadium', 90], ['mega-altaria-12-c2', 50], ['mega-manectric-heliolisk-v1', 66]],
@@ -369,14 +369,14 @@ describe('starting path', () => {
     const targets = START_STEPS.flatMap(stepTargetIds)
     expect(targets).toHaveLength(18)
     expect(new Set(targets).size).toBe(18)
-    // Every target's best deck reaches the 60% line. 21 missions do; the path leaves out the
-    // 3 at 64–66% that would each need one more deck (they stay in the lookup).
+    // Every target's best deck reaches the 60% line. 22 missions do; the path leaves out the
+    // 4 at 64–69% that would each need one more deck (they stay in the lookup).
     const atLeast60 = ALL_TASK_IDS.filter(id => {
       const t = parseTaskId(id)!
       return bestPick(t.battle, t.kind).rate >= START_MIN_RATE
     })
-    expect(atLeast60).toHaveLength(21)
-    expect(atLeast60.filter(id => !targets.includes(id))).toEqual(['alolan-raichu:c2Cards', 'alolan-raichu:noPoints', 'mega-eelektross-ex:noPoints'])
+    expect(atLeast60).toHaveLength(22)
+    expect(atLeast60.filter(id => !targets.includes(id))).toEqual(['mega-delphox-ex:typeOnly', 'alolan-raichu:c2Cards', 'alolan-raichu:noPoints', 'mega-eelektross-ex:noPoints'])
     for (const id of targets) expect(atLeast60, id).toContain(id)
   })
 

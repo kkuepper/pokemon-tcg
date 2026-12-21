@@ -57,9 +57,7 @@ export const MISSION_CARDS: Record<string, MissionCard> = Object.fromEntries([
   pk('B3-005', 'Treecko', 'Grass', 'cPK_10_016700_00_KIMORI_C.webp'),
   pk('B3-006', 'Grovyle', 'Grass', 'cPK_10_016710_00_JUPTILE_U.webp'),
   pk('B3-008', 'Mega Sceptile ex', 'Grass', 'cPK_10_016730_00_MEGAJUKAINex_RR.webp'),
-  pk('B2-017', 'Teal Mask Ogerpon ex', 'Grass', 'cPK_10_013830_00_OGERPONMIDORINOMENex_RR.webp'),
-  pk('B4-010', 'Combee', 'Grass', 'cPK_10_019710_00_MITSUHONEY_C.webp'),
-  pk('B4-011', 'Vespiquen ex', 'Grass', 'cPK_10_019720_00_BEEQUENex_RR.webp'),
+  pk('C1-013', 'Genesect', 'Grass', 'cPK_10_021900_00_GENESECT_U.webp'),
   // Fire
   pk('B1-033', 'Torchic', 'Fire', 'cPK_10_011150_00_ACHAMO_C.webp'),
   pk('B1-034', 'Combusken', 'Fire', 'cPK_10_011160_00_WAKASYAMO_U.webp'),
@@ -110,7 +108,6 @@ export const MISSION_CARDS: Record<string, MissionCard> = Object.fromEntries([
   tr('C2-087', 'Young Expeditioner', 'cTR_10_001850_00_WAKATECHOUSAIN_U.webp'),
   tr('C2-088', 'Sunken Temple', 'cTR_10_001860_00_SHIZUNDASHINDEN_U.webp', { stadium: true }),
   // Older Trainers
-  tr('A1-219', 'Erika', 'cTR_10_000110_00_ERIKA_U.webp'),
   tr('A1-225', 'Sabrina', 'cTR_10_000170_00_NATSUME_U.webp'),
   tr('A2-147', 'Giant Cape', 'cTR_10_000290_00_OOKINAMANTO_U.webp'),
   tr('A2-150', 'Cyrus', 'cTR_10_000320_00_AKAGI_U.webp'),
@@ -118,19 +115,22 @@ export const MISSION_CARDS: Record<string, MissionCard> = Object.fromEntries([
   tr('A2b-070', 'Pokémon Center Lady', 'cTR_10_000430_00_POKEMONCENTERNOONEESAN_U.webp'),
   tr('A2b-111', 'Poké Ball', 'cTR_20_000030_00_MONSTERBALL_UR.webp'),
   tr('A3-144', 'Rare Candy', 'cTR_10_000480_00_FUSHIGINAAME_U.webp'),
-  tr('A3-147', 'Leaf Cape', 'cTR_10_000510_00_LEAFMANTO_U.webp'),
   tr('A4-151', 'Elemental Switch', 'cTR_10_000710_00_EREMENTARUTSUKEKAE_U.webp'),
   tr('A4a-067', 'Inflatable Boat', 'cTR_10_000820_00_WHOTABOTO_U.webp'),
   tr('A4b-373', 'Professor’s Research', 'cTR_20_000040_00_HAKASENOKENKYU_SR.webp'),
   tr('B1-217', 'Flame Patch', 'cTR_10_000910_00_FUREIMUPACCHI_U.webp'),
   tr('B1-225', 'Copycat', 'cTR_10_000990_00_MONOMANEMUSUME_U.webp'),
   tr('B1a-066', 'Clemont’s Backpack', 'cTR_10_001010_00_CITRONNORYUKKU_U.webp'),
+  tr('B1a-067', 'Quick-Grow Extract', 'cTR_10_001020_00_SOUJYUKUEKISU_U.webp'),
   tr('B1a-068', 'Clemont', 'cTR_10_001030_00_CITRON_U.webp'),
   tr('B2-153', 'Training Area', 'cTR_10_001140_00_TORENINGUERIA_U.webp', { stadium: true }),
+  tr('B3a-071', 'Juliana', 'cTR_10_001390_00_AOI_U.webp'),
   tr('B3b-065', 'Elegant Cape', 'cTR_10_001440_00_YUUGANAMANTO_U.webp'),
   tr('B3b-068', 'Wallace', 'cTR_10_001470_00_MIKURI_U.webp'),
   tr('B4-154', 'Soothing Shore', 'cTR_10_001580_00_IYASHINOUMIBE_U.webp', { stadium: true }),
+  tr('C1-122', 'Full Heal', 'cTR_10_001690_00_NANDEMONAOSHI_U.webp'),
   tr('C1-123', 'Eviolite', 'cTR_10_001700_00_SHINKANOKISEKI_U.webp'),
+  tr('C1-127', 'Serena’s Choice', 'cTR_10_001740_00_SERENANOSENTAKU_U.webp'),
   // Promo-A shop cards (free for every player)
   tr('PROMO-A-002', 'X Speed', 'cTR_90_000020_00_SPEEDER_C.webp', { promo: true }),
   tr('PROMO-A-005', 'Poké Ball', 'cTR_90_000030_00_MONSTERBALL_C.webp', { promo: true }),
@@ -479,17 +479,18 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
       'Mega Sharpedo ex (190 HP) hits for 70 with Turbo Shark and attaches a Water Energy from your Energy Zone to a Benched Water Pokémon, powering up Chien-Pao ex, whose Diving Icicles discards its Water Energy to do 130 to any opposing Pokémon. Wallace evolves Carvanha straight from the deck. Eiscue takes −40 damage while at full HP, Soothing Shore heals 20 from Pokémon with Water Energy at the end of each turn, and Elemental Switch moves Energy from the Bench to the Active Pokémon.',
   },
   {
-    id: 'sceptile-ogerpon',
-    name: 'Sceptile & Ogerpon',
+    id: 'mega-sceptile-genesect',
+    name: 'Mega Sceptile ex & Genesect',
     role: 'mission',
     energy: [1],
     cards: [
-      ['B3-005', 2], ['B3-006', 2], ['B3-008', 2], ['B2-017', 2], ['B4-010', 2], ['B4-011', 1],
-      ['A3-144', 2], ['A3-147', 2], ['A1-219', 1], ['PROMO-A-007', 2], ['PROMO-A-005', 2],
+      ['B3-005', 2], ['B3-006', 1], ['B3-008', 2], ['C1-013', 2],
+      ['A3-144', 2], ['B1a-067', 1], ['C1-122', 1], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['PROMO-A-002', 1],
+      ['A1-225', 2], ['B3a-071', 1], ['C1-127', 1],
     ],
     summary: 'Grass only (has Pokémon ex, no Stadium): for the Grass task on Mega Delphox ex, a type disadvantage.',
     strategy:
-      'Mega Sceptile ex (210 HP, via Rare Candy) hits for 130 with Terminating Tail, discarding Grass Energy and Poisoning the opponent’s Active Pokémon; Grovyle’s Slicing Snipe does 50 to a Benched Pokémon. Teal Mask Ogerpon ex’s Soothing Wind keeps your Pokémon with Energy free of Special Conditions, which blocks Mega Delphox ex’s Burn and Confusion. Vespiquen ex can discard a Benched Basic Grass Pokémon for +70 damage. Leaf Cape gives +30 HP and Erika heals 50.',
+      'Mega Sceptile ex (210 HP) hits for 130 with Terminating Tail for 2 Grass Energy, discarding one of them and Poisoning the opponent’s Active Pokémon. Get it out fast: Rare Candy evolves Treecko straight into it, Quick-Grow Extract evolves a Grass Pokémon from your deck, and Juliana puts a random Stage 2 Pokémon from your deck into your hand. Genesect (110 HP) holds the Active Spot meanwhile; its Signal Beam does 60 and Confuses the opponent’s Active Pokémon. Full Heal removes Mega Delphox ex’s Burn and Confusion, and Sabrina switches out the opponent’s Active Pokémon.',
   },
 ]
 
@@ -505,7 +506,7 @@ export interface MissionPick {
 /** The best deck we found for each of the 30 missions (by battle id, then task). */
 export const BEST_DECKS: Record<string, Record<TaskKind, MissionPick>> = {
   'mega-delphox-ex': {
-    typeOnly: { deck: 'sceptile-ogerpon', rate: 42 },
+    typeOnly: { deck: 'mega-sceptile-genesect', rate: 69 },
     noEx: { deck: 'oricorio-heliolisk', rate: 83 },
     noStadium: { deck: 'oricorio-heliolisk', rate: 83 },
     c2Cards: { deck: 'mega-altaria-12-c2', rate: 49 },
