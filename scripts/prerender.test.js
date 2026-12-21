@@ -565,6 +565,9 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(4)
     // Lookup: defaults to the first mission in grid order.
     expect(t).toContain('Best deck for Mega Delphox ex · Grass only')
+    // Its mark-as-done button starts in the open state (no saved progress yet).
+    expect(html).toMatch(/<button[^>]*data-testid="mark-mission"[^>]*>Mark as done<\/button>/)
+    expect(t).not.toContain('marked this mission as done')
     expect(t).toContain('Wins 69% of simulated games.')
     expect(t).toContain('Usually clears in about 2 tries.')
     expect(t).toContain('Mega Sceptile ex &amp; Genesect')
