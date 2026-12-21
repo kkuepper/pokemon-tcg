@@ -97,8 +97,8 @@ describe('deck page rentals', () => {
     expect(deckPageRentals(LUGIA_PAGE.highlightCards, RENTALS, new Date('2027-01-28T00:59:00Z')).matchText).toBeNull()
   })
 
-  it('points out a matching rental by key card name within the rental set (the C2 ids are not in the data yet)', () => {
-    expect(RENTALS.filter((r) => r.set === 'C2').every((r) => r.highlightCardIds.length === 0)).toBe(true)
+  it('points out a matching rental by key card name within the rental set', () => {
+    expect(RENTALS.filter((r) => r.set === 'C2').every((r) => r.highlightCardIds.length > 0)).toBe(true)
     expect(deckPageRentals(LUGIA_PAGE.highlightCards, RENTALS, DEC_20).matchText).toBe('You can try a Lugia ex deck as a rental until Jan 27.')
     expect(deckPageRentals([{ name: 'Mega Delphox ex', img: 'C2/30' }], RENTALS, DEC_20).matchText).toBe(
       'You can try a Mega Delphox ex deck as a rental until Jan 27.',
