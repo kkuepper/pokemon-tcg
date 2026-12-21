@@ -28,11 +28,12 @@ const tableList = computed(() => {
           title="Not yet in the upstream data: estimated from the in-game Offering Rates"
         >estimated</span>
       </h2>
-      <label class="flex items-center gap-2 text-sm text-gray-600">
+      <label class="flex items-center gap-2 text-sm text-gray-600 min-w-0 max-w-full">
         <span>Set</span>
+        <!-- min-w-0: the longest set name would otherwise widen the page on a 320px phone. -->
         <select
           v-model="setCode"
-          class="rounded-lg border border-gray-300 px-2 py-1 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+          class="min-w-0 max-w-full rounded-lg border border-gray-300 px-2 py-1 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
         >
           <option v-for="s in data.sets" :key="s.code" :value="s.code">
             {{ s.name }} ({{ s.code }}){{ s.estimated ? ' · estimated' : '' }}

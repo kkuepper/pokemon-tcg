@@ -16,6 +16,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://kkuepper.github.io/pokemon-tcg/step-up-missions</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://kkuepper.github.io/pokemon-tcg/privacy</loc>
     <changefreq>weekly</changefreq>
     <priority>0.3</priority>

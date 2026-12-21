@@ -343,7 +343,7 @@ describe('build-time and client-side meta agree', () => {
   it('uses the same text for every static route', () => {
     expect(app.SITE_URL).toBe(seo.SITE_URL)
     expect(app.HOME_META).toEqual(seo.HOME_META)
-    const appPages = [app.META_DECKS_META, app.TRACKER_META, app.PRIVACY_META]
+    const appPages = [app.META_DECKS_META, app.TRACKER_META, app.STEP_UP_MISSIONS_META, app.PRIVACY_META]
     expect(appPages).toEqual(seo.STATIC_PAGES)
   })
 
@@ -429,9 +429,10 @@ describe('prerendered body HTML', () => {
     expect(bodies.get('/')).toEqual({ app: '<p>/</p>' })
     // first cards.json entry per id, the one App.vue resolves
     expect(bodies.get('/charizard-ex-a1-025').script).toBe('<script>A1-025</script>')
-    // home + /tracker + cards; /meta-decks only with a deck list; privacy never
-    expect(bodies.size).toBe(routesFor(CARDS).length - seo.STATIC_PAGES.length + 1)
+    // home + /tracker + /step-up-missions + cards; /meta-decks only with a deck list; privacy never
+    expect(bodies.size).toBe(routesFor(CARDS).length - seo.STATIC_PAGES.length + 2)
     expect(bodies.get('/tracker')).toEqual({ app: '<p>/tracker</p>' })
+    expect(bodies.get('/step-up-missions')).toEqual({ app: '<p>/step-up-missions</p>' })
     expect(bodies.has('/meta-decks')).toBe(false)
     expect(bodies.has('/privacy')).toBe(false)
   })
@@ -526,6 +527,31 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).toContain('Card 3')
     expect(t).not.toContain('Slot 6')
     expect(t).not.toContain('via +1 bonus pack')
+  })
+
+  it('/step-up-missions: one H1, quick answers, 30 unchecked tasks, two deck codes, custom-build labels and live deck links', async () => {
+    const html = await render('/step-up-missions')
+    expect(h1s(html)).toEqual(['Step-Up Battle missions: Legend of the Silver Ocean'])
+    const t = text(html)
+    for (const q of ['Can 1 deck beat all 30?', 'How many decks do you need?', 'Best mission-stacking decks?', 'Struggling with one mission?']) {
+      expect(t).toContain(q)
+    }
+    // The browser's first render: no saved progress, costs not worked out yet.
+    expect(t).toContain('0 /30 done')
+    expect(html.match(/type="checkbox"/g)).toHaveLength(30)
+    expect(html).not.toMatch(/type="checkbox"[^>]*checked/)
+    expect(t).toContain('Working out the cost…')
+    // Only the open tabs carry a QR: Grass core deck + nothing on the no-points tab.
+    expect(html.match(/data-testid="deck-qr"/g)).toHaveLength(1)
+    expect(t).toContain('Custom budget mission build')
+    expect(t).toContain('Bellossom &amp; Golisopod (C2 Budget)')
+    for (const slug of ['suicune-ex-baxcalibur', 'magnezone-miraidon-ex', 'mega-lucario-ex-lucario', 'mega-charizard-y-ex-entei-ex', 'vespiquen-ex-shuckle-ex', 'mega-mewtwo-x-ex-mega-diancie-ex']) {
+      expect(html).toContain(`href="/pokemon-tcg/meta-decks/${slug}"`)
+    }
+    // Card odds links for non-promo cards; none for the Promo-A shop cards.
+    expect(html).toContain('href="/pokemon-tcg/wimpod-c2-007"')
+    expect(html).not.toContain('promo-a-007')
+    expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/step-up-missions"[^>]*class="[^"]*bg-blue-600/)
   })
 
   it('/tracker: one H1, intro, every set with its card count, and the loading state the browser starts in', async () => {
@@ -793,5 +819,6 @@ describe('sitemap', () => {
     for (const d of deckIndex.decks) expect(xml).toContain(`<loc>${seo.pageUrl(`/meta-decks/${d.slug}`)}</loc>`)
     expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/tracker</loc>')
     expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/meta-decks</loc>')
+    expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/step-up-missions</loc>')
   })
 })
