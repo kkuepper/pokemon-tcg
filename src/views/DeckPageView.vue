@@ -319,7 +319,7 @@ const QR_REPO = 'https://github.com/KevinGutowski/tcgp-deck-qr'
             <!-- Desktop: a smaller code with the scan notes beside it, so the
                  column is about as tall as the cost and rentals. -->
             <div v-if="best.qr" class="lg:mt-2 lg:flex lg:items-start lg:gap-3">
-              <div class="mt-3 lg:mt-0 lg:w-40 lg:shrink-0">
+              <div class="mt-3 lg:mt-0 lg:w-48 lg:shrink-0">
                 <DeckQr
                   :key="page.slug"
                   compact
