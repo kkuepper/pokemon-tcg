@@ -9,6 +9,7 @@ import { ESTIMATED_PULL_RATES, ESTIMATED_POOL_SPLITS } from './estimatedPullRate
 import { buildPackRates, mergePullRates } from './packRates.js'
 import { buildHomeLinks } from './homeLinks.js'
 import { buildSetSummary } from './setSummary.js'
+import { resolveEvolvesFrom } from './evolutions.js'
 import { buildSitemap, readDeckIndex, STATIC_PAGES, uniqueCards } from './seoMeta.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -374,6 +375,24 @@ function main() {
   const pullRates = loadJson('pullRates.json')
   const setsData = loadJson('sets.json')
   const output = buildCardEntries(cards, pullRates, setsData)
+
+  // evolvesFrom, for the related cards list. Basics and Trainers have none.
+  // CI builds against the latest database, so a release without a usable
+  // cards.extra.json must only cost evolution lines, never the deploy.
+  let extraCards = []
+  try {
+    extraCards = loadJson('cards.extra.json')
+  } catch (err) {
+    const message = `cards.extra.json can't be read (${err.message}): related cards will lack most evolution lines`
+    console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : `⚠ ${message}`)
+  }
+  const { evolvesFrom, unknown } = resolveEvolvesFrom(output.map(c => c.name), extraCards)
+  for (const card of output) {
+    if (evolvesFrom.has(card.name)) card.evolvesFrom = evolvesFrom.get(card.name)
+  }
+  if (extraCards.length && unknown.length) {
+    console.log(`ℹ No evolution data upstream for: ${unknown.join(', ')}. If one evolves from another card, add it to scripts/evolutions.js`)
+  }
 
   mkdirSync(resolve(root, 'public'), { recursive: true })
   writeFileSync(resolve(root, 'public/cards.json'), JSON.stringify(output))

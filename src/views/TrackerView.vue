@@ -7,6 +7,7 @@ import SiteHeader from '../components/SiteHeader.vue'
 import TrackerIntro from '../components/TrackerIntro.vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import PackOdds from '../components/PackOdds.vue'
+import RelatedCards from '../components/RelatedCards.vue'
 import BestPackPanel from '../components/BestPackPanel.vue'
 import TwoStarEventPanel from '../components/TwoStarEventPanel.vue'
 import DiamondIcon from '../components/icons/DiamondIcon.vue'
@@ -190,12 +191,19 @@ const twoStarPacks = computed(() => {
 // (same idea as the set list) instead of trapping the card detail below the fold.
 const detailColumnEl = ref<HTMLElement | null>(null)
 const selectedPanelEl = ref<HTMLElement | null>(null)
+// The card and its odds, without the related cards below them: that list is
+// often taller than the column, and this is the part to bring into view.
+const selectedOddsEl = ref<HTMLElement | null>(null)
 
 function scrollSelectedCardIntoColumn() {
   const column = detailColumnEl.value
-  const panel = selectedPanelEl.value
+  const panel = selectedOddsEl.value
   if (!column || !panel) return
-  if (!window.matchMedia('(min-width: 1024px)').matches) return
+  if (!window.matchMedia('(min-width: 1024px)').matches) {
+    // Full-screen overlay: a related card is picked from the bottom of it.
+    if (selectedPanelEl.value) selectedPanelEl.value.scrollTop = 0
+    return
+  }
   const columnRect = column.getBoundingClientRect()
   const panelRect = panel.getBoundingClientRect()
   const fits = panelRect.height <= columnRect.height
@@ -1151,13 +1159,16 @@ onUnmounted(() => {
                   </svg>
                 </button>
               </div>
-              <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-                <h2 class="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">Selected Card</h2>
-                <CardDetail :card="selectedCard" :collected="isOwned(selectedCard.id)" @toggle-collected="toggleFromPanel(selectedCard)" />
+              <div ref="selectedOddsEl" class="space-y-4">
+                <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                  <h2 class="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">Selected Card</h2>
+                  <CardDetail :card="selectedCard" :collected="isOwned(selectedCard.id)" @toggle-collected="toggleFromPanel(selectedCard)" />
+                </div>
+                <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+                  <PackOdds :card="selectedCard" />
+                </div>
               </div>
-              <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-                <PackOdds :card="selectedCard" />
-              </div>
+              <RelatedCards :card="selectedCard" :cards="cards" :is-owned="isOwned" @select="selectedCard = $event" />
             </div>
           </div>
           <div v-else class="hidden lg:flex items-center justify-center h-40 rounded-xl border border-dashed border-gray-200 text-gray-400 text-sm">
