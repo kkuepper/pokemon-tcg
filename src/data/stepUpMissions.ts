@@ -374,7 +374,7 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
     ],
     summary: 'Water-only, no ex, no Stadium, 13 Silver Ocean cards.',
     strategy:
-      'Covers both Lightning bosses. Lapras snipes the 40 HP Tynamo and 60 HP Pikachu on the Bench before they evolve, Wailord’s 200 HP tanks hits even through Weakness, and Kingdra scales 30 damage per Energy attached.',
+      'Covers both Lightning bosses. Lapras hits for 40 and can discard an Energy to also do 30 to 1 Benched Pokémon, enough to finish off a damaged Bench target (not a fresh Tynamo or Pikachu), Wailord’s 200 HP tanks hits even through Weakness, and Kingdra scales 30 damage per Energy attached.',
   },
   {
     id: 'psychic-togekiss-hoopa',

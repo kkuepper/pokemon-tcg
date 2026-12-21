@@ -226,7 +226,7 @@ const MATCHUP_LABEL = { disadvantage: 'Type disadvantage', neutral: 'Neutral mat
       </section>
 
       <!-- Progress -->
-      <section class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm" aria-labelledby="progress-title" data-testid="mission-progress">
+      <section class="bg-white rounded-xl border border-gray-200 p-3 min-[360px]:p-4 shadow-sm" aria-labelledby="progress-title" data-testid="mission-progress">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="progress-title" class="text-base font-semibold text-gray-900">Your Expert mission progress</h2>
@@ -245,13 +245,15 @@ const MATCHUP_LABEL = { disadvantage: 'Type disadvantage', neutral: 'Neutral mat
         <div class="mt-2 h-2 rounded-full bg-gray-100 overflow-hidden" aria-hidden="true">
           <div class="h-full bg-emerald-500 transition-[width]" :style="{ width: `${(doneCount / 30) * 100}%` }" />
         </div>
+        <!-- Fits a 320px phone without sideways scrolling: below 400px the checkbox cells are 36px
+             wide (still 44px tall), boss names wrap and below 360px the short headers may break at their space. -->
         <div class="mt-3 overflow-x-auto">
           <table class="w-full text-sm">
             <caption class="sr-only">Expert battle tasks: check the ones you have cleared</caption>
             <thead>
-              <tr class="text-left text-[11px] uppercase tracking-wide text-gray-600 border-b border-gray-200">
-                <th scope="col" class="py-1.5 pr-2 font-medium">Boss</th>
-                <th v-for="k in TASK_KINDS" :key="k" scope="col" class="py-1.5 px-1 font-medium text-center">
+              <tr class="text-left text-[11px] uppercase min-[400px]:tracking-wide text-gray-600 border-b border-gray-200">
+                <th scope="col" class="py-1.5 pr-1 min-[400px]:pr-2 font-medium">Boss</th>
+                <th v-for="k in TASK_KINDS" :key="k" scope="col" class="py-1.5 px-0 min-[400px]:px-1 font-medium text-center leading-tight align-bottom min-[360px]:whitespace-nowrap">
                   <span class="sm:hidden">{{ k === 'typeOnly' ? 'Type' : k === 'noStadium' ? 'No Std' : k === 'c2Cards' ? '12+ C2' : k === 'noPoints' ? '3–0' : 'No ex' }}</span>
                   <span class="hidden sm:inline">{{ TASK_SHORT[k] }}</span>
                 </th>
@@ -259,12 +261,12 @@ const MATCHUP_LABEL = { disadvantage: 'Type disadvantage', neutral: 'Neutral mat
             </thead>
             <tbody>
               <tr v-for="b in EXPERT_BATTLES" :key="b.id" class="border-b border-gray-100 last:border-0">
-                <th scope="row" class="py-1.5 pr-2 text-left font-medium text-gray-900 leading-snug">
+                <th scope="row" class="py-1.5 pr-1 min-[400px]:pr-2 text-left text-[13px] min-[400px]:text-sm font-medium text-gray-900 leading-snug">
                   {{ b.boss }}
                   <span class="block sm:inline sm:ml-1 text-[11px] font-normal text-gray-500">needs <span class="rounded px-1" :class="TYPE_PILL[b.requiredType]">{{ b.requiredType }}</span></span>
                 </th>
-                <td v-for="k in TASK_KINDS" :key="k" class="py-1 px-1 text-center">
-                  <label class="inline-flex items-center justify-center min-w-11 min-h-11 cursor-pointer">
+                <td v-for="k in TASK_KINDS" :key="k" class="py-1 px-0 min-[400px]:px-1 text-center">
+                  <label class="inline-flex items-center justify-center min-w-9 min-[400px]:min-w-11 min-h-11 cursor-pointer">
                     <input
                       type="checkbox"
                       class="w-5 h-5 accent-emerald-600 cursor-pointer"
@@ -564,8 +566,8 @@ const MATCHUP_LABEL = { disadvantage: 'Type disadvantage', neutral: 'Neutral mat
             the C2 Stadium, when you also go for No Stadium.
           </li>
           <li>
-            <strong>Type only looks at Pokémon.</strong> Trainer cards and Fossil Item cards don’t break “only X type”. Every deck
-            on this page uses single-type Pokémon only, so no dual-type edge cases.
+            <strong>Type only looks at Pokémon.</strong> Trainer cards and Fossil Item cards don’t break “only X type”. The four
+            type-only mission decks use single-type Pokémon only, so no dual-type edge cases.
           </li>
           <li>
             <strong>Free rental decks:</strong> {{ C2_RENTALS.map(r => r.deck.replace(/ Deck$/, '')).join(', ') }}, Dec 16, 2026 –
