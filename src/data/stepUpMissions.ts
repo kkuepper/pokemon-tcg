@@ -9,9 +9,12 @@
 // expansion printing only). Rental decks come from src/data/freeCards.json.
 //
 // The mission decks are our picks from simulator tests (some adapted from
-// tournament lists). Win rates: 4,000 simulated games per deck and boss
-// (2,000 per seat) against the boss's list, rounded to whole percent; for
-// "No points" the rate is how often the deck wins 3–0. Rules checks (20
+// tournament lists). Win rates: 1,000 simulated games per deck and boss (500
+// per seat, ±3 points) against the boss's list, rounded to whole percent; for
+// "No points" the rate is how often the deck wins 3–0. They come from
+// `npm run rate-step-up`: tools/deckgym-core/README.md says how to run it and
+// update this file, and results/step-up-c2.json there has every rate. A test
+// checks the rates below against it. Rules checks (20
 // cards, 2 per name, type-only, no ex, no Stadium, 12+ C2 cards), deck codes
 // and costs live in src/utils/stepUpMissions.ts.
 
@@ -349,9 +352,62 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
       'Pom-Pom Oricorio’s Safeguard prevents all damage from attacks by the opponent’s Pokémon ex, and every boss deck leans on ex. Heliolisk’s Electrispark does 40 plus 10 to each of the opponent’s Benched Pokémon; Clemont puts 2 random cards from Heliolisk and Clemont’s Backpack into your hand, and the Backpack adds +20 to Heliolisk’s attacks that turn. Cyrus pulls up a damaged Benched Pokémon, Sabrina switches out the opponent’s Active Pokémon and Giant Cape gives +20 HP.',
   },
   {
+    id: 'no-ex-oricorio-magnezone',
+    name: 'Oricorio & Magnezone',
+    role: 'start',
+    energy: [4],
+    cards: [
+      ['A3-066', 2], ['A2-051', 2], ['A1-098', 2], ['A2-053', 2],
+      ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['A2-150', 2], ['A1-225', 2], ['A2-147', 2], ['PROMO-A-002', 2],
+    ],
+    summary: 'Lightning only, no Pokémon ex, no Stadium; Lightning also hits Lugia ex for Weakness.',
+    strategy:
+      'Pom-Pom Oricorio’s Safeguard prevents all damage from attacks by the opponent’s Pokémon ex, which walls Lugia ex and Piplup ex, while Magneton’s Volt Charge attaches its own Lightning Energy and Magnezone hits for 110 with Thunder Blast. Eiscue is the boss’s only non-ex Pokémon. Cyrus, Sabrina and X Speed control who is Active.',
+  },
+  {
+    id: 'mega-manectric-nostadium',
+    name: 'Mega Manectric ex & Heliolisk (no Stadium)',
+    role: 'start',
+    energy: [4],
+    cards: [
+      ['B4-061', 2], ['B1a-028', 2], ['B2b-027', 2], ['B2b-026', 1],
+      ['B1a-068', 2], ['B1a-066', 2], ['A2b-111', 2], ['A4b-373', 2], ['B1-225', 1], ['A2-150', 1], ['B3b-065', 1], ['A1-225', 1], ['A2-147', 1],
+    ],
+    summary: 'Lightning only, has Pokémon ex, no Stadium: the Mega Manectric ex deck with Giant Cape instead of Training Area. Wins fast for No points.',
+    strategy:
+      'Mega Manectric ex (180 HP) hits for 80 with Lightning Accelerator, plus 30 for each point you have. Heliolisk’s Electrispark does 40 plus 10 to each Benched Pokémon, and Clemont and Clemont’s Backpack find it and add +20 to its attacks. Elegant Cape (+30 HP on a Stage 1) and Giant Cape (+20 HP) keep the attackers up; Cyrus and Sabrina move the opponent’s Pokémon around.',
+  },
+  {
+    id: 'mega-sharpedo-chien-pao',
+    name: 'Mega Sharpedo ex & Chien-Pao ex',
+    role: 'start',
+    energy: [3],
+    cards: [
+      ['B4-034', 2], ['B2a-037', 2], ['B4-035', 2], ['B1-080', 1],
+      ['A2b-111', 2], ['A4b-373', 2], ['B3b-068', 2], ['B1-225', 1], ['A2-150', 1], ['A4-151', 1], ['A2-147', 1], ['A4a-067', 1], ['A2b-070', 1], ['B4-154', 1],
+    ],
+    summary: 'Water only, has Pokémon ex and a Stadium (Soothing Shore): wins fast for No points, and clears the Water task on Alolan Raichu.',
+    strategy:
+      'Mega Sharpedo ex (190 HP) hits for 70 with Turbo Shark and attaches a Water Energy from your Energy Zone to a Benched Water Pokémon, powering up Chien-Pao ex, whose Diving Icicles discards its Water Energy to do 130 to any opposing Pokémon. Wallace evolves Carvanha straight from the deck. Eiscue takes −40 damage while at full HP, Soothing Shore heals 20 from Pokémon with Water Energy at the end of each turn, and Elemental Switch moves Energy from the Bench to the Active Pokémon.',
+  },
+  {
+    id: 'mega-sceptile-genesect',
+    name: 'Mega Sceptile ex & Genesect',
+    role: 'start',
+    energy: [1],
+    cards: [
+      ['B3-005', 2], ['B3-006', 1], ['B3-008', 2], ['C1-013', 2],
+      ['A3-144', 2], ['B1a-067', 1], ['C1-122', 1], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['PROMO-A-002', 1],
+      ['A1-225', 2], ['B3a-071', 1], ['C1-127', 1],
+    ],
+    summary: 'Grass only (has Pokémon ex, no Stadium): for the Grass task on Mega Delphox ex, a type disadvantage.',
+    strategy:
+      'Mega Sceptile ex (210 HP) hits for 130 with Terminating Tail for 2 Grass Energy, discarding one of them and Poisoning the opponent’s Active Pokémon. Get it out fast: Rare Candy evolves Treecko straight into it, Quick-Grow Extract evolves a Grass Pokémon from your deck, and Juliana puts a random Stage 2 Pokémon from your deck into your hand. Genesect (110 HP) holds the Active Spot meanwhile; its Signal Beam does 60 and Confuses the opponent’s Active Pokémon. Full Heal removes Mega Delphox ex’s Burn and Confusion, and Sabrina switches out the opponent’s Active Pokémon.',
+  },
+  {
     id: 'c2-oricorio-magnezone',
     name: 'C2 Oricorio & Magnezone',
-    role: 'start',
+    role: 'mission',
     energy: [4],
     cards: [
       ['A3-066', 2], ['A2-051', 2], ['A1-098', 2], ['A2-053', 2],
@@ -364,7 +420,7 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
   {
     id: 'mega-blaziken-charizard',
     name: 'Mega Blaziken ex & Charizard',
-    role: 'start',
+    role: 'mission',
     energy: [2],
     cards: [
       ['B1-033', 2], ['B1-034', 2], ['B1-036', 2], ['B2b-007', 2], ['B2b-008', 2], ['C1-018', 2],
@@ -377,20 +433,20 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
   {
     id: 'suicune-baxcalibur-greninja',
     name: 'Suicune ex, Baxcalibur & Greninja',
-    role: 'start',
+    role: 'mission',
     energy: [3],
     cards: [
       ['B2a-034', 2], ['B2a-036', 2], ['A4a-020', 2], ['A1-087', 2], ['A1-088', 1], ['A1-089', 2],
       ['A3-144', 2], ['C1-123', 2], ['A2a-072', 1], ['PROMO-A-007', 2], ['PROMO-A-005', 2],
     ],
-    summary: 'Water only (has Pokémon ex, no Stadium): for the Water task on Alolan Raichu and Mega Eelektross ex.',
+    summary: 'Water only (has Pokémon ex, no Stadium): for the Water task on Mega Eelektross ex.',
     strategy:
       'Rare Candy evolves Frigibax straight into Baxcalibur, whose Ice Maker attaches a Water Energy from your Energy Zone to your Active Water Pokémon each turn. Suicune ex’s Crystal Waltz does 20 for each Benched Pokémon on both sides, and it draws a card at the end of your turn while Active. Greninja’s Water Shuriken does 20 to any opposing Pokémon once a turn. Eviolite makes a Basic Pokémon take −20 damage, and Irida heals 40 from each of your Pokémon with Water Energy.',
   },
   {
     id: 'mega-altaria-mega-gardevoir',
     name: 'Mega Altaria ex & Mega Gardevoir ex',
-    role: 'start',
+    role: 'mission',
     energy: [5],
     cards: [
       ['B1-109', 2], ['B1-102', 2], ['A1-130', 2], ['A1-131', 2], ['B2-066', 2], ['C2-048', 2], ['C2-049', 2],
@@ -414,19 +470,6 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
       'Mega Manectric ex (180 HP) hits for 80 with Lightning Accelerator, plus 30 for each point you have. Heliolisk’s Electrispark does 40 plus 10 to each Benched Pokémon, and Clemont and Clemont’s Backpack find it and add +20 to its attacks. Training Area gives attacks by Stage 1 Pokémon +10 against the Active Pokémon (the opponent’s too), and both attackers here are Stage 1. Elegant Cape gives a Stage 1 Pokémon +30 HP.',
   },
   {
-    id: 'mega-manectric-nostadium',
-    name: 'Mega Manectric ex & Heliolisk (no Stadium)',
-    role: 'mission',
-    energy: [4],
-    cards: [
-      ['B4-061', 2], ['B1a-028', 2], ['B2b-027', 2], ['B2b-026', 1],
-      ['B1a-068', 2], ['B1a-066', 2], ['A2b-111', 2], ['A4b-373', 2], ['B1-225', 1], ['A2-150', 1], ['B3b-065', 1], ['A1-225', 1], ['A2-147', 1],
-    ],
-    summary: 'Lightning only, has Pokémon ex, no Stadium: the Mega Manectric ex deck with Giant Cape instead of Training Area.',
-    strategy:
-      'Mega Manectric ex (180 HP) hits for 80 with Lightning Accelerator, plus 30 for each point you have. Heliolisk’s Electrispark does 40 plus 10 to each Benched Pokémon, and Clemont and Clemont’s Backpack find it and add +20 to its attacks. Elegant Cape (+30 HP on a Stage 1) and Giant Cape (+20 HP) keep the attackers up; Cyrus and Sabrina move the opponent’s Pokémon around.',
-  },
-  {
     id: 'heliolisk-manectric',
     name: 'Heliolisk & Manectric',
     role: 'mission',
@@ -438,19 +481,6 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
     summary: 'Lightning only, no Pokémon ex, no Stadium.',
     strategy:
       'Heliolisk’s Electrispark does 40 plus 10 to each of the opponent’s Benched Pokémon, and Clemont and Clemont’s Backpack find it and add +20 to its attacks. Manectric’s Flash does 40, and during the opponent’s next turn the Defending Pokémon has to flip a coin to attack: on tails the attack doesn’t happen. Cyrus pulls up a damaged Benched Pokémon and Sabrina switches out the opponent’s Active Pokémon.',
-  },
-  {
-    id: 'no-ex-oricorio-magnezone',
-    name: 'Oricorio & Magnezone',
-    role: 'mission',
-    energy: [4],
-    cards: [
-      ['A3-066', 2], ['A2-051', 2], ['A1-098', 2], ['A2-053', 2],
-      ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['A2-150', 2], ['A1-225', 2], ['A2-147', 2], ['PROMO-A-002', 2],
-    ],
-    summary: 'Lightning only, no Pokémon ex, no Stadium; Lightning also hits Lugia ex for Weakness.',
-    strategy:
-      'Pom-Pom Oricorio’s Safeguard prevents all damage from attacks by the opponent’s Pokémon ex, which walls Lugia ex and Piplup ex, while Magneton’s Volt Charge attaches its own Lightning Energy and Magnezone hits for 110 with Thunder Blast. Eiscue is the boss’s only non-ex Pokémon. Cyrus, Sabrina and X Speed control who is Active.',
   },
   {
     id: 'mega-altaria-12-c2',
@@ -465,33 +495,6 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
     strategy:
       'Mega Altaria ex (190 HP, from Swablu) does 40 plus 30 for each of your Benched Pokémon with Mega Harmony, so fill the Bench. Togekiss’s Cheering Tailwind gives your Basic Pokémon’s attacks +30 against the Active Pokémon, Hoopa’s Devilish Hands does 20 damage 6 times to random opposing Pokémon, and Polteageist does 40 for each Trainer in the opponent’s hand. Swablu’s Sing makes the opponent’s Active Pokémon Asleep.',
   },
-  {
-    id: 'mega-sharpedo-chien-pao',
-    name: 'Mega Sharpedo ex & Chien-Pao ex',
-    role: 'mission',
-    energy: [3],
-    cards: [
-      ['B4-034', 2], ['B2a-037', 2], ['B4-035', 2], ['B1-080', 1],
-      ['A2b-111', 2], ['A4b-373', 2], ['B3b-068', 2], ['B1-225', 1], ['A2-150', 1], ['A4-151', 1], ['A2-147', 1], ['A4a-067', 1], ['A2b-070', 1], ['B4-154', 1],
-    ],
-    summary: 'Water only, has Pokémon ex and a Stadium (Soothing Shore): built to win fast for No points.',
-    strategy:
-      'Mega Sharpedo ex (190 HP) hits for 70 with Turbo Shark and attaches a Water Energy from your Energy Zone to a Benched Water Pokémon, powering up Chien-Pao ex, whose Diving Icicles discards its Water Energy to do 130 to any opposing Pokémon. Wallace evolves Carvanha straight from the deck. Eiscue takes −40 damage while at full HP, Soothing Shore heals 20 from Pokémon with Water Energy at the end of each turn, and Elemental Switch moves Energy from the Bench to the Active Pokémon.',
-  },
-  {
-    id: 'mega-sceptile-genesect',
-    name: 'Mega Sceptile ex & Genesect',
-    role: 'mission',
-    energy: [1],
-    cards: [
-      ['B3-005', 2], ['B3-006', 1], ['B3-008', 2], ['C1-013', 2],
-      ['A3-144', 2], ['B1a-067', 1], ['C1-122', 1], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['PROMO-A-002', 1],
-      ['A1-225', 2], ['B3a-071', 1], ['C1-127', 1],
-    ],
-    summary: 'Grass only (has Pokémon ex, no Stadium): for the Grass task on Mega Delphox ex, a type disadvantage.',
-    strategy:
-      'Mega Sceptile ex (210 HP) hits for 130 with Terminating Tail for 2 Grass Energy, discarding one of them and Poisoning the opponent’s Active Pokémon. Get it out fast: Rare Candy evolves Treecko straight into it, Quick-Grow Extract evolves a Grass Pokémon from your deck, and Juliana puts a random Stage 2 Pokémon from your deck into your hand. Genesect (110 HP) holds the Active Spot meanwhile; its Signal Beam does 60 and Confuses the opponent’s Active Pokémon. Full Heal removes Mega Delphox ex’s Burn and Confusion, and Sabrina switches out the opponent’s Active Pokémon.',
-  },
 ]
 
 // ---------------------------------------------------------------------------
@@ -503,53 +506,57 @@ export interface MissionPick {
   rate: number
 }
 
-/** The best deck we found for each of the 30 missions (by battle id, then task). */
+/**
+ * The best deck we found for each of the 30 missions (by battle id, then task).
+ * Where the simulator can't tell the top decks apart, we picked one that was
+ * here before, is in the starting path or clears more of that boss's missions.
+ */
 export const BEST_DECKS: Record<string, Record<TaskKind, MissionPick>> = {
   'mega-delphox-ex': {
-    typeOnly: { deck: 'mega-sceptile-genesect', rate: 69 },
-    noEx: { deck: 'oricorio-heliolisk', rate: 83 },
-    noStadium: { deck: 'oricorio-heliolisk', rate: 83 },
-    c2Cards: { deck: 'mega-altaria-12-c2', rate: 49 },
-    noPoints: { deck: 'mega-sharpedo-chien-pao', rate: 52 },
+    typeOnly: { deck: 'mega-sceptile-genesect', rate: 64 },
+    noEx: { deck: 'oricorio-heliolisk', rate: 85 },
+    noStadium: { deck: 'oricorio-heliolisk', rate: 85 },
+    c2Cards: { deck: 'mega-altaria-12-c2', rate: 42 },
+    noPoints: { deck: 'mega-sharpedo-chien-pao', rate: 71 },
   },
   'mega-starmie-ex': {
-    typeOnly: { deck: 'mega-blaziken-charizard', rate: 72 },
-    noEx: { deck: 'oricorio-heliolisk', rate: 92 },
-    noStadium: { deck: 'oricorio-heliolisk', rate: 92 },
-    c2Cards: { deck: 'c2-oricorio-magnezone', rate: 71 },
-    noPoints: { deck: 'mega-manectric-heliolisk-v1', rate: 53 },
+    typeOnly: { deck: 'mega-blaziken-charizard', rate: 54 },
+    noEx: { deck: 'no-ex-oricorio-magnezone', rate: 84 },
+    noStadium: { deck: 'no-ex-oricorio-magnezone', rate: 84 },
+    c2Cards: { deck: 'c2-oricorio-magnezone', rate: 47 },
+    noPoints: { deck: 'no-ex-oricorio-magnezone', rate: 51 },
   },
   'alolan-raichu': {
-    typeOnly: { deck: 'suicune-baxcalibur-greninja', rate: 73 },
-    noEx: { deck: 'heliolisk-manectric', rate: 89 },
-    noStadium: { deck: 'mega-manectric-nostadium', rate: 94 },
-    c2Cards: { deck: 'mega-altaria-12-c2', rate: 64 },
-    noPoints: { deck: 'mega-manectric-heliolisk-v1', rate: 65 },
+    typeOnly: { deck: 'mega-sharpedo-chien-pao', rate: 79 },
+    noEx: { deck: 'heliolisk-manectric', rate: 95 },
+    noStadium: { deck: 'mega-manectric-nostadium', rate: 93 },
+    c2Cards: { deck: 'mega-altaria-12-c2', rate: 51 },
+    noPoints: { deck: 'mega-manectric-nostadium', rate: 77 },
   },
   'mega-eelektross-ex': {
-    typeOnly: { deck: 'suicune-baxcalibur-greninja', rate: 48 },
-    noEx: { deck: 'oricorio-heliolisk', rate: 85 },
-    noStadium: { deck: 'mega-manectric-nostadium', rate: 90 },
-    c2Cards: { deck: 'mega-altaria-12-c2', rate: 50 },
-    noPoints: { deck: 'mega-manectric-heliolisk-v1', rate: 66 },
+    typeOnly: { deck: 'suicune-baxcalibur-greninja', rate: 53 },
+    noEx: { deck: 'oricorio-heliolisk', rate: 86 },
+    noStadium: { deck: 'mega-manectric-nostadium', rate: 86 },
+    c2Cards: { deck: 'c2-oricorio-magnezone', rate: 36 },
+    noPoints: { deck: 'mega-manectric-nostadium', rate: 73 },
   },
   'galarian-perrserker-ex': {
-    typeOnly: { deck: 'mega-altaria-mega-gardevoir', rate: 69 },
-    noEx: { deck: 'heliolisk-manectric', rate: 84 },
-    noStadium: { deck: 'mega-manectric-nostadium', rate: 85 },
-    c2Cards: { deck: 'mega-altaria-12-c2', rate: 44 },
-    noPoints: { deck: 'mega-sharpedo-chien-pao', rate: 46 },
+    typeOnly: { deck: 'mega-altaria-mega-gardevoir', rate: 53 },
+    noEx: { deck: 'heliolisk-manectric', rate: 82 },
+    noStadium: { deck: 'heliolisk-manectric', rate: 82 },
+    c2Cards: { deck: 'mega-altaria-12-c2', rate: 45 },
+    noPoints: { deck: 'mega-sharpedo-chien-pao', rate: 52 },
   },
   'lugia-ex': {
-    typeOnly: { deck: 'mega-blaziken-charizard', rate: 63 },
-    noEx: { deck: 'no-ex-oricorio-magnezone', rate: 93 },
-    noStadium: { deck: 'no-ex-oricorio-magnezone', rate: 93 },
-    c2Cards: { deck: 'c2-oricorio-magnezone', rate: 83 },
-    noPoints: { deck: 'no-ex-oricorio-magnezone', rate: 45 },
+    typeOnly: { deck: 'mega-blaziken-charizard', rate: 52 },
+    noEx: { deck: 'no-ex-oricorio-magnezone', rate: 68 },
+    noStadium: { deck: 'no-ex-oricorio-magnezone', rate: 68 },
+    c2Cards: { deck: 'c2-oricorio-magnezone', rate: 40 },
+    noPoints: { deck: 'mega-manectric-heliolisk-v1', rate: 27 },
   },
 }
 
-/** Missions a starting step aims at, with that deck's own simulated win rate. */
+/** Missions a starting step aims at, with that deck's own simulated rate (3–0 wins for "No points"). */
 export interface StartTarget {
   battle: string
   kind: TaskKind
@@ -566,40 +573,40 @@ export interface StartStep {
 const both = (battle: string, rate: number): StartTarget[] =>
   [{ battle, kind: 'noEx', rate }, { battle, kind: 'noStadium', rate }]
 
-/** Win rate a starting-path mission needs (with the best deck we found). */
+/** Rate a starting-path mission needs (with the best deck we found). */
 export const START_MIN_RATE = 60
 
 /**
- * The starting path: 5 decks in this order clear the 18 missions where the
- * best deck we found wins at least 60% of simulated games.
+ * The starting path: 5 decks in this order clear all 17 missions that the best
+ * deck we found clears in at least 60% of simulated games.
  */
 export const START_STEPS: readonly StartStep[] = [
   {
     step: 1,
     deck: 'oricorio-heliolisk',
     targets: [
-      ...both('mega-delphox-ex', 83), ...both('mega-starmie-ex', 92), ...both('alolan-raichu', 82),
-      ...both('mega-eelektross-ex', 85), ...both('galarian-perrserker-ex', 74), ...both('lugia-ex', 91),
+      ...both('mega-delphox-ex', 85), ...both('mega-starmie-ex', 75), ...both('alolan-raichu', 91),
+      ...both('mega-eelektross-ex', 86), ...both('galarian-perrserker-ex', 82),
     ],
   },
   {
     step: 2,
-    deck: 'c2-oricorio-magnezone',
-    targets: [{ battle: 'mega-starmie-ex', kind: 'c2Cards', rate: 71 }, { battle: 'lugia-ex', kind: 'c2Cards', rate: 83 }],
+    deck: 'no-ex-oricorio-magnezone',
+    targets: both('lugia-ex', 68),
   },
   {
     step: 3,
-    deck: 'mega-blaziken-charizard',
-    targets: [{ battle: 'mega-starmie-ex', kind: 'typeOnly', rate: 72 }, { battle: 'lugia-ex', kind: 'typeOnly', rate: 63 }],
+    deck: 'mega-manectric-nostadium',
+    targets: [{ battle: 'alolan-raichu', kind: 'noPoints', rate: 77 }, { battle: 'mega-eelektross-ex', kind: 'noPoints', rate: 73 }],
   },
   {
     step: 4,
-    deck: 'suicune-baxcalibur-greninja',
-    targets: [{ battle: 'alolan-raichu', kind: 'typeOnly', rate: 73 }],
+    deck: 'mega-sharpedo-chien-pao',
+    targets: [{ battle: 'alolan-raichu', kind: 'typeOnly', rate: 79 }, { battle: 'mega-delphox-ex', kind: 'noPoints', rate: 71 }],
   },
   {
     step: 5,
-    deck: 'mega-altaria-mega-gardevoir',
-    targets: [{ battle: 'galarian-perrserker-ex', kind: 'typeOnly', rate: 69 }],
+    deck: 'mega-sceptile-genesect',
+    targets: [{ battle: 'mega-delphox-ex', kind: 'typeOnly', rate: 64 }],
   },
 ]

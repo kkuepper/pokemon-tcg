@@ -1,0 +1,751 @@
+{
+  "date": "2026-12-22",
+  "image": "step-up-simulator:48578e3623fc",
+  "player": "s:reply=1",
+  "bossPlayer": "s:reply=1",
+  "seed": 1,
+  "bossPrintings": {
+    "Oricorio": "A3 066",
+    "Pawmi": "C1 048",
+    "Pawmot": "C1 050",
+    "Magearna": "A3 123"
+  },
+  "picks": {
+    "mega-delphox-ex": {
+      "typeOnly": {
+        "deck": "mega-sceptile-genesect",
+        "rate": 64
+      },
+      "noEx": {
+        "deck": "oricorio-heliolisk",
+        "rate": 85
+      },
+      "noStadium": {
+        "deck": "oricorio-heliolisk",
+        "rate": 85
+      },
+      "c2Cards": {
+        "deck": "mega-altaria-12-c2",
+        "rate": 42
+      },
+      "noPoints": {
+        "deck": "mega-sharpedo-chien-pao",
+        "rate": 71
+      }
+    },
+    "mega-starmie-ex": {
+      "typeOnly": {
+        "deck": "mega-blaziken-charizard",
+        "rate": 54
+      },
+      "noEx": {
+        "deck": "no-ex-oricorio-magnezone",
+        "rate": 84
+      },
+      "noStadium": {
+        "deck": "no-ex-oricorio-magnezone",
+        "rate": 84
+      },
+      "c2Cards": {
+        "deck": "c2-oricorio-magnezone",
+        "rate": 47
+      },
+      "noPoints": {
+        "deck": "no-ex-oricorio-magnezone",
+        "rate": 51
+      }
+    },
+    "alolan-raichu": {
+      "typeOnly": {
+        "deck": "suicune-baxcalibur-greninja",
+        "rate": 78
+      },
+      "noEx": {
+        "deck": "heliolisk-manectric",
+        "rate": 95
+      },
+      "noStadium": {
+        "deck": "mega-manectric-nostadium",
+        "rate": 93
+      },
+      "c2Cards": {
+        "deck": "mega-altaria-12-c2",
+        "rate": 51
+      },
+      "noPoints": {
+        "deck": "mega-manectric-heliolisk-v1",
+        "rate": 75
+      }
+    },
+    "mega-eelektross-ex": {
+      "typeOnly": {
+        "deck": "suicune-baxcalibur-greninja",
+        "rate": 53
+      },
+      "noEx": {
+        "deck": "oricorio-heliolisk",
+        "rate": 86
+      },
+      "noStadium": {
+        "deck": "mega-manectric-nostadium",
+        "rate": 86
+      },
+      "c2Cards": {
+        "deck": "c2-oricorio-magnezone",
+        "rate": 36
+      },
+      "noPoints": {
+        "deck": "mega-manectric-heliolisk-v1",
+        "rate": 72
+      }
+    },
+    "galarian-perrserker-ex": {
+      "typeOnly": {
+        "deck": "mega-altaria-mega-gardevoir",
+        "rate": 53
+      },
+      "noEx": {
+        "deck": "heliolisk-manectric",
+        "rate": 82
+      },
+      "noStadium": {
+        "deck": "mega-manectric-nostadium",
+        "rate": 81
+      },
+      "c2Cards": {
+        "deck": "mega-altaria-12-c2",
+        "rate": 45
+      },
+      "noPoints": {
+        "deck": "mega-sharpedo-chien-pao",
+        "rate": 52
+      }
+    },
+    "lugia-ex": {
+      "typeOnly": {
+        "deck": "mega-blaziken-charizard",
+        "rate": 52
+      },
+      "noEx": {
+        "deck": "no-ex-oricorio-magnezone",
+        "rate": 68
+      },
+      "noStadium": {
+        "deck": "no-ex-oricorio-magnezone",
+        "rate": 68
+      },
+      "c2Cards": {
+        "deck": "c2-oricorio-magnezone",
+        "rate": 40
+      },
+      "noPoints": {
+        "deck": "mega-manectric-heliolisk-v1",
+        "rate": 27
+      }
+    }
+  },
+  "rates": {
+    "c2-oricorio-magnezone:alolan-raichu": {
+      "games": 1000,
+      "win": 36,
+      "shutout": 17.4
+    },
+    "c2-oricorio-magnezone:lugia-ex": {
+      "games": 1000,
+      "win": 39.8,
+      "shutout": 4
+    },
+    "c2-oricorio-magnezone:mega-delphox-ex": {
+      "games": 1000,
+      "win": 41.8,
+      "shutout": 10.9
+    },
+    "c2-oricorio-magnezone:mega-eelektross-ex": {
+      "games": 1000,
+      "win": 35.8,
+      "shutout": 9.8
+    },
+    "c2-oricorio-magnezone:mega-starmie-ex": {
+      "games": 1000,
+      "win": 47,
+      "shutout": 19.6
+    },
+    "heliolisk-manectric:alolan-raichu": {
+      "games": 1000,
+      "win": 94.9,
+      "shutout": 69
+    },
+    "heliolisk-manectric:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 81.7,
+      "shutout": 34.6
+    },
+    "heliolisk-manectric:mega-eelektross-ex": {
+      "games": 1000,
+      "win": 82,
+      "shutout": 62
+    },
+    "mega-altaria-12-c2:alolan-raichu": {
+      "games": 1000,
+      "win": 50.9,
+      "shutout": 19.6
+    },
+    "mega-altaria-12-c2:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 44.5,
+      "shutout": 4.6
+    },
+    "mega-altaria-12-c2:lugia-ex": {
+      "games": 1000,
+      "win": 30.8,
+      "shutout": 6.7
+    },
+    "mega-altaria-12-c2:mega-delphox-ex": {
+      "games": 1000,
+      "win": 42.3,
+      "shutout": 11.8
+    },
+    "mega-altaria-12-c2:mega-eelektross-ex": {
+      "games": 1000,
+      "win": 30.4,
+      "shutout": 16.7
+    },
+    "mega-altaria-mega-gardevoir:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 53,
+      "shutout": 21.3
+    },
+    "mega-blaziken-charizard:alolan-raichu": {
+      "games": 1000,
+      "win": 85.4,
+      "shutout": 54.1
+    },
+    "mega-blaziken-charizard:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 83.9,
+      "shutout": 42.8
+    },
+    "mega-blaziken-charizard:lugia-ex": {
+      "games": 1000,
+      "win": 51.9,
+      "shutout": 26.1
+    },
+    "mega-blaziken-charizard:mega-eelektross-ex": {
+      "games": 1000,
+      "win": 77.2,
+      "shutout": 55.9
+    },
+    "mega-blaziken-charizard:mega-starmie-ex": {
+      "games": 1000,
+      "win": 54.3,
+      "shutout": 26.4
+    },
+    "mega-manectric-heliolisk-v1:alolan-raichu": {
+      "games": 1000,
+      "win": 93.1,
+      "shutout": 74.5
+    },
+    "mega-manectric-heliolisk-v1:lugia-ex": {
+      "games": 1000,
+      "win": 59.7,
+      "shutout": 27
+    },
+    "mega-manectric-heliolisk-v1:mega-eelektross-ex": {
+      "games": 1000,
+      "win": 86.2,
+      "shutout": 71.9
+    },
+    "mega-manectric-heliolisk-v1:mega-starmie-ex": {
+      "games": 1000,
+      "win": 76.5,
+      "shutout": 46.5
+    },
+    "mega-manectric-nostadium:alolan-raichu": {
+      "games": 1000,
+      "win": 93.1,
+      "shutout": 77.1
+    },
+    "mega-manectric-nostadium:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 80.7,
+      "shutout": 39.2
+    },
+    "mega-manectric-nostadium:lugia-ex": {
+      "games": 1000,
+      "win": 56.5,
+      "shutout": 24.9
+    },
+    "mega-manectric-nostadium:mega-eelektross-ex": {
+      "games": 1000,
+      "win": 85.8,
+      "shutout": 72.9
+    },
+    "mega-manectric-nostadium:mega-starmie-ex": {
+      "games": 1000,
+      "win": 78.1,
+      "shutout": 46
+    },
+    "mega-sceptile-genesect:mega-delphox-ex": {
+      "games": 1000,
+      "win": 64.4,
+      "shutout": 23
+    },
+    "mega-sceptile-genesect:mega-starmie-ex": {
+      "games": 1000,
+      "win": 73.6,
+      "shutout": 24.8
+    },
+    "mega-sharpedo-chien-pao:alolan-raichu": {
+      "games": 1000,
+      "win": 79.4,
+      "shutout": 39.1
+    },
+    "mega-sharpedo-chien-pao:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 87.5,
+      "shutout": 51.6
+    },
+    "mega-sharpedo-chien-pao:mega-delphox-ex": {
+      "games": 1000,
+      "win": 87.8,
+      "shutout": 71.1
+    },
+    "mega-sharpedo-chien-pao:mega-starmie-ex": {
+      "games": 1000,
+      "win": 69.9,
+      "shutout": 45.8
+    },
+    "no-ex-oricorio-magnezone:lugia-ex": {
+      "games": 1000,
+      "win": 68.1,
+      "shutout": 16.3
+    },
+    "no-ex-oricorio-magnezone:mega-delphox-ex": {
+      "games": 1000,
+      "win": 81.6,
+      "shutout": 35.7
+    },
+    "no-ex-oricorio-magnezone:mega-starmie-ex": {
+      "games": 1000,
+      "win": 84,
+      "shutout": 51.3
+    },
+    "oricorio-heliolisk:alolan-raichu": {
+      "games": 1000,
+      "win": 91.4,
+      "shutout": 58.6
+    },
+    "oricorio-heliolisk:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 81.8,
+      "shutout": 28.4
+    },
+    "oricorio-heliolisk:lugia-ex": {
+      "games": 1000,
+      "win": 51.7,
+      "shutout": 15.2
+    },
+    "oricorio-heliolisk:mega-delphox-ex": {
+      "games": 1000,
+      "win": 85.2,
+      "shutout": 29.6
+    },
+    "oricorio-heliolisk:mega-eelektross-ex": {
+      "games": 1000,
+      "win": 85.6,
+      "shutout": 55.1
+    },
+    "oricorio-heliolisk:mega-starmie-ex": {
+      "games": 1000,
+      "win": 75,
+      "shutout": 37.8
+    },
+    "suicune-baxcalibur-greninja:alolan-raichu": {
+      "games": 1000,
+      "win": 78.1,
+      "shutout": 42.9
+    },
+    "suicune-baxcalibur-greninja:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 81.3,
+      "shutout": 49.1
+    },
+    "suicune-baxcalibur-greninja:lugia-ex": {
+      "games": 1000,
+      "win": 70.9,
+      "shutout": 16.3
+    },
+    "suicune-baxcalibur-greninja:mega-delphox-ex": {
+      "games": 1000,
+      "win": 81.3,
+      "shutout": 51.6
+    },
+    "suicune-baxcalibur-greninja:mega-eelektross-ex": {
+      "games": 1000,
+      "win": 52.9,
+      "shutout": 30
+    }
+  },
+  "screening": {
+    "c2-oricorio-magnezone:alolan-raichu": {
+      "games": 200,
+      "win": 40.5,
+      "shutout": 19
+    },
+    "c2-oricorio-magnezone:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 27.5,
+      "shutout": 5
+    },
+    "c2-oricorio-magnezone:lugia-ex": {
+      "games": 200,
+      "win": 44.5,
+      "shutout": 4
+    },
+    "c2-oricorio-magnezone:mega-delphox-ex": {
+      "games": 200,
+      "win": 42,
+      "shutout": 11.5
+    },
+    "c2-oricorio-magnezone:mega-eelektross-ex": {
+      "games": 200,
+      "win": 37,
+      "shutout": 12.5
+    },
+    "c2-oricorio-magnezone:mega-starmie-ex": {
+      "games": 200,
+      "win": 48.5,
+      "shutout": 21.5
+    },
+    "heliolisk-manectric:alolan-raichu": {
+      "games": 200,
+      "win": 92,
+      "shutout": 68.5
+    },
+    "heliolisk-manectric:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 84,
+      "shutout": 29
+    },
+    "heliolisk-manectric:lugia-ex": {
+      "games": 200,
+      "win": 33.5,
+      "shutout": 8
+    },
+    "heliolisk-manectric:mega-delphox-ex": {
+      "games": 200,
+      "win": 36.5,
+      "shutout": 6.5
+    },
+    "heliolisk-manectric:mega-eelektross-ex": {
+      "games": 200,
+      "win": 83.5,
+      "shutout": 59
+    },
+    "heliolisk-manectric:mega-starmie-ex": {
+      "games": 200,
+      "win": 57,
+      "shutout": 26
+    },
+    "mega-altaria-12-c2:alolan-raichu": {
+      "games": 200,
+      "win": 50.5,
+      "shutout": 17
+    },
+    "mega-altaria-12-c2:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 49.5,
+      "shutout": 4.5
+    },
+    "mega-altaria-12-c2:lugia-ex": {
+      "games": 200,
+      "win": 34.5,
+      "shutout": 6.5
+    },
+    "mega-altaria-12-c2:mega-delphox-ex": {
+      "games": 200,
+      "win": 43.5,
+      "shutout": 12
+    },
+    "mega-altaria-12-c2:mega-eelektross-ex": {
+      "games": 200,
+      "win": 27.5,
+      "shutout": 15.5
+    },
+    "mega-altaria-12-c2:mega-starmie-ex": {
+      "games": 200,
+      "win": 22.5,
+      "shutout": 9
+    },
+    "mega-altaria-mega-gardevoir:alolan-raichu": {
+      "games": 200,
+      "win": 32.5,
+      "shutout": 11
+    },
+    "mega-altaria-mega-gardevoir:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 51,
+      "shutout": 22.5
+    },
+    "mega-altaria-mega-gardevoir:lugia-ex": {
+      "games": 200,
+      "win": 17,
+      "shutout": 3
+    },
+    "mega-altaria-mega-gardevoir:mega-delphox-ex": {
+      "games": 200,
+      "win": 34,
+      "shutout": 14.5
+    },
+    "mega-altaria-mega-gardevoir:mega-eelektross-ex": {
+      "games": 200,
+      "win": 34,
+      "shutout": 13.5
+    },
+    "mega-altaria-mega-gardevoir:mega-starmie-ex": {
+      "games": 200,
+      "win": 21,
+      "shutout": 5
+    },
+    "mega-blaziken-charizard:alolan-raichu": {
+      "games": 200,
+      "win": 87.5,
+      "shutout": 52.5
+    },
+    "mega-blaziken-charizard:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 85,
+      "shutout": 50.5
+    },
+    "mega-blaziken-charizard:lugia-ex": {
+      "games": 200,
+      "win": 57,
+      "shutout": 24.5
+    },
+    "mega-blaziken-charizard:mega-delphox-ex": {
+      "games": 200,
+      "win": 60.5,
+      "shutout": 27.5
+    },
+    "mega-blaziken-charizard:mega-eelektross-ex": {
+      "games": 200,
+      "win": 76,
+      "shutout": 53
+    },
+    "mega-blaziken-charizard:mega-starmie-ex": {
+      "games": 200,
+      "win": 48.5,
+      "shutout": 24
+    },
+    "mega-manectric-heliolisk-v1:alolan-raichu": {
+      "games": 200,
+      "win": 97,
+      "shutout": 79.5
+    },
+    "mega-manectric-heliolisk-v1:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 84.5,
+      "shutout": 43
+    },
+    "mega-manectric-heliolisk-v1:lugia-ex": {
+      "games": 200,
+      "win": 63,
+      "shutout": 26.5
+    },
+    "mega-manectric-heliolisk-v1:mega-delphox-ex": {
+      "games": 200,
+      "win": 60,
+      "shutout": 24
+    },
+    "mega-manectric-heliolisk-v1:mega-eelektross-ex": {
+      "games": 200,
+      "win": 85.5,
+      "shutout": 67.5
+    },
+    "mega-manectric-heliolisk-v1:mega-starmie-ex": {
+      "games": 200,
+      "win": 76.5,
+      "shutout": 51.5
+    },
+    "mega-manectric-nostadium:alolan-raichu": {
+      "games": 200,
+      "win": 96.5,
+      "shutout": 78.5
+    },
+    "mega-manectric-nostadium:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 80.5,
+      "shutout": 41.5
+    },
+    "mega-manectric-nostadium:lugia-ex": {
+      "games": 200,
+      "win": 59.5,
+      "shutout": 20.5
+    },
+    "mega-manectric-nostadium:mega-delphox-ex": {
+      "games": 200,
+      "win": 56.5,
+      "shutout": 24.5
+    },
+    "mega-manectric-nostadium:mega-eelektross-ex": {
+      "games": 200,
+      "win": 82,
+      "shutout": 69.5
+    },
+    "mega-manectric-nostadium:mega-starmie-ex": {
+      "games": 200,
+      "win": 73.5,
+      "shutout": 49.5
+    },
+    "mega-sceptile-genesect:alolan-raichu": {
+      "games": 200,
+      "win": 52.5,
+      "shutout": 12
+    },
+    "mega-sceptile-genesect:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 56,
+      "shutout": 6.5
+    },
+    "mega-sceptile-genesect:lugia-ex": {
+      "games": 200,
+      "win": 34.5,
+      "shutout": 13.5
+    },
+    "mega-sceptile-genesect:mega-delphox-ex": {
+      "games": 200,
+      "win": 57.5,
+      "shutout": 21
+    },
+    "mega-sceptile-genesect:mega-eelektross-ex": {
+      "games": 200,
+      "win": 27.5,
+      "shutout": 11
+    },
+    "mega-sceptile-genesect:mega-starmie-ex": {
+      "games": 200,
+      "win": 74.5,
+      "shutout": 21
+    },
+    "mega-sharpedo-chien-pao:alolan-raichu": {
+      "games": 200,
+      "win": 78.5,
+      "shutout": 40
+    },
+    "mega-sharpedo-chien-pao:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 86.5,
+      "shutout": 58.5
+    },
+    "mega-sharpedo-chien-pao:lugia-ex": {
+      "games": 200,
+      "win": 32.5,
+      "shutout": 9.5
+    },
+    "mega-sharpedo-chien-pao:mega-delphox-ex": {
+      "games": 200,
+      "win": 86,
+      "shutout": 68.5
+    },
+    "mega-sharpedo-chien-pao:mega-eelektross-ex": {
+      "games": 200,
+      "win": 37,
+      "shutout": 15.5
+    },
+    "mega-sharpedo-chien-pao:mega-starmie-ex": {
+      "games": 200,
+      "win": 69,
+      "shutout": 45.5
+    },
+    "no-ex-oricorio-magnezone:alolan-raichu": {
+      "games": 200,
+      "win": 60,
+      "shutout": 28
+    },
+    "no-ex-oricorio-magnezone:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 56,
+      "shutout": 14.5
+    },
+    "no-ex-oricorio-magnezone:lugia-ex": {
+      "games": 200,
+      "win": 68,
+      "shutout": 16
+    },
+    "no-ex-oricorio-magnezone:mega-delphox-ex": {
+      "games": 200,
+      "win": 77,
+      "shutout": 36
+    },
+    "no-ex-oricorio-magnezone:mega-eelektross-ex": {
+      "games": 200,
+      "win": 53.5,
+      "shutout": 17
+    },
+    "no-ex-oricorio-magnezone:mega-starmie-ex": {
+      "games": 200,
+      "win": 81.5,
+      "shutout": 43
+    },
+    "oricorio-heliolisk:alolan-raichu": {
+      "games": 200,
+      "win": 94,
+      "shutout": 65
+    },
+    "oricorio-heliolisk:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 82,
+      "shutout": 26
+    },
+    "oricorio-heliolisk:lugia-ex": {
+      "games": 200,
+      "win": 56,
+      "shutout": 18.5
+    },
+    "oricorio-heliolisk:mega-delphox-ex": {
+      "games": 200,
+      "win": 85,
+      "shutout": 28
+    },
+    "oricorio-heliolisk:mega-eelektross-ex": {
+      "games": 200,
+      "win": 82.5,
+      "shutout": 51
+    },
+    "oricorio-heliolisk:mega-starmie-ex": {
+      "games": 200,
+      "win": 75,
+      "shutout": 35.5
+    },
+    "suicune-baxcalibur-greninja:alolan-raichu": {
+      "games": 200,
+      "win": 74,
+      "shutout": 45
+    },
+    "suicune-baxcalibur-greninja:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 85,
+      "shutout": 53.5
+    },
+    "suicune-baxcalibur-greninja:lugia-ex": {
+      "games": 200,
+      "win": 69.5,
+      "shutout": 16
+    },
+    "suicune-baxcalibur-greninja:mega-delphox-ex": {
+      "games": 200,
+      "win": 79.5,
+      "shutout": 54
+    },
+    "suicune-baxcalibur-greninja:mega-eelektross-ex": {
+      "games": 200,
+      "win": 55.5,
+      "shutout": 33
+    },
+    "suicune-baxcalibur-greninja:mega-starmie-ex": {
+      "games": 200,
+      "win": 51.5,
+      "shutout": 28
+    }
+  }
+}

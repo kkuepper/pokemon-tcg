@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // /step-up-missions: Legend of the Silver Ocean (C2) Step-Up Battle helper,
-// built around two use cases: "Just starting" (5 decks in order for the 18
-// missions with a ≥60% simulated win rate) and "Stuck on a mission?" (the
+// built around two use cases: "Just starting" (5 decks in order for the 17
+// missions with a ≥60% simulated rate) and "Stuck on a mission?" (the
 // best deck we found for any of the 30 missions). Plus a saved 30-task
 // checklist and every battle's opponent list. Data:
 // src/data/stepUpMissions.ts; rules, deck codes, costs and the path logic:
@@ -350,7 +350,7 @@ const BTN = 'inline-flex items-center justify-center rounded-lg min-h-11 px-3 te
       <section id="just-starting" class="scroll-mt-4 bg-white rounded-xl border border-gray-200 p-4 shadow-sm" aria-labelledby="start-title">
         <h2 id="start-title" class="text-lg font-semibold text-gray-900">Just starting: clear missions fast</h2>
         <p class="text-sm text-gray-600 mt-0.5">
-          These {{ START_STEPS.length }} decks, in this order, clear {{ START_TARGETS }} missions, each with a deck that wins at
+          These {{ START_STEPS.length }} decks, in this order, clear {{ START_TARGETS }} missions, each with a deck that clears it in at
           least {{ START_MIN_RATE }}% of simulated games.
         </p>
         <ol class="mt-3 space-y-3">
@@ -417,8 +417,9 @@ const BTN = 'inline-flex items-center justify-center rounded-lg min-h-11 px-3 te
         <h2 id="stuck-title" class="text-lg font-semibold text-gray-900">Stuck on a mission?</h2>
         <p class="text-sm text-gray-600 mt-0.5">Pick the boss and the task to see the best deck we found for exactly that mission, then mark it as done once you’ve cleared it.</p>
         <p class="mt-2 text-xs text-gray-600" data-testid="sim-caveat">
-          Win rates are from a simulator, 4,000 games per matchup. They rank decks; they are not exact odds in the game, because
-          the simulator’s computer players aren’t the game’s solo-battle opponent or a human.
+          Win rates are from a simulator, 1,000 games per matchup (±3 points). They rank decks; they are not exact odds in the
+          game. In the simulator both sides plan ahead and can see each other’s hidden cards, and the game’s own opponent may play
+          differently.
         </p>
 
         <fieldset class="mt-3">

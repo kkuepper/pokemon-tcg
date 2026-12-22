@@ -554,12 +554,12 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).toContain('Just starting: clear missions fast')
     const steps = [...html.matchAll(/id="start-step-(\d)"/g)].map((m) => m[1])
     expect(steps).toEqual(['1', '2', '3', '4', '5'])
-    for (const name of ['Oricorio &amp; Heliolisk', 'C2 Oricorio &amp; Magnezone', 'Mega Blaziken ex &amp; Charizard', 'Suicune ex, Baxcalibur &amp; Greninja', 'Mega Altaria ex &amp; Mega Gardevoir ex']) {
+    for (const name of ['Oricorio &amp; Heliolisk', 'Oricorio &amp; Magnezone', 'Mega Manectric ex &amp; Heliolisk (no Stadium)', 'Mega Sharpedo ex &amp; Chien-Pao ex', 'Mega Sceptile ex &amp; Genesect']) {
       expect(t).toContain(name)
     }
-    expect(t).toContain('Clears up to 12 missions')
-    expect(t).toContain('Mega Starmie ex · No ex · 92%')
-    expect(t).toContain('Galarian Perrserker ex · Psychic only · 69%')
+    expect(t).toContain('Clears up to 10 missions')
+    expect(t).toContain('Mega Starmie ex · No ex · 75%')
+    expect(t).toContain('Alolan Raichu · No points (3–0) · 77%')
     expect(t).toContain('If the boss scored 0 points in your win, tick No points too.')
     expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(4)
@@ -568,7 +568,7 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     // Its mark-as-done button starts in the open state (no saved progress yet).
     expect(html).toMatch(/<button[^>]*data-testid="mark-mission"[^>]*>Mark as done<\/button>/)
     expect(t).not.toContain('marked this mission as done')
-    expect(t).toContain('Wins 69% of simulated games.')
+    expect(t).toContain('Wins 64% of simulated games.')
     expect(t).toContain('Usually clears in about 2 tries.')
     expect(t).toContain('Mega Sceptile ex &amp; Genesect')
     expect(t).toContain('they are not exact odds in the game')
