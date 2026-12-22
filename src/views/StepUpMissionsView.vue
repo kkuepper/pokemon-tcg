@@ -141,6 +141,21 @@ const selDeck = computed(() => missionDeck(selPick.value.deck))
 const selDone = computed(() => isDone(taskId(selBattle.value, selKind.value)))
 const selAlso = computed(() => alsoClears(selBattle.value, selKind.value, done.value))
 
+const markButton = ref<HTMLButtonElement | null>(null)
+/**
+ * Tick or untick the selected mission. The progress section and the starting
+ * path above change height with it (Safari has no scroll anchoring), so
+ * scroll by the difference to keep the button where it was pressed.
+ */
+async function toggleSelDone() {
+  const before = markButton.value?.getBoundingClientRect().top
+  setDone(taskId(selBattle.value, selKind.value), !selDone.value)
+  await nextTick()
+  const after = markButton.value?.getBoundingClientRect().top
+  if (before === undefined || after === undefined || Math.abs(after - before) < 1) return
+  window.scrollBy({ top: after - before, behavior: 'instant' })
+}
+
 const MISSION_HASH = '#mission='
 function select(battle: string, kind: TaskKind) {
   selBattle.value = battle
@@ -400,7 +415,7 @@ const BTN = 'inline-flex items-center justify-center rounded-lg min-h-11 px-3 te
       <!-- D. Stuck on a mission? -->
       <section id="stuck-on-a-mission" class="scroll-mt-4 bg-white rounded-xl border border-gray-200 p-4 shadow-sm" aria-labelledby="stuck-title">
         <h2 id="stuck-title" class="text-lg font-semibold text-gray-900">Stuck on a mission?</h2>
-        <p class="text-sm text-gray-600 mt-0.5">Pick the boss and the task to see the best deck we found for exactly that mission.</p>
+        <p class="text-sm text-gray-600 mt-0.5">Pick the boss and the task to see the best deck we found for exactly that mission, then mark it as done once you’ve cleared it.</p>
         <p class="mt-2 text-xs text-gray-600" data-testid="sim-caveat">
           Win rates are from a simulator, 4,000 games per matchup. They rank decks; they are not exact odds in the game, because
           the simulator’s computer players aren’t the game’s solo-battle opponent or a human.
@@ -441,10 +456,23 @@ const BTN = 'inline-flex items-center justify-center rounded-lg min-h-11 px-3 te
         </fieldset>
 
         <div class="mt-4 rounded-lg border border-blue-200 bg-blue-50/40 p-3" aria-live="polite" data-testid="mission-result">
-          <h3 class="text-base font-semibold text-gray-900">Best deck for {{ sel.boss }} · {{ taskLabel(sel, selKind) }}</h3>
-          <p class="mt-0.5 text-xs text-gray-600">{{ taskText(sel, selKind) }}.</p>
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-x-3 gap-y-2">
+            <div class="min-w-0">
+              <h3 class="text-base font-semibold text-gray-900">Best deck for {{ sel.boss }} · {{ taskLabel(sel, selKind) }}</h3>
+              <p class="mt-0.5 text-xs text-gray-600">{{ taskText(sel, selKind) }}.</p>
+            </div>
+            <!-- One button for both states, so it keeps the keyboard focus when pressed. -->
+            <button
+              ref="markButton"
+              type="button"
+              :class="[BTN, selDone ? 'border border-gray-300 bg-white text-gray-800 hover:bg-gray-50' : 'bg-emerald-700 text-white hover:bg-emerald-800']"
+              class="w-full sm:w-auto shrink-0"
+              data-testid="mark-mission"
+              @click="toggleSelDone"
+            >{{ selDone ? 'Mark as not done' : 'Mark as done' }}</button>
+          </div>
           <p v-if="selDone" class="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-sm text-emerald-900">
-            You’ve already ticked this mission. Here’s the deck anyway.
+            <span aria-hidden="true">✓ </span>You’ve marked this mission as done.
           </p>
           <p class="mt-2 text-base font-semibold text-blue-900">{{ selDeck.name }}</p>
           <p class="mt-0.5 text-sm text-gray-900">
