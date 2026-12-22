@@ -16,6 +16,7 @@ import {
   TASK_KINDS,
   typeOnlyTaskText,
   type MissionDeck,
+  type TaskKind,
 } from '../data/stepUpMissions'
 import type { Card } from '../types/card'
 import { decodePayload } from '../vendor/tcgp-deck-qr/payload.js'
@@ -55,6 +56,11 @@ interface ExtraCard { set: string; number: number; element?: string; type?: stri
 const SITE = json<Card[]>('../../public/cards.json')
 const DB = json<DbCard[]>('../../node_modules/pokemon-tcg-pocket-database/dist/cards.json')
 const EXTRA = json<ExtraCard[]>('../../node_modules/pokemon-tcg-pocket-database/dist/cards.extra.json')
+
+/** The last full simulation (tools/deckgym-core/README.md): percent per "deck:boss". */
+const SIM = json<{ rates: Record<string, { games: number; win: number; shutout: number }> }>('../../tools/deckgym-core/results/step-up-c2.json')
+const simRate = (deckId: string, battleId: string, kind: TaskKind) =>
+  SIM.rates[`${deckId}:${battleId}`]?.[kind === 'noPoints' ? 'shutout' : 'win']
 
 const deck = (id: string): MissionDeck => {
   const d = MISSION_DECKS.find(x => x.id === id)
@@ -289,29 +295,28 @@ describe('deck legality and mission rules', () => {
 })
 
 describe('best deck per mission', () => {
-  /** The displayed whole-percent rates Karsten approved (4,000 games per matchup). */
-  const EXPECTED: Record<string, [string, number][]> = {
-    'mega-delphox-ex': [['mega-sceptile-genesect', 69], ['oricorio-heliolisk', 83], ['oricorio-heliolisk', 83], ['mega-altaria-12-c2', 49], ['mega-sharpedo-chien-pao', 52]],
-    'mega-starmie-ex': [['mega-blaziken-charizard', 72], ['oricorio-heliolisk', 92], ['oricorio-heliolisk', 92], ['c2-oricorio-magnezone', 71], ['mega-manectric-heliolisk-v1', 53]],
-    'alolan-raichu': [['suicune-baxcalibur-greninja', 73], ['heliolisk-manectric', 89], ['mega-manectric-nostadium', 94], ['mega-altaria-12-c2', 64], ['mega-manectric-heliolisk-v1', 65]],
-    'mega-eelektross-ex': [['suicune-baxcalibur-greninja', 48], ['oricorio-heliolisk', 85], ['mega-manectric-nostadium', 90], ['mega-altaria-12-c2', 50], ['mega-manectric-heliolisk-v1', 66]],
-    'galarian-perrserker-ex': [['mega-altaria-mega-gardevoir', 69], ['heliolisk-manectric', 84], ['mega-manectric-nostadium', 85], ['mega-altaria-12-c2', 44], ['mega-sharpedo-chien-pao', 46]],
-    'lugia-ex': [['mega-blaziken-charizard', 63], ['no-ex-oricorio-magnezone', 93], ['no-ex-oricorio-magnezone', 93], ['c2-oricorio-magnezone', 83], ['no-ex-oricorio-magnezone', 45]],
-  }
-
-  it('all 30 missions have a recommended deck with the approved rate', () => {
+  it('all 30 missions have a recommended deck, shown at its simulated rate', () => {
     expect(Object.keys(BEST_DECKS)).toEqual(EXPERT_BATTLES.map(b => b.id))
-    let n = 0
     for (const b of EXPERT_BATTLES) {
       expect(Object.keys(BEST_DECKS[b.id]).sort()).toEqual([...TASK_KINDS].sort())
-      TASK_KINDS.forEach((k, i) => {
+      for (const k of TASK_KINDS) {
         const pick = bestPick(b.id, k)
-        expect([pick.deck, pick.rate], `${b.id}:${k}`).toEqual(EXPECTED[b.id][i])
-        n++
-      })
+        expect(pick.rate, `${b.id}:${k}`).toBe(Math.round(simRate(pick.deck, b.id, k)))
+      }
     }
-    expect(n).toBe(30)
     expect(() => bestPick('nope', 'noEx')).toThrow(/no best deck/)
+  })
+
+  it.each(ALL_TASK_IDS.map(id => [id] as const))('%s: no other deck on the page is clearly better', (id) => {
+    const { battle: battleId, kind } = parseTaskId(id)!
+    const mine = simRate(bestPick(battleId, kind).deck, battleId, kind)
+    for (const d of MISSION_DECKS.filter(d => meetsTask(checkDeck(d), battle(battleId), kind))) {
+      const rate = simRate(d.id, battleId, kind)
+      if (rate === undefined) continue // dropped after the first, short round
+      const games = SIM.rates[`${d.id}:${battleId}`].games
+      const noise = 1.96 * Math.sqrt((rate * (100 - rate) + mine * (100 - mine)) / games)
+      expect(rate - mine, d.id).toBeLessThanOrEqual(noise)
+    }
   })
 
   it.each(ALL_TASK_IDS.map(id => [id] as const))('%s: the recommended deck is legal and meets the mission’s condition', (id) => {
@@ -325,9 +330,9 @@ describe('best deck per mission', () => {
     expect(pick.rate).toBeLessThanOrEqual(100)
   })
 
-  it('one Mega Altaria ex 12 C2 list covers the 12+ C2 missions the C2 Oricorio deck doesn’t', () => {
+  it('two lists cover the 12+ C2 missions: Mega Altaria ex and C2 Oricorio', () => {
     expect(EXPERT_BATTLES.map(b => bestPick(b.id, 'c2Cards').deck)).toEqual([
-      'mega-altaria-12-c2', 'c2-oricorio-magnezone', 'mega-altaria-12-c2', 'mega-altaria-12-c2', 'mega-altaria-12-c2', 'c2-oricorio-magnezone',
+      'mega-altaria-12-c2', 'c2-oricorio-magnezone', 'mega-altaria-12-c2', 'c2-oricorio-magnezone', 'mega-altaria-12-c2', 'c2-oricorio-magnezone',
     ])
     expect(checkDeck(deck('mega-altaria-12-c2')).c2Count).toBeGreaterThanOrEqual(C2_TASK_MIN)
   })
@@ -337,20 +342,20 @@ describe('best deck per mission', () => {
     expect(triesLabel(70)).toBe('Usually clears in 1–2 tries.')
     expect(triesLabel(69)).toBe('Usually clears in about 2 tries.')
     expect(triesLabel(60)).toBe('Usually clears in about 2 tries.')
-    expect(triesLabel(59)).toMatch(/^One of the hardest missions/)
-    expect(triesLabel(42)).toMatch(/expect several tries\.$/)
+    expect(triesLabel(59)).toBe('One of the hardest missions, so expect several tries.')
+    expect(triesLabel(27)).toBe('One of the hardest missions, so expect several tries.')
   })
 
   it('also clears: list tasks the deck meets on the same boss, and No points only for that boss’s No points pick', () => {
     // Oricorio & Heliolisk for Delphox No ex also meets No Stadium; Delphox's No points pick is another deck.
     expect(alsoClears('mega-delphox-ex', 'noEx', new Set())).toEqual(['noStadium'])
-    // Lugia No ex: Oricorio & Magnezone is also Lugia's No points pick.
-    expect(alsoClears('lugia-ex', 'noEx', new Set())).toEqual(['noStadium', 'noPoints'])
-    expect(alsoClears('lugia-ex', 'noPoints', new Set())).toEqual(['noEx', 'noStadium'])
+    // Starmie No ex: Oricorio & Magnezone is also Starmie's No points pick.
+    expect(alsoClears('mega-starmie-ex', 'noEx', new Set())).toEqual(['noStadium', 'noPoints'])
+    expect(alsoClears('mega-starmie-ex', 'noPoints', new Set())).toEqual(['noEx', 'noStadium'])
     // Ticked missions drop out.
-    expect(alsoClears('lugia-ex', 'noEx', new Set(['lugia-ex:noStadium']))).toEqual(['noPoints'])
-    // Raichu No points: Mega Manectric ex v1 is Lightning with ex and Training Area, so nothing else on Raichu.
-    expect(alsoClears('alolan-raichu', 'noPoints', new Set())).toEqual([])
+    expect(alsoClears('mega-starmie-ex', 'noEx', new Set(['mega-starmie-ex:noStadium']))).toEqual(['noPoints'])
+    // Lugia No points: Mega Manectric ex v1 is Lightning with ex and Training Area, so nothing else on Lugia.
+    expect(alsoClears('lugia-ex', 'noPoints', new Set())).toEqual([])
     // Blaziken for Lugia Fire only also meets No Stadium.
     expect(alsoClears('lugia-ex', 'typeOnly', new Set())).toEqual(['noStadium'])
     expect(alsoClears('nope', 'noEx', new Set())).toEqual([])
@@ -358,47 +363,29 @@ describe('best deck per mission', () => {
 })
 
 describe('starting path', () => {
-  it('5 steps in order, 18 target missions, all at ≥60% with their best deck', () => {
+  it('5 steps in order that clear exactly the 17 missions with a best deck at ≥60%', () => {
     expect(START_STEPS.map(s => [s.step, s.deck, s.targets.length])).toEqual([
-      [1, 'oricorio-heliolisk', 12],
-      [2, 'c2-oricorio-magnezone', 2],
-      [3, 'mega-blaziken-charizard', 2],
-      [4, 'suicune-baxcalibur-greninja', 1],
-      [5, 'mega-altaria-mega-gardevoir', 1],
+      [1, 'oricorio-heliolisk', 10],
+      [2, 'no-ex-oricorio-magnezone', 2],
+      [3, 'mega-manectric-nostadium', 2],
+      [4, 'mega-sharpedo-chien-pao', 2],
+      [5, 'mega-sceptile-genesect', 1],
     ])
     const targets = START_STEPS.flatMap(stepTargetIds)
-    expect(targets).toHaveLength(18)
-    expect(new Set(targets).size).toBe(18)
-    // Every target's best deck reaches the 60% line. 22 missions do; the path leaves out the
-    // 4 at 64–69% that would each need one more deck (they stay in the lookup).
+    expect(targets).toHaveLength(17)
     const atLeast60 = ALL_TASK_IDS.filter(id => {
       const t = parseTaskId(id)!
       return bestPick(t.battle, t.kind).rate >= START_MIN_RATE
     })
-    expect(atLeast60).toHaveLength(22)
-    expect(atLeast60.filter(id => !targets.includes(id))).toEqual(['mega-delphox-ex:typeOnly', 'alolan-raichu:c2Cards', 'alolan-raichu:noPoints', 'mega-eelektross-ex:noPoints'])
-    for (const id of targets) expect(atLeast60, id).toContain(id)
-  })
-
-  it('step rates: step 1 clears No ex and No Stadium on all 6 bosses at one rate per boss', () => {
-    const s1 = START_STEPS[0]
-    expect(s1.targets.map(t => [t.battle, t.kind, t.rate])).toEqual(
-      ([['mega-delphox-ex', 83], ['mega-starmie-ex', 92], ['alolan-raichu', 82], ['mega-eelektross-ex', 85], ['galarian-perrserker-ex', 74], ['lugia-ex', 91]] as const)
-        .flatMap(([b, r]) => [[b, 'noEx', r], [b, 'noStadium', r]]),
-    )
-    expect(START_STEPS.slice(1).map(s => s.targets.map(t => `${t.battle}:${t.kind}:${t.rate}`))).toEqual([
-      ['mega-starmie-ex:c2Cards:71', 'lugia-ex:c2Cards:83'],
-      ['mega-starmie-ex:typeOnly:72', 'lugia-ex:typeOnly:63'],
-      ['alolan-raichu:typeOnly:73'],
-      ['galarian-perrserker-ex:typeOnly:69'],
-    ])
+    expect([...targets].sort()).toEqual([...atLeast60].sort())
   })
 
   it.each(START_STEPS.map(s => [s.step, s] as const))('step %s: the deck is legal and meets every target’s condition', (_, s) => {
     const check = checkDeck(missionDeck(s.deck))
     expect(check.legal).toBe(true)
     for (const t of s.targets) {
-      expect(meetsTask(check, battle(t.battle), t.kind), `${t.battle}:${t.kind}`).toBe(true)
+      expect(meetsTask(check, battle(t.battle), t.kind), `${t.battle}:${t.kind}`).toBe(t.kind === 'noPoints' ? 'play' : true)
+      expect(t.rate, `${t.battle}:${t.kind}`).toBe(Math.round(simRate(s.deck, t.battle, t.kind)))
       expect(t.rate).toBeGreaterThanOrEqual(START_MIN_RATE)
       expect(t.rate).toBeLessThanOrEqual(100)
       // A step's rate is never above the best deck's for that mission.
@@ -411,14 +398,14 @@ describe('starting path', () => {
     const step1 = new Set(stepTargetIds(START_STEPS[0]))
     expect(nextStartStep(step1)?.step).toBe(2)
     // One open target is enough to keep a step "next".
-    const most = new Set([...step1].filter(id => id !== 'lugia-ex:noStadium'))
+    const most = new Set([...step1].filter(id => id !== 'alolan-raichu:noStadium'))
     expect(nextStartStep(most)?.step).toBe(1)
-    expect(openStepTargets(START_STEPS[0], most)).toEqual(['lugia-ex:noStadium'])
+    expect(openStepTargets(START_STEPS[0], most)).toEqual(['alolan-raichu:noStadium'])
     // Skipped ahead: step 2 done but not step 1 → still step 1.
     expect(nextStartStep(new Set(stepTargetIds(START_STEPS[1])))?.step).toBe(1)
     const path = new Set(START_STEPS.flatMap(stepTargetIds))
     expect(nextStartStep(path)).toBeNull()
-    expect(openOutsideStartPath(new Set())).toHaveLength(12)
+    expect(openOutsideStartPath(new Set())).toHaveLength(13)
     expect(openOutsideStartPath(path)).toEqual(remainingTasks(path))
     expect(openOutsideStartPath(new Set(ALL_TASK_IDS))).toEqual([])
   })

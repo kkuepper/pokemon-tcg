@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "rate-step-up": "node tools/deckgym-core/rate-step-up-decks.mjs",
     "update-db": "npm install pokemon-tcg-pocket-database@latest && node scripts/buildCardDb.js"
   },
   "dependencies": {

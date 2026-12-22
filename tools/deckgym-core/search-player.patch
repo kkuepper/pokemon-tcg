@@ -1,0 +1,1446 @@
+diff --git a/examples/matchups.rs b/examples/matchups.rs
+new file mode 100644
+index 0000000..2f1d00a
+--- /dev/null
++++ b/examples/matchups.rs
+@@ -0,0 +1,130 @@
++//! Win rates for every deck in one folder against every deck in another, as JSON lines.
++//!
++//! Games come in pairs with the same seed and the seats swapped, so each deck goes first equally
++//! often. A "shutout" is a win in which the opponent scored no points.
++//!
++//!   cargo run --release --example matchups -- decks/ bosses/ --player s:reply=1 --pairs 1000
++use std::{collections::BTreeSet, error::Error, path::Path, time::Instant};
++
++use clap::Parser;
++use deckgym::{
++    card_validation::get_implementation_status,
++    example_utils::discover_deck_files,
++    players::{create_players, parse_player_code, PlayerCode},
++    state::GameOutcome,
++    Deck, Game,
++};
++use rayon::prelude::*;
++use serde_json::json;
++
++#[derive(Parser, Debug)]
++struct Args {
++    deck_folder: String,
++    boss_folder: String,
++    /// Player code for the decks
++    #[arg(long, default_value = "s:reply=1")]
++    player: String,
++    /// Player code for the bosses (default: the same)
++    #[arg(long)]
++    boss_player: Option<String>,
++    /// Pairs of games per matchup (two games each)
++    #[arg(long, default_value_t = 500)]
++    pairs: u64,
++    #[arg(long, default_value_t = 1)]
++    seed: u64,
++    /// Worker threads (default: all cores)
++    #[arg(long, default_value_t = 0)]
++    threads: usize,
++    /// Only these matchups: "deck:boss,deck:boss" (file names without .txt)
++    #[arg(long, value_delimiter = ',')]
++    only: Vec<String>,
++}
++
++fn load(folder: &str) -> Result<Vec<(String, Deck)>, Box<dyn Error>> {
++    let mut decks = vec![];
++    for path in discover_deck_files(folder)? {
++        let deck = Deck::from_file(path.to_str().ok_or("deck path is not UTF-8")?)?;
++        let name = Path::new(&path).file_stem().ok_or("deck without a name")?;
++        let name = name.to_string_lossy().to_string();
++        if !deck.is_valid() {
++            return Err(format!("{name} is not a legal deck").into());
++        }
++        // A card whose effect is missing from the engine would play as if the effect did nothing.
++        let missing: BTreeSet<String> = deck
++            .cards
++            .iter()
++            .filter(|card| !get_implementation_status(card.get_card_id()).is_complete())
++            .map(|card| format!("{} ({})", card.get_name(), card.get_id()))
++            .collect();
++        if !missing.is_empty() {
++            eprintln!("warning: {name}: not fully implemented in the engine: {missing:?}");
++        }
++        decks.push((name, deck));
++    }
++    decks.sort_by(|a, b| a.0.cmp(&b.0));
++    Ok(decks)
++}
++
++/// (wins, losses, ties, shutouts) for `deck` over the two games of one pair.
++fn play_pair(deck: &Deck, boss: &Deck, codes: &[PlayerCode; 2], seed: u64) -> [u32; 4] {
++    let mut tally = [0; 4];
++    for seat in 0..2 {
++        let players = if seat == 0 {
++            create_players(deck.clone(), boss.clone(), codes.to_vec())
++        } else {
++            let swapped = vec![codes[1].clone(), codes[0].clone()];
++            create_players(boss.clone(), deck.clone(), swapped)
++        };
++        let mut game = Game::new(players, seed);
++        match game.play() {
++            Some(GameOutcome::Win(winner)) if winner == seat => {
++                tally[0] += 1;
++                if game.get_state_clone().points[1 - seat] == 0 {
++                    tally[3] += 1;
++                }
++            }
++            Some(GameOutcome::Win(_)) => tally[1] += 1,
++            _ => tally[2] += 1,
++        }
++    }
++    tally
++}
++
++fn main() -> Result<(), Box<dyn Error>> {
++    let args = Args::parse();
++    let boss_player = args.boss_player.as_ref().unwrap_or(&args.player);
++    let codes = [
++        parse_player_code(&args.player)?,
++        parse_player_code(boss_player)?,
++    ];
++    rayon::ThreadPoolBuilder::new()
++        .num_threads(args.threads)
++        .stack_size(64 << 20)
++        .build_global()?;
++    let (decks, bosses) = (load(&args.deck_folder)?, load(&args.boss_folder)?);
++    for (deck_name, deck) in &decks {
++        for (boss_name, boss) in &bosses {
++            let id = format!("{deck_name}:{boss_name}");
++            if !args.only.is_empty() && !args.only.contains(&id) {
++                continue;
++            }
++            let start = Instant::now();
++            let [wins, losses, ties, shutouts] = (0..args.pairs)
++                .into_par_iter()
++                .map(|pair| {
++                    let seed = args.seed.wrapping_mul(1_000_003).wrapping_add(pair);
++                    play_pair(deck, boss, &codes, seed)
++                })
++                .reduce(|| [0; 4], |a, b| [0, 1, 2, 3].map(|i| a[i] + b[i]));
++            println!(
++                "{}",
++                json!({
++                    "deck": deck_name, "boss": boss_name, "games": args.pairs * 2,
++                    "wins": wins, "losses": losses, "ties": ties, "shutouts": shutouts,
++                    "seconds": (start.elapsed().as_secs_f64() * 10.0).round() / 10.0,
++                })
++            );
++        }
++    }
++    Ok(())
++}
+diff --git a/examples/player_arena.rs b/examples/player_arena.rs
+new file mode 100644
+index 0000000..9ca0b12
+--- /dev/null
++++ b/examples/player_arena.rs
+@@ -0,0 +1,169 @@
++//! Head-to-head strength test for two computer players.
++//!
++//! Games are played in pairs: same seed, same two decks, with the players swapping decks.
++//! Deck strength, shuffles and the coin toss therefore cancel, and what is left is play quality.
++//!
++//!   cargo run --release --example player_arena -- decks/ --a e4 --b e3 --pairs 500
++use std::{
++    cell::Cell,
++    error::Error,
++    fmt,
++    rc::Rc,
++    time::{Duration, Instant},
++};
++
++use clap::Parser;
++use deckgym::{
++    actions::Action,
++    example_utils::discover_deck_files,
++    players::{create_players, parse_player_code, Player},
++    state::GameOutcome,
++    Deck, Game, State,
++};
++use rand::{rngs::StdRng, Rng, SeedableRng};
++use rayon::prelude::*;
++
++#[derive(Parser, Debug)]
++struct Args {
++    deck_folder: String,
++    /// Player under test
++    #[arg(long)]
++    a: String,
++    /// Reference player
++    #[arg(long, default_value = "e3")]
++    b: String,
++    /// Pairs of games (two games each)
++    #[arg(long, default_value_t = 250)]
++    pairs: u64,
++    #[arg(long, default_value_t = 1)]
++    seed: u64,
++    #[arg(long, default_value_t = 6)]
++    threads: usize,
++}
++
++#[derive(Default)]
++struct Clock {
++    spent: Cell<Duration>,
++    decisions: Cell<u64>,
++}
++
++struct Timed {
++    inner: Box<dyn Player>,
++    clock: Rc<Clock>,
++}
++impl fmt::Debug for Timed {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        self.inner.fmt(f)
++    }
++}
++impl Player for Timed {
++    fn get_deck(&self) -> Deck {
++        self.inner.get_deck()
++    }
++    fn decision_fn(&mut self, rng: &mut StdRng, state: &State, actions: &[Action]) -> Action {
++        let start = Instant::now();
++        let action = self.inner.decision_fn(rng, state, actions);
++        self.clock
++            .spent
++            .set(self.clock.spent.get() + start.elapsed());
++        self.clock.decisions.set(self.clock.decisions.get() + 1);
++        action
++    }
++}
++
++fn build(code: &str, deck: &Deck, clock: &Rc<Clock>) -> Box<dyn Player> {
++    let code = parse_player_code(code).expect("valid player code");
++    let inner = create_players(deck.clone(), deck.clone(), vec![code.clone(), code]).remove(0);
++    Box::new(Timed {
++        inner,
++        clock: clock.clone(),
++    })
++}
++
++#[derive(Default, Clone, Copy)]
++struct PairResult {
++    score: f64, // A's share of the two games
++    wins: u32,
++    losses: u32,
++    ties: u32,
++    time: [Duration; 2],
++    decisions: [u64; 2],
++}
++
++fn play_pair(args: &Args, decks: &[Deck], pair: u64) -> PairResult {
++    let seed = args.seed.wrapping_mul(1_000_003).wrapping_add(pair);
++    let mut rng = StdRng::seed_from_u64(seed ^ 0x5eed);
++    let first = &decks[rng.gen_range(0..decks.len())];
++    let second = &decks[rng.gen_range(0..decks.len())];
++    let clocks = [Rc::new(Clock::default()), Rc::new(Clock::default())];
++    let mut result = PairResult::default();
++    for a_seat in 0..2 {
++        let codes = if a_seat == 0 { [0, 1] } else { [1, 0] };
++        let players = [first, second]
++            .iter()
++            .zip(codes)
++            .map(|(deck, who)| build(if who == 0 { &args.a } else { &args.b }, deck, &clocks[who]))
++            .collect();
++        match Game::new(players, seed).play() {
++            Some(GameOutcome::Win(winner)) if winner == a_seat => {
++                result.wins += 1;
++                result.score += 0.5;
++            }
++            Some(GameOutcome::Win(_)) => result.losses += 1,
++            _ => {
++                result.ties += 1;
++                result.score += 0.25;
++            }
++        }
++    }
++    for who in 0..2 {
++        result.time[who] = clocks[who].spent.get();
++        result.decisions[who] = clocks[who].decisions.get();
++    }
++    result
++}
++
++fn main() -> Result<(), Box<dyn Error>> {
++    let args = Args::parse();
++    let decks: Vec<Deck> = discover_deck_files(&args.deck_folder)?
++        .iter()
++        .map(|path| Deck::from_file(path.to_str().expect("utf-8 path")))
++        .collect::<Result<_, _>>()?;
++    rayon::ThreadPoolBuilder::new()
++        .num_threads(args.threads)
++        .stack_size(64 << 20)
++        .build_global()?;
++    let start = Instant::now();
++    let results: Vec<PairResult> = (0..args.pairs)
++        .into_par_iter()
++        .map(|pair| play_pair(&args, &decks, pair))
++        .collect();
++    let n = results.len() as f64;
++    let mean = results.iter().map(|r| r.score).sum::<f64>() / n;
++    let variance = results
++        .iter()
++        .map(|r| (r.score - mean).powi(2))
++        .sum::<f64>()
++        / (n - 1.0);
++    let half = 1.96 * (variance / n).sqrt();
++    let sum = |f: fn(&PairResult) -> u32| results.iter().map(f).sum::<u32>();
++    let per_decision = |who: usize| {
++        let time: Duration = results.iter().map(|r| r.time[who]).sum();
++        time.as_secs_f64() * 1e6 / results.iter().map(|r| r.decisions[who]).sum::<u64>() as f64
++    };
++    println!(
++        "{:<28} vs {:<12} score {:5.1}% ±{:.1}  W{} L{} T{}  us/decision {:.0} vs {:.0}  ({} games, {:.0}s)",
++        args.a,
++        args.b,
++        mean * 100.0,
++        half * 100.0,
++        sum(|r| r.wins),
++        sum(|r| r.losses),
++        sum(|r| r.ties),
++        per_decision(0),
++        per_decision(1),
++        results.len() * 2,
++        start.elapsed().as_secs_f64()
++    );
++    Ok(())
++}
+diff --git a/src/actions/effect_ability_mechanic_map.rs b/src/actions/effect_ability_mechanic_map.rs
+index b8327c1..93209e2 100644
+--- a/src/actions/effect_ability_mechanic_map.rs
++++ b/src/actions/effect_ability_mechanic_map.rs
+@@ -1,18 +1,19 @@
+ // This code is initially generated from the database.json by card_enum_generator.rs.
+ // but needs to be manually filled in with actual implementations.
+ 
+-use std::collections::HashMap;
+ use std::sync::LazyLock;
+ 
++use crate::fast_hash::TextMap;
++
+ use crate::actions::abilities::AbilityMechanic;
+ use crate::card_ids::CardId;
+ use crate::effects::CardEffect;
+ use crate::models::{Card, EnergyType, StatusCondition};
+ 
+ /// Map from ability effect text to its AbilityMechanic.
+-pub static EFFECT_ABILITY_MECHANIC_MAP: LazyLock<HashMap<&'static str, AbilityMechanic>> =
++pub static EFFECT_ABILITY_MECHANIC_MAP: LazyLock<TextMap<AbilityMechanic>> =
+     LazyLock::new(|| {
+-        let mut map: HashMap<&'static str, AbilityMechanic> = HashMap::new();
++        let mut map: TextMap<AbilityMechanic> = TextMap::default();
+         // Lycanroc ex
+         map.insert("If this Pokémon is in the Active Spot and is damaged by an attack from your opponent's Pokémon, do 30 damage to the Attacking Pokémon.", AbilityMechanic::CounterattackDamage { amount: 30 });
+         map.insert(
+diff --git a/src/actions/effect_mechanic_map.rs b/src/actions/effect_mechanic_map.rs
+index 660dbfa..a2df001 100644
+--- a/src/actions/effect_mechanic_map.rs
++++ b/src/actions/effect_mechanic_map.rs
+@@ -1,9 +1,10 @@
+ // This code is initially generated from the database.json by card_enum_generator.rs.
+ // but needs to be manually filled in with actual implementations.
+ 
+-use std::collections::HashMap;
+ use std::sync::LazyLock;
+ 
++use crate::fast_hash::TextMap;
++
+ use crate::{
+     actions::attacks::{
+         AttackCostCondition, BenchSide, CopyAttackSource, Mechanic, RevealCriterion,
+@@ -14,8 +15,8 @@ use crate::{
+ };
+ 
+ /// Map from attack effect text to its implementation.
+-pub static EFFECT_MECHANIC_MAP: LazyLock<HashMap<&'static str, Mechanic>> = LazyLock::new(|| {
+-    let mut map: HashMap<&'static str, Mechanic> = HashMap::new();
++pub static EFFECT_MECHANIC_MAP: LazyLock<TextMap<Mechanic>> = LazyLock::new(|| {
++    let mut map: TextMap<Mechanic> = TextMap::default();
+     // Mew ex
+     map.insert("Flip 3 coins. Take an amount of [P] Energy from your Energy Zone equal to the number of heads and attach it to your Benched [P] Pokémon in any way you like.", Mechanic::CoinFlipsAttachEnergyToTypedBench { num_coins: 3, energy_type: EnergyType::Psychic });
+     // Mega Tyranitar ex
+diff --git a/src/database.rs b/src/database.rs
+index 9338482..03c5fd3 100644
+--- a/src/database.rs
++++ b/src/database.rs
+@@ -108696,11 +108696,22 @@ fn populate_database_chunk_36(map: &mut HashMap<CardId, Card>) {
+         })));
+ }
+ 
++/// The same cards, indexed by `CardId as usize`: a plain array read instead of a hash lookup.
++static CARDS_BY_INDEX: LazyLock<Vec<Option<Card>>> = LazyLock::new(|| {
++    let size = DATABASE.keys().map(|id| *id as usize + 1).max().unwrap_or(0);
++    let mut cards = vec![None; size];
++    for (id, card) in DATABASE.iter() {
++        cards[*id as usize] = Some(card.clone());
++    }
++    cards
++});
++
+ /// Borrows a card from the database. Prefer this over `get_card_by_enum` in hot paths:
+ /// cloning a `Card` copies its name, effect text and attacks.
+ pub fn get_card_ref_by_enum(id: CardId) -> &'static Card {
+-    DATABASE
+-        .get(&id)
++    CARDS_BY_INDEX
++        .get(id as usize)
++        .and_then(Option::as_ref)
+         .unwrap_or_else(|| panic!("Missing generated card for {:?}", id))
+ }
+ 
+diff --git a/src/fast_hash.rs b/src/fast_hash.rs
+new file mode 100644
+index 0000000..742fb25
+--- /dev/null
++++ b/src/fast_hash.rs
+@@ -0,0 +1,72 @@
++//! A fast, non-cryptographic hasher (multiply-and-fold, as in wyhash) for lookups in hot paths
++//! and for `State::search_key`. The standard library's default resists hash-flooding attacks,
++//! which nothing here needs, and used to take about 40% of a search player's time.
++use std::collections::HashMap;
++use std::hash::{BuildHasherDefault, Hasher};
++
++/// A map keyed by long card texts.
++pub type TextMap<V> = HashMap<&'static str, V, BuildHasherDefault<TextHasher>>;
++
++/// Hashes only the length, start, middle and end of a text. Card texts that agree on all of those
++/// are rare, and a map compares the whole key anyway, so lookups stay exact.
++#[derive(Default)]
++pub struct TextHasher(FastHasher);
++impl Hasher for TextHasher {
++    fn finish(&self) -> u64 {
++        self.0.finish()
++    }
++    fn write(&mut self, bytes: &[u8]) {
++        let len = bytes.len();
++        if len < 48 {
++            return self.0.write(bytes);
++        }
++        self.0.write_usize(len);
++        for start in [0, 8, 16, len / 2 - 8, len / 2, len - 24, len - 16, len - 8] {
++            let word = bytes[start..start + 8].try_into().expect("8 bytes");
++            self.0.write_u64(u64::from_le_bytes(word));
++        }
++    }
++    fn write_u8(&mut self, _: u8) {} // the end marker `str` adds; the length is hashed already
++}
++
++pub struct FastHasher(u64);
++impl Default for FastHasher {
++    fn default() -> Self {
++        Self(0x9E37_79B9_7F4A_7C15)
++    }
++}
++impl FastHasher {
++    fn mix(&mut self, value: u64) {
++        let product = u128::from(self.0 ^ value ^ 0xA076_1D64_78BD_642F)
++            * u128::from(0xE703_7ED1_A0B4_28DB_u64);
++        self.0 = (product as u64 ^ (product >> 64) as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
++    }
++}
++impl Hasher for FastHasher {
++    fn finish(&self) -> u64 {
++        self.0
++    }
++    fn write(&mut self, bytes: &[u8]) {
++        let mut words = bytes.chunks_exact(8);
++        for word in &mut words {
++            self.mix(u64::from_le_bytes(word.try_into().expect("8 bytes")));
++        }
++        let rest = words.remainder();
++        let tail = rest
++            .iter()
++            .fold(0, |tail, byte| tail << 8 | u64::from(*byte));
++        self.mix(tail ^ ((bytes.len() as u64) << 56));
++    }
++    fn write_u8(&mut self, value: u8) {
++        self.mix(u64::from(value));
++    }
++    fn write_u32(&mut self, value: u32) {
++        self.mix(u64::from(value));
++    }
++    fn write_u64(&mut self, value: u64) {
++        self.mix(value);
++    }
++    fn write_usize(&mut self, value: usize) {
++        self.mix(value as u64);
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index 41380f3..ce31af4 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -8,6 +8,7 @@ pub mod database;
+ pub mod deck;
+ pub mod effects;
+ pub mod example_utils;
++pub mod fast_hash;
+ pub mod game;
+ pub mod gameplay_stats_collector;
+ mod hooks;
+diff --git a/src/models/card.rs b/src/models/card.rs
+index 49c4104..71d6d32 100644
+--- a/src/models/card.rs
++++ b/src/models/card.rs
+@@ -224,7 +224,10 @@ impl Card {
+         // A pokemon is EX if after splitting by spaces in the name, the last word is "EX"
+         match self {
+             Card::Pokemon(pokemon_card) => {
+-                pokemon_card.name.to_lowercase().split(' ').next_back() == Some("ex")
++                let name = pokemon_card.name.as_bytes();
++                name.len() >= 2
++                    && name[name.len() - 2..].eq_ignore_ascii_case(b"ex")
++                    && (name.len() == 2 || name[name.len() - 3] == b' ')
+             }
+             _ => false,
+         }
+diff --git a/src/players/mod.rs b/src/players/mod.rs
+index 2094d39..185b7bc 100644
+--- a/src/players/mod.rs
++++ b/src/players/mod.rs
+@@ -6,6 +6,7 @@ mod external_player;
+ mod human_player;
+ mod mcts_player;
+ mod random_player;
++mod search_player;
+ mod value_function_player;
+ pub mod value_functions;
+ mod weighted_random_player;
+@@ -18,6 +19,7 @@ pub use external_player::ExternalPlayer;
+ pub use human_player::HumanPlayer;
+ pub use mcts_player::MctsPlayer;
+ pub use random_player::RandomPlayer;
++pub use search_player::{SearchConfig, SearchPlayer};
+ pub use value_function_player::ValueFunctionPlayer;
+ pub use value_functions::*;
+ pub use weighted_random_player::WeightedRandomPlayer;
+@@ -68,6 +70,8 @@ pub enum PlayerCode {
+         max_depth: usize,
+     },
+     ER, // Evolution Rusher
++    /// Improved search, see `search_player.rs`. `s<depth>`, or `s:key=value,...`.
++    S(SearchConfig),
+     /// An external bot, spoken to over stdin/stdout (see `docs/bot-protocol.md`). The command to
+     /// run comes from `--bot-a`/`--bot-b`, not from the code itself — `create_players` panics if
+     /// asked to build an `X` player; use `create_players_with_bots`.
+@@ -92,6 +96,12 @@ pub fn parse_player_code(s: &str) -> Result<PlayerCode, String> {
+         _ => {}
+     }
+ 
++    if let Some(rest) = lower.strip_prefix('s') {
++        return parse_search_config(rest)
++            .map(PlayerCode::S)
++            .ok_or_else(|| format!("Invalid player code: {s}"));
++    }
++
+     // 'e' followed by digits (e.g., e2, e4) is ExpectiMiniMax with that depth
+     if let Some(rest) = lower.strip_prefix('e') {
+         if let Ok(max_depth) = rest.parse::<usize>() {
+@@ -103,6 +113,42 @@ pub fn parse_player_code(s: &str) -> Result<PlayerCode, String> {
+     Err(format!("Invalid player code: {s}"))
+ }
+ 
++/// What follows the `s` of a player code: nothing (the defaults), a depth (`4`), or options such
++/// as `:reply=1` or `:depth=4+reply=2` (use `+` where the CLI already splits on commas).
++fn parse_search_config(text: &str) -> Option<SearchConfig> {
++    let mut config = SearchConfig::default();
++    let Some(pairs) = text.strip_prefix(':') else {
++        if !text.is_empty() {
++            config.depth = text.parse().ok().filter(|depth| *depth > 0)?;
++        }
++        return Some(config);
++    };
++    for pair in pairs.split([',', '+']) {
++        let (key, value) = pair.split_once('=')?;
++        let weight: f64 = value.parse().ok()?;
++        let number = weight as usize;
++        match key {
++            "depth" => config.depth = Some(number).filter(|depth| *depth > 0)?,
++            "settle" => config.settle = number != 0,
++            "reply" => config.reply = number,
++            "top" => config.top = number,
++            "next" => config.next = number,
++            "w_value" => config.params.pokemon_value = weight,
++            "w_hand" => config.params.hand_size = weight,
++            "w_ready" => config.params.active_pokemon_online_score = weight,
++            "w_safety" => config.params.active_safety = weight,
++            "w_turns" => config.params.turns_until_opponent_wins = weight,
++            "w_online" => config.params.online_pokemon_count = weight,
++            "w_distance" => config.params.energy_distance_to_online = weight,
++            "table" => config.table = number != 0,
++            "cost" => config.params.longest_attack_cost = number != 0,
++            "threat" => config.params.real_threat_damage = number != 0,
++            _ => return None,
++        }
++    }
++    Some(config)
++}
++
+ pub fn parse_player_code_generic(s: String) -> Result<PlayerCode, String> {
+     parse_player_code(s.as_ref())
+ }
+@@ -147,6 +193,10 @@ fn get_player(deck: Deck, player: &PlayerCode) -> Box<dyn Player> {
+             value_function: Box::new(value_functions::baseline_value_function),
+         }),
+         PlayerCode::ER => Box::new(EvolutionRusherPlayer { deck }),
++        PlayerCode::S(config) => Box::new(SearchPlayer {
++            deck,
++            config: *config,
++        }),
+         PlayerCode::X => panic!(
+             "PlayerCode::X (external bot) has no command to run; use create_players_with_bots \
+              (the CLI's --bot-a/--bot-b flags) instead of create_players"
+diff --git a/src/players/search_player.rs b/src/players/search_player.rs
+new file mode 100644
+index 0000000..7797e99
+--- /dev/null
++++ b/src/players/search_player.rs
+@@ -0,0 +1,412 @@
++//! A stronger sibling of `ExpectiMiniMaxPlayer`.
++//!
++//! Same idea (expectiminimax over single actions, hand-written value function), with:
++//! - **a transposition table**: positions reached by a different order of the same actions are
++//!   searched once (`State::search_key` ignores hand and discard order);
++//! - **settled leaves**: when the depth runs out mid-turn, the turn is first finished with an
++//!   attack or by ending it, so every leaf is compared at the same moment (after the turn);
++//! - **the opponent's reply**: the best plans are re-scored after the opponent's best next turn.
++//!
++//! Like the other search players it sees the full state, including hidden hands and deck order.
++
++use std::collections::HashMap;
++use std::fmt;
++use std::hash::{BuildHasherDefault, Hasher};
++
++use rand::rngs::StdRng;
++use rand::{Rng, SeedableRng};
++
++use super::value_functions::{parametric_value_function, ValueFunctionParams};
++use super::Player;
++use crate::actions::{forecast_action, Action, SimpleAction};
++use crate::{Deck, State};
++
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct SearchConfig {
++    /// Own actions looked ahead (forced single choices are free when `settle` is on).
++    pub depth: usize,
++    /// Finish the turn at the horizon instead of scoring it half-way.
++    pub settle: bool,
++    /// Depth of the opponent's reply search; 0 turns it off.
++    pub reply: usize,
++    /// How many different root plans get the reply search.
++    pub top: usize,
++    /// Depth of the search of the own turn after the reply; 0 turns it off.
++    pub next: usize,
++    /// Reuse positions reached through another order of actions.
++    pub table: bool,
++    pub params: ValueFunctionParams,
++}
++
++impl Default for SearchConfig {
++    fn default() -> Self {
++        Self {
++            depth: 3,
++            settle: true,
++            reply: 3,
++            top: 3,
++            next: 0,
++            table: true,
++            params: ValueFunctionParams {
++                real_threat_damage: true,
++                ..ValueFunctionParams::baseline()
++            },
++        }
++    }
++}
++
++/// Pending choices followed past the horizon before giving up on settling (some cards re-offer
++/// the same choice, so this cannot be left unbounded).
++const MAX_SETTLE_STEPS: usize = 12;
++
++#[derive(Clone, Copy, PartialEq, Eq, Hash)]
++enum Phase {
++    /// The searching player's own turn.
++    Own,
++    /// The opponent's next turn.
++    Reply,
++    /// The searching player's turn after that.
++    Next,
++}
++
++/// The table's keys are already well-mixed 64-bit hashes.
++#[derive(Default)]
++struct IdentityHasher(u64);
++impl Hasher for IdentityHasher {
++    fn finish(&self) -> u64 {
++        self.0
++    }
++    fn write(&mut self, _: &[u8]) {
++        unreachable!("only u64 keys")
++    }
++    fn write_u64(&mut self, value: u64) {
++        self.0 = value;
++    }
++}
++type Table = HashMap<u64, f64, BuildHasherDefault<IdentityHasher>>;
++
++struct Search {
++    config: SearchConfig,
++    myself: usize,
++    seed: u64,
++    table: Table,
++}
++
++impl Search {
++    fn value(&self, state: &State) -> f64 {
++        parametric_value_function(state, self.myself, &self.config.params)
++    }
++
++    fn owner(&self, phase: Phase) -> usize {
++        match phase {
++            Phase::Own | Phase::Next => self.myself,
++            Phase::Reply => 1 - self.myself,
++        }
++    }
++
++    /// Every result of `action` with its probability. Random details inside a result (a shuffle,
++    /// the next Energy) are seeded by the position, so a position always has the same results.
++    fn results(&self, state: &State, action: &Action, key: u64, index: usize) -> Vec<(f64, State)> {
++        let mut rng = StdRng::seed_from_u64(
++            key ^ self.seed ^ (index as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
++        );
++        let (probabilities, mutations) = forecast_action(state, action).into_branches();
++        probabilities
++            .into_iter()
++            .zip(mutations)
++            .map(|(probability, mutation)| {
++                let mut next = state.clone();
++                mutation(&mut rng, &mut next, action);
++                (probability, next)
++            })
++            .collect()
++    }
++
++    /// The choices to consider here and the depth and settle steps left below them, or `None`
++    /// when this position is a leaf.
++    fn choices(
++        &self,
++        state: &State,
++        depth: usize,
++        settled: usize,
++    ) -> Option<(usize, Vec<Action>, usize, usize)> {
++        if !self.config.settle {
++            if depth == 0 {
++                return None;
++            }
++            let (actor, actions) = state.generate_possible_actions();
++            return Some((actor, actions, depth - 1, 0));
++        }
++        let (actor, mut actions) = state.generate_possible_actions();
++        if actions.len() == 1 {
++            // Forced: costs no depth. Bounded by `settled` like other free steps.
++            return (settled < MAX_SETTLE_STEPS).then_some((actor, actions, depth, settled + 1));
++        }
++        if depth > 0 {
++            return Some((actor, actions, depth - 1, settled));
++        }
++        if settled >= MAX_SETTLE_STEPS {
++            return None;
++        }
++        if state.move_generation_stack.is_empty() {
++            actions.retain(|a| matches!(a.action, SimpleAction::EndTurn | SimpleAction::Attack(_)));
++        }
++        Some((actor, actions, 0, settled + 1))
++    }
++
++    fn node(&mut self, state: &State, depth: usize, settled: usize, phase: Phase) -> f64 {
++        if phase == Phase::Reply
++            && self.config.next > 0
++            && state.current_player == self.myself
++            && !state.is_game_over()
++        {
++            return self.node(state, self.config.next, 0, Phase::Next);
++        }
++        if state.is_game_over()
++            || state.current_player != self.owner(phase)
++            || (depth == 0 && !self.config.settle)
++        {
++            return self.value(state);
++        }
++        let key = state.search_key();
++        // Everything else a value depends on goes into the table key.
++        let slot = key
++            .wrapping_add(((depth * 64 + settled) * 4 + phase as usize) as u64)
++            .wrapping_mul(0xD6E8_FEB8_6659_FD93);
++        if self.config.table {
++            if let Some(&value) = self.table.get(&slot) {
++                return value;
++            }
++        }
++        let value = match self.choices(state, depth, settled) {
++            None => self.value(state),
++            Some((actor, actions, depth, settled)) => {
++                let maximize = actor == self.myself;
++                let mut best = if maximize {
++                    f64::NEG_INFINITY
++                } else {
++                    f64::INFINITY
++                };
++                for (index, action) in actions.iter().enumerate() {
++                    let score = self.expected(state, action, key, index, depth, settled, phase);
++                    best = if maximize {
++                        best.max(score)
++                    } else {
++                        best.min(score)
++                    };
++                }
++                best
++            }
++        };
++        if self.config.table {
++            self.table.insert(slot, value);
++        }
++        value
++    }
++
++    #[allow(clippy::too_many_arguments)]
++    fn expected(
++        &mut self,
++        state: &State,
++        action: &Action,
++        key: u64,
++        index: usize,
++        depth: usize,
++        settled: usize,
++        phase: Phase,
++    ) -> f64 {
++        self.results(state, action, key, index)
++            .iter()
++            .map(|(probability, next)| probability * self.node(next, depth, settled, phase))
++            .sum()
++    }
++
++    /// Plays out the plan the own-turn search prefers from here and scores it after the
++    /// opponent's best reply.
++    fn after_reply(&mut self, state: &State, depth: usize, settled: usize) -> f64 {
++        if state.is_game_over() {
++            return self.value(state);
++        }
++        if state.current_player != self.myself {
++            return self.node(state, self.config.reply, 0, Phase::Reply);
++        }
++        let Some((actor, actions, depth, settled)) = self.choices(state, depth, settled) else {
++            return self.value(state);
++        };
++        let key = state.search_key();
++        let mut best: Option<(usize, f64)> = None;
++        for (index, action) in actions.iter().enumerate() {
++            let score = self.expected(state, action, key, index, depth, settled, Phase::Own);
++            let better = best.is_none_or(|(_, b)| {
++                if actor == self.myself {
++                    score > b
++                } else {
++                    score < b
++                }
++            });
++            if better {
++                best = Some((index, score));
++            }
++        }
++        let (index, _) = best.expect("a live position has at least one action");
++        self.results(state, &actions[index], key, index)
++            .iter()
++            .map(|(probability, next)| probability * self.after_reply(next, depth, settled))
++            .sum()
++    }
++}
++
++pub struct SearchPlayer {
++    pub deck: Deck,
++    pub config: SearchConfig,
++}
++
++impl SearchPlayer {
++    /// The score of every action, as `decision_fn` compares them.
++    fn scores(&self, seed: u64, state: &State, actions: &[Action]) -> Vec<f64> {
++        let myself = actions[0].actor;
++        let config = self.config;
++        let mut search = Search {
++            config,
++            myself,
++            seed,
++            table: Table::default(),
++        };
++        let key = state.search_key();
++        let below = config.depth - 1;
++        let mut scores: Vec<f64> = actions
++            .iter()
++            .enumerate()
++            .map(|(i, a)| search.expected(state, a, key, i, below, 0, Phase::Own))
++            .collect();
++        // Setup, and choices made during the opponent's turn, have no own turn to finish.
++        if config.reply == 0 || state.turn_count == 0 || state.current_player != myself {
++            return scores;
++        }
++        let mut order: Vec<usize> = (0..actions.len()).collect();
++        order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]).then(b.cmp(&a)));
++        // Equal scores are almost always the same plan in another order: count them once.
++        let mut plans: Vec<f64> = vec![];
++        let mut rescored = vec![f64::NEG_INFINITY; actions.len()];
++        for &i in &order {
++            if plans.contains(&scores[i]) {
++                continue;
++            }
++            if plans.len() == config.top {
++                break;
++            }
++            plans.push(scores[i]);
++            rescored[i] = search
++                .results(state, &actions[i], key, i)
++                .iter()
++                .map(|(p, next)| p * search.after_reply(next, below, 0))
++                .sum();
++        }
++        scores = rescored;
++        scores
++    }
++}
++
++impl Player for SearchPlayer {
++    fn decision_fn(&mut self, rng: &mut StdRng, state: &State, actions: &[Action]) -> Action {
++        let level = log::max_level();
++        log::set_max_level(level.min(log::LevelFilter::Info));
++        let scores = self.scores(rng.gen(), state, actions);
++        log::set_max_level(level);
++        let best = (0..actions.len())
++            .max_by(|&a, &b| scores[a].total_cmp(&scores[b]))
++            .expect("at least one action");
++        actions[best].clone()
++    }
++
++    fn get_deck(&self) -> Deck {
++        self.deck.clone()
++    }
++}
++
++impl fmt::Debug for SearchPlayer {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(f, "SearchPlayer")
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::{
++        players::parse_player_code, players::PlayerCode, test_support::load_test_decks, Game,
++    };
++
++    fn player(deck: Deck, config: SearchConfig) -> Box<dyn Player> {
++        Box::new(SearchPlayer { deck, config })
++    }
++
++    /// The table only skips work: with and without it, every action gets the same score.
++    #[test]
++    fn table_does_not_change_scores() {
++        let (deck_a, deck_b) = load_test_decks();
++        let config = SearchConfig {
++            depth: 2,
++            reply: 1,
++            ..SearchConfig::default()
++        };
++        let with = SearchPlayer {
++            deck: deck_a.clone(),
++            config,
++        };
++        let without = SearchPlayer {
++            deck: deck_a.clone(),
++            config: SearchConfig {
++                table: false,
++                ..config
++            },
++        };
++        let mut game = Game::new(vec![player(deck_a, config), player(deck_b, config)], 5);
++        let mut compared = 0;
++        while !game.is_game_over() && compared < 25 {
++            let state = game.get_state_clone();
++            let (_, actions) = state.generate_possible_actions();
++            if actions.len() > 1 {
++                assert_eq!(
++                    with.scores(9, &state, &actions),
++                    without.scores(9, &state, &actions)
++                );
++                compared += 1;
++            }
++            game.play_tick();
++        }
++        assert!(compared > 10);
++    }
++
++    #[test]
++    fn search_key_ignores_hand_order_only() {
++        let (deck_a, deck_b) = load_test_decks();
++        let config = SearchConfig::default();
++        let game = Game::new(vec![player(deck_a, config), player(deck_b, config)], 3);
++        let state = game.get_state_clone();
++        let mut reordered = state.clone();
++        reordered.hands[0].reverse();
++        assert_ne!(state.hands[0], reordered.hands[0]);
++        assert_eq!(state.search_key(), reordered.search_key());
++        let mut swapped = state.clone();
++        swapped.hands.swap(0, 1);
++        assert_ne!(state.search_key(), swapped.search_key());
++        let mut other_deck_order = state.clone();
++        other_deck_order.decks[0].cards.reverse();
++        assert_ne!(state.search_key(), other_deck_order.search_key());
++    }
++
++    #[test]
++    fn parses_player_codes() {
++        let Ok(PlayerCode::S(config)) = parse_player_code("s:depth=4,reply=0") else {
++            panic!("a search player");
++        };
++        assert_eq!((config.depth, config.reply), (4, 0));
++        assert_eq!(
++            parse_player_code("s"),
++            Ok(PlayerCode::S(SearchConfig::default()))
++        );
++        assert!(parse_player_code("s0").is_err());
++        assert!(parse_player_code("s:nope=1").is_err());
++    }
++}
+diff --git a/src/players/value_functions.rs b/src/players/value_functions.rs
+index 2395ed9..d375d2f 100644
+--- a/src/players/value_functions.rs
++++ b/src/players/value_functions.rs
+@@ -6,13 +6,13 @@
+ use log::trace;
+ 
+ use crate::card_logic::get_highest_evolutions;
+-use crate::hooks::energy_missing;
+-use crate::models::{Card, EnergyType, PlayedCard};
++use crate::hooks::{energy_missing, modify_damage, DamageModifierContext};
++use crate::models::{Attack, Card, EnergyType, PlayedCard};
+ use crate::state::GameOutcome;
+ use crate::State;
+ 
+ /// Coefficients for the parametric value function
+-#[derive(Debug, Clone, Copy)]
++#[derive(Debug, Clone, Copy, PartialEq)]
+ pub struct ValueFunctionParams {
+     pub points: f64,
+     pub pokemon_value: f64,
+@@ -27,6 +27,12 @@ pub struct ValueFunctionParams {
+     pub online_pokemon_count: f64,
+     pub energy_distance_to_online: f64,
+     pub opponent_discard_size: f64,
++    /// Take the attack that needs the most Energy as "the most expensive attack". Off, the
++    /// original comparison is used, which orders costs by Energy type first ([C] > [G][G][C]).
++    pub longest_attack_cost: bool,
++    /// Estimate the opponent's threat with the damage the engine would really deal (Weakness,
++    /// damage reduction, prevention such as Safeguard) instead of the printed damage.
++    pub real_threat_damage: bool,
+ }
+ 
+ impl ValueFunctionParams {
+@@ -46,6 +52,8 @@ impl ValueFunctionParams {
+             online_pokemon_count: 0.0,
+             energy_distance_to_online: 0.0,
+             opponent_discard_size: 0.1,
++            longest_attack_cost: false,
++            real_threat_damage: false,
+         }
+     }
+ 
+@@ -65,6 +73,8 @@ impl ValueFunctionParams {
+             online_pokemon_count: 0.0,
+             energy_distance_to_online: 0.0,
+             opponent_discard_size: 0.1,
++            longest_attack_cost: false,
++            real_threat_damage: false,
+         }
+     }
+ }
+@@ -86,8 +96,8 @@ pub fn parametric_value_function(
+ ) -> f64 {
+     let opponent = (myself + 1) % 2;
+     let (my, opp) = (
+-        extract_features(state, myself, 1.0),
+-        extract_features(state, opponent, 1.0),
++        extract_features(state, myself, 1.0, params),
++        extract_features(state, opponent, 1.0, params),
+     );
+     let score = (my.points - opp.points) * params.points
+         + (my.pokemon_value - opp.pokemon_value) * params.pokemon_value
+@@ -127,20 +137,36 @@ struct Features {
+     discard_size: f64,
+ }
+ 
++fn attacks_of(card: &Card) -> &[Attack] {
++    match card {
++        Card::Pokemon(pokemon) => &pokemon.attacks,
++        Card::Trainer(_) => &[],
++    }
++}
++
+ /// Extract features for a single player
+-fn extract_features(state: &State, player: usize, active_factor: f64) -> Features {
++fn extract_features(
++    state: &State,
++    player: usize,
++    active_factor: f64,
++    params: &ValueFunctionParams,
++) -> Features {
+     let points = state.points[player] as f64;
+-    let pokemon_value = calculate_pokemon_value(state, player, active_factor);
++    let pokemon_value = calculate_pokemon_value(state, player, active_factor, params);
+     let hand_size = state.hands[player].len() as f64;
+     let deck_size = state.decks[player].cards.len() as f64;
+     let active_retreat_cost = get_active_retreat_cost(state, player) as f64;
+     let (online_pokemon_count, energy_distance_to_online) =
+         calculate_online_metrics(state, player, active_factor);
+-    let active_pokemon_online_score = calculate_active_pokemon_online_score(state, player);
++    let active_pokemon_online_score = calculate_active_pokemon_online_score(state, player, params);
+     let active_safety = calculate_active_safety(state, player);
+     let active_has_tool = get_active_has_tool(state, player);
+     let is_winner = check_is_winner(state, player);
+-    let turns_until_opponent_wins = calculate_turns_until_opponent_wins(state, player);
++    let turns_until_opponent_wins = if params.real_threat_damage {
++        calculate_turns_until_opponent_really_wins(state, player)
++    } else {
++        calculate_turns_until_opponent_wins(state, player)
++    };
+     let discard_size = state.discard_piles[player].len() as f64;
+ 
+     Features {
+@@ -192,9 +218,7 @@ fn calculate_turns_until_opponent_wins(state: &State, player: usize) -> f64 {
+     let best_threat = state
+         .enumerate_in_play_pokemon(opponent)
+         .filter_map(|(_, pokemon)| {
+-            let best_attack = pokemon
+-                .card
+-                .get_attacks()
++            let best_attack = attacks_of(&pokemon.card)
+                 .iter()
+                 .filter(|atk| atk.fixed_damage > 0) // Only consider attacks that deal damage
+                 .map(|atk| {
+@@ -259,9 +283,7 @@ fn calculate_online_metrics(state: &State, player: usize, active_factor: f64) ->
+     let (online_count, total_distance) = state
+         .enumerate_in_play_pokemon(player)
+         .map(|(pos, card)| {
+-            let min_distance = card
+-                .card
+-                .get_attacks()
++            let min_distance = attacks_of(&card.card)
+                 .iter()
+                 .map(|atk| {
+                     let missing = energy_missing(card, &atk.energy_required, state, player);
+@@ -284,11 +306,16 @@ fn calculate_online_metrics(state: &State, player: usize, active_factor: f64) ->
+ }
+ 
+ /// Calculate total pokemon value (HP * Energy) for a player
+-fn calculate_pokemon_value(state: &State, player: usize, active_factor: f64) -> f64 {
++fn calculate_pokemon_value(
++    state: &State,
++    player: usize,
++    active_factor: f64,
++    params: &ValueFunctionParams,
++) -> f64 {
+     state
+         .enumerate_in_play_pokemon(player)
+         .map(|(pos, card)| {
+-            let relevant_energy = get_relevant_energy(state, player, card);
++            let relevant_energy = get_relevant_energy(state, player, card, params);
+             let hp_energy_product = card.get_remaining_hp() as f64 * (relevant_energy + 1.0);
+             if pos == 0 {
+                 hp_energy_product * active_factor
+@@ -300,14 +327,13 @@ fn calculate_pokemon_value(state: &State, player: usize, active_factor: f64) ->
+ }
+ 
+ /// Helper function to calculate relevant energy for a Pokemon
+-fn get_relevant_energy(state: &State, player: usize, card: &PlayedCard) -> f64 {
+-    let most_expensive_attack_cost: Vec<EnergyType> = card
+-        .card
+-        .get_attacks()
+-        .iter()
+-        .map(|atk| atk.energy_required.clone())
+-        .max()
+-        .unwrap_or_default();
++fn get_relevant_energy(
++    state: &State,
++    player: usize,
++    card: &PlayedCard,
++    params: &ValueFunctionParams,
++) -> f64 {
++    let most_expensive_attack_cost = most_expensive_attack_cost(&card.card, params);
+ 
+     let missing = energy_missing(card, &most_expensive_attack_cost, state, player);
+ 
+@@ -315,6 +341,102 @@ fn get_relevant_energy(state: &State, player: usize, card: &PlayedCard) -> f64 {
+     total - missing.len() as f64
+ }
+ 
++fn most_expensive_attack_cost(card: &Card, params: &ValueFunctionParams) -> Vec<EnergyType> {
++    let Card::Pokemon(pokemon) = card else {
++        return vec![];
++    };
++    let costs = pokemon.attacks.iter().map(|atk| &atk.energy_required);
++    if params.longest_attack_cost {
++        costs.max_by_key(|cost| cost.len())
++    } else {
++        costs.max()
++    }
++    .cloned()
++    .unwrap_or_default()
++}
++
++/// Turns after which a Pokemon that takes no damage at all counts as lost anyway.
++const UNTOUCHABLE_TURNS: f64 = 10.0;
++
++/// Same estimate as `calculate_turns_until_opponent_wins`, with real damage: the opponent uses
++/// the attacker that gets through the active soonest, and each Benched Pokemon falls at the rate
++/// that attacker would damage it.
++fn calculate_turns_until_opponent_really_wins(state: &State, player: usize) -> f64 {
++    let opponent = (player + 1) % 2;
++    let Some(my_active) = state.maybe_get_active(player) else {
++        return calculate_turns_until_opponent_wins(state, player);
++    };
++    let turns = |hp: u32, damage: u32| {
++        if damage == 0 {
++            UNTOUCHABLE_TURNS
++        } else {
++            (f64::from(hp) / f64::from(damage))
++                .ceil()
++                .min(UNTOUCHABLE_TURNS)
++        }
++    };
++    // (turns to be ready and Knock Out the active, attacker, printed damage)
++    let mut best: Option<(f64, &PlayedCard, u32)> = None;
++    for (index, attacker) in state.enumerate_in_play_pokemon(opponent) {
++        let Card::Pokemon(pokemon) = &attacker.card else {
++            continue;
++        };
++        for attack in pokemon.attacks.iter().filter(|atk| atk.fixed_damage > 0) {
++            let missing = energy_missing(attacker, &attack.energy_required, state, opponent).len();
++            let context = DamageModifierContext {
++                attack_name: Some(&attack.title),
++                attack_effect: attack.effect.as_deref(),
++            };
++            let mut damage = modify_damage(
++                state,
++                (opponent, index),
++                (attack.fixed_damage, player, 0),
++                true,
++                context,
++            );
++            if index != 0 && damage > 0 && is_weak_to(my_active, attacker) {
++                damage += 20; // the engine only applies Weakness from the Active Spot
++            }
++            let total = missing as f64 + turns(my_active.get_remaining_hp(), damage);
++            if best.is_none_or(|(t, _, d)| total < t || (total == t && attack.fixed_damage > d)) {
++                best = Some((total, attacker, attack.fixed_damage));
++            }
++        }
++    }
++    let Some((mut total, attacker, damage)) = best else {
++        return 30.0;
++    };
++    let mut points = state.points[opponent] + my_active.card.get_knockout_points();
++    // Unlike the original, a Benched Pokemon is only counted once.
++    let mut bench: Vec<(f64, u8)> = state
++        .enumerate_bench_pokemon(player)
++        .map(|(_, card)| {
++            let bonus = if is_weak_to(card, attacker) { 20 } else { 0 };
++            let turns = turns(card.get_remaining_hp(), damage + bonus);
++            (turns, card.card.get_knockout_points())
++        })
++        .collect();
++    while points < 3 && !bench.is_empty() {
++        let missing = f64::from(3 - points);
++        let (safest, _) = bench
++            .iter()
++            .enumerate()
++            .max_by(|(_, a), (_, b)| {
++                let per_point = |(turns, value): &(f64, u8)| turns / f64::from(*value).min(missing);
++                per_point(a).total_cmp(&per_point(b))
++            })
++            .expect("bench is not empty");
++        let (turns, value) = bench.swap_remove(safest);
++        total += turns;
++        points += value;
++    }
++    total
++}
++
++fn is_weak_to(defender: &PlayedCard, attacker: &PlayedCard) -> bool {
++    matches!(&defender.card, Card::Pokemon(p) if p.weakness.is_some_and(|w| attacker.is_type(w)))
++}
++
+ /// Calculate active safety
+ /// Defined as remaining HP divided by knockout points
+ fn calculate_active_safety(state: &State, player: usize) -> f64 {
+@@ -331,7 +453,11 @@ fn calculate_active_safety(state: &State, player: usize) -> f64 {
+ /// Calculate online score for active pokemon (0.0 to 1.0)
+ /// Returns 1.0 if the active pokemon has enough energy to use the highest attack
+ /// of its highest evolution available in deck+hand
+-fn calculate_active_pokemon_online_score(state: &State, player: usize) -> f64 {
++fn calculate_active_pokemon_online_score(
++    state: &State,
++    player: usize,
++    params: &ValueFunctionParams,
++) -> f64 {
+     let Some(active_pokemon) = state.maybe_get_active(player) else {
+         return 0.0;
+     };
+@@ -352,12 +478,7 @@ fn calculate_active_pokemon_online_score(state: &State, player: usize) -> f64 {
+     };
+ 
+     // Get the highest attack energy cost from the target card
+-    let most_expensive_attack_cost: Vec<EnergyType> = target_card
+-        .get_attacks()
+-        .iter()
+-        .map(|atk| atk.energy_required.clone())
+-        .max()
+-        .unwrap_or_default();
++    let most_expensive_attack_cost = most_expensive_attack_cost(target_card, params);
+ 
+     if most_expensive_attack_cost.is_empty() {
+         return 1.0; // No attack requirements, fully online
+diff --git a/src/state/mod.rs b/src/state/mod.rs
+index b480838..f81c03a 100644
+--- a/src/state/mod.rs
++++ b/src/state/mod.rs
+@@ -7,13 +7,14 @@ use rand::rngs::StdRng;
+ use rand::{seq::SliceRandom, Rng};
+ use serde::{Deserialize, Serialize};
+ use std::collections::{BTreeMap, BTreeSet};
+-use std::hash::Hash;
++use std::hash::{Hash, Hasher};
+ 
+ use crate::{
+     actions::{abilities::AbilityMechanic, Action, SimpleAction},
+     card_ids::CardId,
+     deck::Deck,
+     effects::{CardEffect, TurnEffect},
++    fast_hash::FastHasher,
+     models::{Card, EnergyType, StatusCondition},
+     move_generation,
+     stadiums::is_starting_plains_active,
+@@ -753,6 +754,83 @@ impl State {
+         self.rotate_energy_zone(self.current_player, rng);
+     }
+ 
++    /// A 64-bit key for "the same position" in search. Like `Hash`, except that the order of
++    /// hands, discard piles and discarded Energy is ignored (it only reflects the order cards
++    /// were played in), and so is the turn-timer count. Destructured without `..` so that a new
++    /// field cannot be forgotten here.
++    pub(crate) fn search_key(&self) -> u64 {
++        let State {
++            winner,
++            points,
++            turn_count,
++            current_player,
++            end_turn_pending,
++            move_generation_stack,
++            actions_this_turn: _,
++            energy_zone,
++            hands,
++            decks,
++            discard_piles,
++            discard_energies,
++            in_play_pokemon,
++            active_stadium,
++            active_stadium_owner,
++            has_played_support,
++            has_played_stadium,
++            has_retreated,
++            has_used_stadium,
++            has_used_victory_star,
++            has_used_luxury_coin,
++            pending_coin_reflip,
++            knocked_out_by_opponent_attack_this_turn,
++            knocked_out_by_opponent_attack_last_turn,
++            knocked_out_types_this_turn,
++            knocked_out_types_last_turn,
++            attack_name_used_this_turn,
++            attack_name_used_last_turn,
++            attack_name_used_count,
++            own_knocked_out_count,
++            points_at_own_turn_start,
++            points_gained_during_own_last_turn,
++            turn_effects,
++        } = self;
++        let mut h = FastHasher::default();
++        winner.hash(&mut h);
++        points.hash(&mut h);
++        turn_count.hash(&mut h);
++        current_player.hash(&mut h);
++        end_turn_pending.hash(&mut h);
++        move_generation_stack.hash(&mut h);
++        energy_zone.hash(&mut h);
++        for pile in hands.iter().chain(discard_piles) {
++            unordered(pile).hash(&mut h);
++        }
++        for pile in discard_energies {
++            unordered(pile).hash(&mut h);
++        }
++        for deck in decks {
++            deck.cards.hash(&mut h);
++        }
++        in_play_pokemon.hash(&mut h);
++        active_stadium.hash(&mut h);
++        active_stadium_owner.hash(&mut h);
++        (has_played_support, has_played_stadium, has_retreated).hash(&mut h);
++        (has_used_stadium, has_used_victory_star, has_used_luxury_coin).hash(&mut h);
++        pending_coin_reflip.hash(&mut h);
++        knocked_out_by_opponent_attack_this_turn.hash(&mut h);
++        knocked_out_by_opponent_attack_last_turn.hash(&mut h);
++        knocked_out_types_this_turn.hash(&mut h);
++        knocked_out_types_last_turn.hash(&mut h);
++        attack_name_used_this_turn.hash(&mut h);
++        attack_name_used_last_turn.hash(&mut h);
++        attack_name_used_count.hash(&mut h);
++        own_knocked_out_count.hash(&mut h);
++        points_at_own_turn_start.hash(&mut h);
++        points_gained_during_own_last_turn.hash(&mut h);
++        turn_effects.hash(&mut h);
++        h.finish()
++    }
++
+     pub(crate) fn is_game_over(&self) -> bool {
+         self.winner.is_some()
+     }
+@@ -1042,6 +1120,16 @@ impl State {
+ }
+ 
+ /// The (type, +HP) bonuses granted by `player`'s in-play Pokémon (Lilligant's Toughness Aroma).
++/// A hash of a pile of cards or Energy that does not depend on its order.
++fn unordered<T: Hash>(pile: &[T]) -> (usize, u64) {
++    let sum = pile.iter().fold(0_u64, |sum, item| {
++        let mut h = FastHasher::default();
++        item.hash(&mut h);
++        sum.wrapping_add(h.finish())
++    });
++    (pile.len(), sum)
++}
++
+ fn collect_typed_hp_bonuses(state: &State, player: usize) -> Vec<(EnergyType, u32)> {
+     state
+         .enumerate_in_play_pokemon(player)
+diff --git a/src/tools.rs b/src/tools.rs
+index 08e1cb8..d79ff05 100644
+--- a/src/tools.rs
++++ b/src/tools.rs
+@@ -105,6 +105,9 @@ pub fn has_tool(played_card: &PlayedCard, reference_tool_id: CardId) -> bool {
+ /// remove *that* Tool specifically (Lum Berry and Sitrus Berry discard themselves; Metal Core
+ /// Barrier is discarded at the end of the opponent's turn) rather than all of them.
+ pub(crate) fn tool_position(played_card: &PlayedCard, reference_tool_id: CardId) -> Option<usize> {
++    if played_card.attached_tools.is_empty() {
++        return None;
++    }
+     // Borrow rather than clone: this runs for every HP and damage calculation, and cloning the
+     // reference card (name, effect text, attacks) used to dominate simulation time.
+     let reference_effect = &ensure_tool_card(get_card_ref_by_enum(reference_tool_id)).effect;
