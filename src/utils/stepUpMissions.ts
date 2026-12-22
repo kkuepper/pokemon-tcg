@@ -169,7 +169,7 @@ export function bestPick(battleId: string, kind: TaskKind): MissionPick {
 export function triesLabel(rate: number): string {
   if (rate >= 70) return 'Usually clears in 1–2 tries.'
   if (rate >= 60) return 'Usually clears in about 2 tries.'
-  return `One of the hardest missions: the best deck we found clears it in about ${Math.round(rate / 10)} of 10 simulated games, so expect several tries.`
+  return 'One of the hardest missions, so expect several tries.'
 }
 
 export function stepTargetIds(step: StartStep): TaskId[] {

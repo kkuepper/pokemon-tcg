@@ -342,10 +342,8 @@ describe('best deck per mission', () => {
     expect(triesLabel(70)).toBe('Usually clears in 1–2 tries.')
     expect(triesLabel(69)).toBe('Usually clears in about 2 tries.')
     expect(triesLabel(60)).toBe('Usually clears in about 2 tries.')
-    expect(triesLabel(59)).toMatch(/^One of the hardest missions/)
-    expect(triesLabel(51)).toContain('in about 5 of 10 simulated games')
-    expect(triesLabel(27)).toContain('in about 3 of 10 simulated games')
-    expect(triesLabel(42)).toMatch(/expect several tries\.$/)
+    expect(triesLabel(59)).toBe('One of the hardest missions, so expect several tries.')
+    expect(triesLabel(27)).toBe('One of the hardest missions, so expect several tries.')
   })
 
   it('also clears: list tasks the deck meets on the same boss, and No points only for that boss’s No points pick', () => {
