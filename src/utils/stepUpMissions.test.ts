@@ -201,7 +201,7 @@ describe('mission cards resolve against the card data', () => {
 })
 
 describe('deck legality and mission rules', () => {
-  it('has 12 decks: the 5 starting decks in order, then 7 mission decks', () => {
+  it('has 12 decks: the 6 starting decks in order, then 6 mission decks', () => {
     expect(MISSION_DECKS).toHaveLength(12)
     expect(new Set(MISSION_DECKS.map(d => d.id)).size).toBe(12)
     expect(MISSION_DECKS.filter(d => d.role === 'start').map(d => d.id)).toEqual(START_STEPS.map(s => s.deck))
@@ -241,7 +241,7 @@ describe('deck legality and mission rules', () => {
       'c2-oricorio-magnezone': { singleType: 'Lightning', exCount: 0, stadiumCount: 2, c2Count: 12 },
       'mega-blaziken-charizard': { singleType: 'Fire', exCount: 2, stadiumCount: 0, c2Count: 0 },
       'suicune-baxcalibur-greninja': { singleType: 'Water', exCount: 2, stadiumCount: 0, c2Count: 0 },
-      'mega-altaria-mega-gardevoir': { singleType: 'Psychic', exCount: 4, stadiumCount: 0, c2Count: 4 },
+      'mega-gardevoir-polteageist': { singleType: 'Psychic', exCount: 2, stadiumCount: 0, c2Count: 4 },
       'mega-manectric-heliolisk-v1': { singleType: 'Lightning', exCount: 2, stadiumCount: 1, c2Count: 0 },
       'mega-manectric-nostadium': { singleType: 'Lightning', exCount: 2, stadiumCount: 0, c2Count: 0 },
       'heliolisk-manectric': { singleType: 'Lightning', exCount: 0, stadiumCount: 0, c2Count: 0 },
@@ -363,16 +363,17 @@ describe('best deck per mission', () => {
 })
 
 describe('starting path', () => {
-  it('5 steps in order that clear exactly the 17 missions with a best deck at ≥60%', () => {
+  it('6 steps in order that clear exactly the 18 missions with a best deck at ≥60%', () => {
     expect(START_STEPS.map(s => [s.step, s.deck, s.targets.length])).toEqual([
       [1, 'oricorio-heliolisk', 10],
       [2, 'no-ex-oricorio-magnezone', 2],
       [3, 'mega-manectric-nostadium', 2],
       [4, 'mega-sharpedo-chien-pao', 2],
       [5, 'mega-sceptile-genesect', 1],
+      [6, 'mega-gardevoir-polteageist', 1],
     ])
     const targets = START_STEPS.flatMap(stepTargetIds)
-    expect(targets).toHaveLength(17)
+    expect(targets).toHaveLength(18)
     const atLeast60 = ALL_TASK_IDS.filter(id => {
       const t = parseTaskId(id)!
       return bestPick(t.battle, t.kind).rate >= START_MIN_RATE
@@ -405,7 +406,7 @@ describe('starting path', () => {
     expect(nextStartStep(new Set(stepTargetIds(START_STEPS[1])))?.step).toBe(1)
     const path = new Set(START_STEPS.flatMap(stepTargetIds))
     expect(nextStartStep(path)).toBeNull()
-    expect(openOutsideStartPath(new Set())).toHaveLength(13)
+    expect(openOutsideStartPath(new Set())).toHaveLength(12)
     expect(openOutsideStartPath(path)).toEqual(remainingTasks(path))
     expect(openOutsideStartPath(new Set(ALL_TASK_IDS))).toEqual([])
   })
