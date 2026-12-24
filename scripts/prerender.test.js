@@ -550,11 +550,11 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html).toContain('aria-label="Show the best deck for Mega Delphox ex: No ex"')
     expect(t).toContain('Just starting? Start with step 1 below: Oricorio &amp; Heliolisk')
     expect(t).toContain('Working out the cost…')
-    // Starting path: 5 steps in order, step 1 open, the rest collapsed.
+    // Starting path: 6 steps in order, step 1 open, the rest collapsed.
     expect(t).toContain('Just starting: clear missions fast')
     const steps = [...html.matchAll(/id="start-step-(\d)"/g)].map((m) => m[1])
-    expect(steps).toEqual(['1', '2', '3', '4', '5'])
-    for (const name of ['Oricorio &amp; Heliolisk', 'Oricorio &amp; Magnezone', 'Mega Manectric ex &amp; Heliolisk (no Stadium)', 'Mega Sharpedo ex &amp; Chien-Pao ex', 'Mega Sceptile ex &amp; Genesect']) {
+    expect(steps).toEqual(['1', '2', '3', '4', '5', '6'])
+    for (const name of ['Oricorio &amp; Heliolisk', 'Oricorio &amp; Magnezone', 'Mega Manectric ex &amp; Heliolisk (no Stadium)', 'Mega Sharpedo ex &amp; Chien-Pao ex', 'Mega Sceptile ex &amp; Genesect', 'Mega Gardevoir ex &amp; Polteageist']) {
       expect(t).toContain(name)
     }
     expect(t).toContain('Clears up to 10 missions')
@@ -562,7 +562,7 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).toContain('Alolan Raichu · No points (3–0) · 77%')
     expect(t).toContain('If the boss scored 0 points in your win, tick No points too.')
     expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(4)
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(5)
     // Lookup: defaults to the first mission in grid order.
     expect(t).toContain('Best deck for Mega Delphox ex · Grass only')
     // Its mark-as-done button starts in the open state (no saved progress yet).

@@ -1,6 +1,6 @@
 {
-  "date": "2026-12-22",
-  "image": "step-up-simulator:48578e3623fc",
+  "date": "2026-12-23",
+  "image": "step-up-simulator:2627ec6f880f",
   "player": "s:reply=1",
   "bossPlayer": "s:reply=1",
   "seed": 1,
@@ -57,8 +57,8 @@
     },
     "alolan-raichu": {
       "typeOnly": {
-        "deck": "suicune-baxcalibur-greninja",
-        "rate": 78
+        "deck": "mega-sharpedo-chien-pao",
+        "rate": 79
       },
       "noEx": {
         "deck": "heliolisk-manectric",
@@ -73,8 +73,8 @@
         "rate": 51
       },
       "noPoints": {
-        "deck": "mega-manectric-heliolisk-v1",
-        "rate": 75
+        "deck": "mega-manectric-nostadium",
+        "rate": 77
       }
     },
     "mega-eelektross-ex": {
@@ -95,22 +95,22 @@
         "rate": 36
       },
       "noPoints": {
-        "deck": "mega-manectric-heliolisk-v1",
-        "rate": 72
+        "deck": "mega-manectric-nostadium",
+        "rate": 73
       }
     },
     "galarian-perrserker-ex": {
       "typeOnly": {
-        "deck": "mega-altaria-mega-gardevoir",
-        "rate": 53
+        "deck": "mega-gardevoir-polteageist",
+        "rate": 76
       },
       "noEx": {
         "deck": "heliolisk-manectric",
         "rate": 82
       },
       "noStadium": {
-        "deck": "mega-manectric-nostadium",
-        "rate": 81
+        "deck": "heliolisk-manectric",
+        "rate": 82
       },
       "c2Cards": {
         "deck": "mega-altaria-12-c2",
@@ -239,6 +239,11 @@
       "games": 1000,
       "win": 54.3,
       "shutout": 26.4
+    },
+    "mega-gardevoir-polteageist:galarian-perrserker-ex": {
+      "games": 1000,
+      "win": 75.6,
+      "shutout": 27
     },
     "mega-manectric-heliolisk-v1:alolan-raichu": {
       "games": 1000,
@@ -536,6 +541,36 @@
       "games": 200,
       "win": 48.5,
       "shutout": 24
+    },
+    "mega-gardevoir-polteageist:alolan-raichu": {
+      "games": 200,
+      "win": 48,
+      "shutout": 10.5
+    },
+    "mega-gardevoir-polteageist:galarian-perrserker-ex": {
+      "games": 200,
+      "win": 70.5,
+      "shutout": 26
+    },
+    "mega-gardevoir-polteageist:lugia-ex": {
+      "games": 200,
+      "win": 27.5,
+      "shutout": 10
+    },
+    "mega-gardevoir-polteageist:mega-delphox-ex": {
+      "games": 200,
+      "win": 48,
+      "shutout": 19.5
+    },
+    "mega-gardevoir-polteageist:mega-eelektross-ex": {
+      "games": 200,
+      "win": 27.5,
+      "shutout": 8.5
+    },
+    "mega-gardevoir-polteageist:mega-starmie-ex": {
+      "games": 200,
+      "win": 29.5,
+      "shutout": 6
     },
     "mega-manectric-heliolisk-v1:alolan-raichu": {
       "games": 200,

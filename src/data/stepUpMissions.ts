@@ -1,7 +1,7 @@
 // Legend of the Silver Ocean (C2) Step-Up Battles: the Expert and Advanced
 // battles, their mission tasks and opponent lists, the mission decks
 // /step-up-missions recommends (src/views/StepUpMissionsView.vue), the best
-// deck we found for each of the 30 Expert missions and the 5-deck starting path.
+// deck we found for each of the 30 Expert missions and the 6-deck starting path.
 //
 // Sources (checked Dec 17 2026): Game8 "Legend of the Silver Ocean Solo
 // Battles" (battle tasks and opponent lists), Pokémon Zone (2026 schedule and
@@ -90,7 +90,6 @@ export const MISSION_CARDS: Record<string, MissionCard> = Object.fromEntries([
   pk('A2a-028', 'Manectric', 'Lightning', 'cPK_10_004520_00_LIVOLT_U.webp'),
   pk('B2b-027', 'Mega Manectric ex', 'Lightning', 'cPK_10_016320_00_MEGALIVOLTex_RR.webp'),
   // Psychic
-  pk('B1-109', 'Chingling', 'Psychic', 'cPK_10_011910_00_LISYAN_R.webp'),
   pk('B1-102', 'Mega Altaria ex', 'Psychic', 'cPK_10_011840_00_MEGATYLTALISex_RR.webp'),
   pk('A1-130', 'Ralts', 'Psychic', 'cPK_10_001300_00_RALTS_C.webp'),
   pk('A1-131', 'Kirlia', 'Psychic', 'cPK_10_001310_00_KIRLIA_U.webp'),
@@ -101,6 +100,7 @@ export const MISSION_CARDS: Record<string, MissionCard> = Object.fromEntries([
   pk('C2-047', 'Hoopa', 'Psychic', 'cPK_10_023520_00_HOOPA_R.webp'),
   pk('C2-048', 'Sinistea', 'Psychic', 'cPK_10_023530_00_YABACHA_C.webp'),
   pk('C2-049', 'Polteageist', 'Psychic', 'cPK_10_023540_00_POTDEATH_U.webp'),
+  pk('A4-077', 'Cleffa', 'Psychic', 'cPK_10_009330_00_PY_R.webp'),
   // Colorless
   pk('B1-196', 'Swablu', 'Colorless', 'cPK_10_012780_00_TYLTTO_C.webp'),
   // C2 Trainers
@@ -123,6 +123,7 @@ export const MISSION_CARDS: Record<string, MissionCard> = Object.fromEntries([
   tr('A4b-373', 'Professor’s Research', 'cTR_20_000040_00_HAKASENOKENKYU_SR.webp'),
   tr('B1-217', 'Flame Patch', 'cTR_10_000910_00_FUREIMUPACCHI_U.webp'),
   tr('B1-225', 'Copycat', 'cTR_10_000990_00_MONOMANEMUSUME_U.webp'),
+  tr('B1-226', 'Lisia', 'cTR_10_001000_00_RUCHIA_U.webp'),
   tr('B1a-066', 'Clemont’s Backpack', 'cTR_10_001010_00_CITRONNORYUKKU_U.webp'),
   tr('B1a-067', 'Quick-Grow Extract', 'cTR_10_001020_00_SOUJYUKUEKISU_U.webp'),
   tr('B1a-068', 'Clemont', 'cTR_10_001030_00_CITRON_U.webp'),
@@ -405,6 +406,19 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
       'Mega Sceptile ex (210 HP) hits for 130 with Terminating Tail for 2 Grass Energy, discarding one of them and Poisoning the opponent’s Active Pokémon. Get it out fast: Rare Candy evolves Treecko straight into it, Quick-Grow Extract evolves a Grass Pokémon from your deck, and Juliana puts a random Stage 2 Pokémon from your deck into your hand. Genesect (110 HP) holds the Active Spot meanwhile; its Signal Beam does 60 and Confuses the opponent’s Active Pokémon. Full Heal removes Mega Delphox ex’s Burn and Confusion, and Sabrina switches out the opponent’s Active Pokémon.',
   },
   {
+    id: 'mega-gardevoir-polteageist',
+    name: 'Mega Gardevoir ex & Polteageist',
+    role: 'start',
+    energy: [5],
+    cards: [
+      ['A1-130', 2], ['A1-131', 2], ['B2-066', 2], ['C2-048', 2], ['C2-049', 2],
+      ['A3-144', 2], ['PROMO-A-007', 2], ['A4-077', 2], ['PROMO-A-005', 2], ['A2-147', 1], ['B1-226', 1],
+    ],
+    summary: 'Psychic only (has Pokémon ex, no Stadium): for the Psychic task on Galarian Perrserker ex.',
+    strategy:
+      'Mega Gardevoir ex (210 HP; evolve Ralts through Kirlia, or skip Kirlia with Rare Candy) hits for 110 with Fantasia Force and attaches 3 Psychic Energy from your Energy Zone to your Psychic Pokémon in any way you like. Polteageist (from Sinistea) does 40 for each Trainer in the opponent’s hand for just 1 Psychic Energy, and the Perrserker deck plays a lot of Trainers. Sinistea’s Dual Draw has each player draw a card. Cleffa’s Twinkly Call puts a random Pokémon from your deck into your hand for no Energy, and Lisia puts 2 random Basic Pokémon with 50 HP or less from your deck into your hand. Giant Cape gives a Pokémon +20 HP.',
+  },
+  {
     id: 'c2-oricorio-magnezone',
     name: 'C2 Oricorio & Magnezone',
     role: 'mission',
@@ -442,19 +456,6 @@ export const MISSION_DECKS: readonly MissionDeck[] = [
     summary: 'Water only (has Pokémon ex, no Stadium): for the Water task on Mega Eelektross ex.',
     strategy:
       'Rare Candy evolves Frigibax straight into Baxcalibur, whose Ice Maker attaches a Water Energy from your Energy Zone to your Active Water Pokémon each turn. Suicune ex’s Crystal Waltz does 20 for each Benched Pokémon on both sides, and it draws a card at the end of your turn while Active. Greninja’s Water Shuriken does 20 to any opposing Pokémon once a turn. Eviolite makes a Basic Pokémon take −20 damage, and Irida heals 40 from each of your Pokémon with Water Energy.',
-  },
-  {
-    id: 'mega-altaria-mega-gardevoir',
-    name: 'Mega Altaria ex & Mega Gardevoir ex',
-    role: 'mission',
-    energy: [5],
-    cards: [
-      ['B1-109', 2], ['B1-102', 2], ['A1-130', 2], ['A1-131', 2], ['B2-066', 2], ['C2-048', 2], ['C2-049', 2],
-      ['A3-144', 2], ['B3b-065', 1], ['PROMO-A-007', 2], ['PROMO-A-005', 1],
-    ],
-    summary: 'Psychic only (has Pokémon ex, no Stadium): for the Psychic task on Galarian Perrserker ex.',
-    strategy:
-      'Mega Gardevoir ex (210 HP; evolve Ralts through Kirlia, or skip Kirlia with Rare Candy) hits for 110 with Fantasia Force and attaches 3 Psychic Energy from your Energy Zone to your Psychic Pokémon. Polteageist does 40 for each Trainer in the opponent’s hand, and the Perrserker deck plays a lot of Trainers. Chingling’s Jingly Noise stops the opponent playing Items next turn. Mega Altaria ex evolves from Swablu, which is Colorless and not in this list, so the 2 Mega Altaria ex can’t be played here; the simulated win rate was measured with this exact list.',
   },
   {
     id: 'mega-manectric-heliolisk-v1',
@@ -541,7 +542,7 @@ export const BEST_DECKS: Record<string, Record<TaskKind, MissionPick>> = {
     noPoints: { deck: 'mega-manectric-nostadium', rate: 73 },
   },
   'galarian-perrserker-ex': {
-    typeOnly: { deck: 'mega-altaria-mega-gardevoir', rate: 53 },
+    typeOnly: { deck: 'mega-gardevoir-polteageist', rate: 76 },
     noEx: { deck: 'heliolisk-manectric', rate: 82 },
     noStadium: { deck: 'heliolisk-manectric', rate: 82 },
     c2Cards: { deck: 'mega-altaria-12-c2', rate: 45 },
@@ -577,7 +578,7 @@ const both = (battle: string, rate: number): StartTarget[] =>
 export const START_MIN_RATE = 60
 
 /**
- * The starting path: 5 decks in this order clear all 17 missions that the best
+ * The starting path: 6 decks in this order clear all 18 missions that the best
  * deck we found clears in at least 60% of simulated games.
  */
 export const START_STEPS: readonly StartStep[] = [
@@ -608,5 +609,10 @@ export const START_STEPS: readonly StartStep[] = [
     step: 5,
     deck: 'mega-sceptile-genesect',
     targets: [{ battle: 'mega-delphox-ex', kind: 'typeOnly', rate: 64 }],
+  },
+  {
+    step: 6,
+    deck: 'mega-gardevoir-polteageist',
+    targets: [{ battle: 'galarian-perrserker-ex', kind: 'typeOnly', rate: 76 }],
   },
 ]
