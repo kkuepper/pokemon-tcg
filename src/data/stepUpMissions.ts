@@ -1,7 +1,7 @@
 // Legend of the Silver Ocean (C2) Step-Up Battles: the Expert and Advanced
 // battles, their mission tasks and opponent lists, the mission decks
 // /step-up-missions recommends (src/views/StepUpMissionsView.vue), the best
-// deck we found for each of the 30 Expert missions and the 5-deck starting path.
+// deck we found for each of the 30 Expert missions and the 6-deck starting path.
 //
 // Sources (checked Dec 17 2026): Game8 "Legend of the Silver Ocean Solo
 // Battles" (battle tasks and opponent lists), Pokémon Zone (2026 schedule and
