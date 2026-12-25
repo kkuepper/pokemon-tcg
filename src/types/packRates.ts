@@ -27,7 +27,7 @@ export interface SetPackRates {
 }
 
 export interface PackRatesData {
-  /** Newest set with published (not estimated) rates. */
+  /** The newest set, whether its rates are published or estimated. */
   defaultSet: string | null
   /** Newest first. */
   sets: SetPackRates[]

@@ -88,13 +88,9 @@ describe('buildSetRateTables', () => {
     expect(t.regular.columns[t.regular.columns.length - 1]).toEqual({ label: 'Card 5', note: '+1 pack' })
   })
 
-  it('every set in the bundled data builds; default is the newest non-estimated set', () => {
+  it('every set in the bundled data builds; default is the newest set', () => {
     for (const s of PACK_RATES.sets) expect(() => buildSetRateTables(s)).not.toThrow()
-    const def = PACK_RATES.sets.find(s => s.code === PACK_RATES.defaultSet)!
-    expect(def.estimated).toBe(false)
-    // newest published standard (5-card) set; Deluxe packs are skipped
-    expect(def.packTypes[0].cards).toBe(5)
-    expect(PACK_RATES.sets.filter(s => !s.estimated && s.packTypes[0].cards === 5)[0].code).toBe(def.code)
+    expect(PACK_RATES.defaultSet).toBe(PACK_RATES.sets[0].code)
     for (const s of PACK_RATES.sets) {
       const notes = buildSetRateTables(s).notes
       expect(notes.some(n => n.startsWith('Estimated'))).toBe(s.estimated)

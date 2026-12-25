@@ -130,10 +130,10 @@ describe('buildPackRates on fixtures', () => {
     expect(pack('B4b', 'Rare Pack').slots[3]).toEqual({ SR: 80, IM: 6.667, UR: 13.333 })
   })
 
-  it('newest first; the default skips a newer estimated set', () => {
+  it('newest first; the default is the newest set, even when it is estimated', () => {
     expect(sets.map(s => s.code)).toEqual(['B4b', 'B2b', 'B2a', 'A4b', 'A1'])
-    expect(defaultSet).toBe('B2b')
-    expect(defaultSetCode([{ code: 'X', estimated: true }])).toBe('X')
+    expect(bySet.B4b.estimated).toBe(true)
+    expect(defaultSet).toBe('B4b')
     expect(defaultSetCode([])).toBeNull()
   })
 
@@ -148,14 +148,12 @@ describe('buildPackRates on fixtures', () => {
     expect(isStandardSet(bySet.B4b)).toBe(false)
   })
 
-  it('upstream wins over an estimate; a newest official Deluxe set is not the default', () => {
+  it('upstream wins over an estimate; a newest Deluxe set is the default too', () => {
     // As in database 2.14.0: B4b (Deluxe) gets official rates and is the newest set.
     const m = mergePullRates({ ...FIXTURE_PULL_RATES, B4b: FIXTURE_PULL_RATES.A4b }, { B4b: ESTIMATED_PULL_RATES.B4b })
     const r = buildPackRates(m.pullRates, FIXTURE_SETS, { estimatedSets: m.estimatedSets })
     expect(r.sets[0]).toMatchObject({ code: 'B4b', estimated: false })
-    expect(r.defaultSet).toBe('B2b')
-    // only Deluxe sets published: fall back to the newest non-estimated one
-    expect(defaultSetCode(r.sets.filter(s => !isStandardSet(s)))).toBe('B4b')
+    expect(r.defaultSet).toBe('B4b')
   })
 
   it('only includes requested sets', () => {
@@ -188,12 +186,9 @@ describe('buildPackRates on the installed upstream data', () => {
     expect(dates.slice(known.length).every(d => d === null)).toBe(true)
   })
 
-  // Which set is chosen is pinned by the fixture tests above (B2b); here only
-  // what must hold for any data: it is a listed set with published rates.
-  it('the default set is one of the listed sets and not estimated', () => {
-    const chosen = sets.find(s => s.code === defaultSet)
-    expect(chosen, defaultSet).toBeDefined()
-    expect(chosen.estimated).toBe(false)
+  it('the default set is the one with the latest release date', () => {
+    const latest = sets.map(s => s.releaseDate).filter(Boolean).sort().at(-1)
+    expect(sets.find(s => s.code === defaultSet)?.releaseDate).toBe(latest)
   })
 
   it('every pack type has 1..cards slots and each slot sums to ~100%', () => {

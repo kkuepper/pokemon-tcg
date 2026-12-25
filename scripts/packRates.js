@@ -6,8 +6,6 @@
 //
 // All rates stay in percent, exactly as upstream ships them.
 
-import { isStandardSet } from '../src/utils/standardSet.js'
-
 /** Display/merge order of the pool keys a slot can contain. */
 export const POOL_KEY_ORDER = ['C', 'CF', 'U', 'UF', 'R', 'RF', 'RR', 'AR', 'SR', 'IM', 'S', 'SSR', 'UR']
 
@@ -135,15 +133,14 @@ export function buildPackRates(pullRates, setsData, { estimatedSets = new Set(),
 }
 
 /** Standard booster shape (shared with the app's packRateTable.ts). */
-export { isStandardSet }
+export { isStandardSet } from '../src/utils/standardSet.js'
 
 /**
- * The set the odds table opens on: the newest set with published (not
- * estimated) rates and the standard 5-card layout. Estimated tables can still
- * change, and Deluxe packs are limited-time 4-card packs, so neither is the
- * first answer a visitor or crawler gets for "pack odds". Falls back to the
- * newest non-estimated set, then the newest set.
+ * The set the odds table opens on: always the newest one, since that is the
+ * pack people are opening. It may still have estimated rates (the table marks
+ * those) or the 4-card Deluxe layout (the intro in OddsHome.vue says so).
+ * @param sets newest first
  */
 export function defaultSetCode(sets) {
-  return (sets.find(s => !s.estimated && isStandardSet(s)) ?? sets.find(s => !s.estimated) ?? sets[0])?.code ?? null
+  return sets[0]?.code ?? null
 }

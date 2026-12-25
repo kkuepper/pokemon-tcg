@@ -24,7 +24,7 @@ const setsWithLinks = computed(() => props.links.sets.filter(s => s.cards.length
     <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-3">
       <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Pokémon TCG Pocket Pull Rates &amp; God Pack Odds</h1>
       <p class="text-sm text-gray-600">
-        In a standard 5-card pack, cards 1–3 are Commons and cards 4 and 5 are the rare slots<template v-if="defaultIsStandard">, with the official rates below</template><template v-else-if="defaultSet">; the table below opens on {{ defaultSet.name }}, a {{ defaultSet.packTypes[0].cards }}-card pack with its own layout</template>.
+        In a standard 5-card pack, cards 1–3 are Commons and cards 4 and 5 are the rare slots<template v-if="defaultIsStandard">, with the rates below</template><template v-else-if="defaultSet">; the table below opens on {{ defaultSet.name }}, a {{ defaultSet.packTypes[0].cards }}-card pack with its own layout</template>.
         <template v-if="rarePackRate !== null">
           About {{ oneIn(rarePackRate) }} packs ({{ formatRate(rarePackRate) }}) is a rare “god pack” where every card is an Art Rare or rarer.
         </template>
