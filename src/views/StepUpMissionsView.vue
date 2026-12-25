@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // /step-up-missions: Legend of the Silver Ocean (C2) Step-Up Battle helper,
-// built around two use cases: "Just starting" (6 decks in order for the 18
-// missions with a ≥60% simulated rate) and "Stuck on a mission?" (the
+// built around two use cases: "Just starting" (7 decks in order for the 18
+// missions with a ≥75% simulated rate) and "Stuck on a mission?" (the
 // best deck we found for any of the 30 missions). Plus a saved 30-task
 // checklist and every battle's opponent list. Data:
 // src/data/stepUpMissions.ts; rules, deck codes, costs and the path logic:

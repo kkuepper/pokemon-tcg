@@ -55,7 +55,7 @@ Single catch-all route `/:slug?`. Slug format: `{kebab-card-name}-{card-id}` (e.
 
 ### Step-Up missions
 
-`/step-up-missions` (`src/views/StepUpMissionsView.vue`, data in `src/data/stepUpMissions.ts`) shows simulated win rates. `npm run rate-step-up` re-rates every deck in Docker (about an hour); `tools/deckgym-core/README.md` explains the settings, how to put new rates on the page and how to test a new deck. Never type a rate by hand: a test compares the page data with `tools/deckgym-core/results/step-up-c2.json`.
+`/step-up-missions` (`src/views/StepUpMissionsView.vue`, data in `src/data/stepUpMissions.ts`) shows simulated win rates. `npm run rate-step-up` re-rates every deck in Docker (about two hours); `tools/deckgym-core/README.md` explains the settings, how to put new rates on the page and how to test a new deck. Never type a rate by hand: a test compares the page data with `tools/deckgym-core/results/step-up-c2.json`.
 
 ### Retired URLs
 

@@ -23,7 +23,7 @@ minutes.
 npm run rate-step-up -- --save
 ```
 
-A full run takes about an hour on a 10-core laptop. It has two rounds:
+A full run takes about two hours on a 10-core laptop. It has two rounds:
 
 1. 200 games for every deck and boss, to find the contenders for each mission.
 2. 1,000 new games for each contender, and for every matchup the page shows. Only these games count
@@ -62,7 +62,7 @@ Useful options:
 Add it to `MISSION_DECKS` (and its cards to `MISSION_CARDS`), then compare it with the current one:
 
 ```bash
-npm run rate-step-up -- --deck my-new-deck --deck mega-sceptile-genesect --boss mega-delphox-ex
+npm run rate-step-up -- --deck my-new-deck --deck vespiquen-shuckle --boss mega-delphox-ex
 ```
 
 Only keep it if it wins the mission: `npm test` fails on decks no mission uses.

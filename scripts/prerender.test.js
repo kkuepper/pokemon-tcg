@@ -550,27 +550,27 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html).toContain('aria-label="Show the best deck for Mega Delphox ex: No ex"')
     expect(t).toContain('Just starting? Start with step 1 below: Oricorio &amp; Heliolisk')
     expect(t).toContain('Working out the cost…')
-    // Starting path: 6 steps in order, step 1 open, the rest collapsed.
+    // Starting path: 7 steps in order, step 1 open, the rest collapsed.
     expect(t).toContain('Just starting: clear missions fast')
     const steps = [...html.matchAll(/id="start-step-(\d)"/g)].map((m) => m[1])
-    expect(steps).toEqual(['1', '2', '3', '4', '5', '6'])
-    for (const name of ['Oricorio &amp; Heliolisk', 'Oricorio &amp; Magnezone', 'Mega Manectric ex &amp; Heliolisk (no Stadium)', 'Mega Sharpedo ex &amp; Chien-Pao ex', 'Mega Sceptile ex &amp; Genesect', 'Mega Gardevoir ex &amp; Polteageist']) {
+    expect(steps).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+    for (const name of ['Oricorio &amp; Heliolisk', 'Oricorio &amp; Eelektross', 'Mega Sableye ex &amp; Hoopa ex', 'Mega Sharpedo ex &amp; Chien-Pao ex', 'Mega Gardevoir ex &amp; Indeedee ex', 'Baxcalibur, Suicune ex &amp; Chien-Pao ex', 'C2 Whiscash &amp; Pidgeot']) {
       expect(t).toContain(name)
     }
     expect(t).toContain('Clears up to 10 missions')
-    expect(t).toContain('Mega Starmie ex · No ex · 75%')
-    expect(t).toContain('Alolan Raichu · No points (3–0) · 77%')
+    expect(t).toContain('Mega Starmie ex · No ex · 77%')
+    expect(t).toContain('Alolan Raichu · No points (3–0) · 83%')
     expect(t).toContain('If the boss scored 0 points in your win, tick No points too.')
     expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(5)
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6)
     // Lookup: defaults to the first mission in grid order.
     expect(t).toContain('Best deck for Mega Delphox ex · Grass only')
     // Its mark-as-done button starts in the open state (no saved progress yet).
     expect(html).toMatch(/<button[^>]*data-testid="mark-mission"[^>]*>Mark as done<\/button>/)
     expect(t).not.toContain('marked this mission as done')
-    expect(t).toContain('Wins 64% of simulated games.')
+    expect(t).toContain('Wins 66% of simulated games.')
     expect(t).toContain('Usually clears in about 2 tries.')
-    expect(t).toContain('Mega Sceptile ex &amp; Genesect')
+    expect(t).toContain('Vespiquen ex &amp; Shuckle ex')
     expect(t).toContain('they are not exact odds in the game')
     expect(t).not.toContain('Losing doesn')
     // Two QRs: the open starting step and the lookup's deck.
@@ -581,12 +581,12 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     const all = html.slice(html.indexOf('data-testid="all-missions"'))
     expect(all.slice(0, all.indexOf('</details>')).match(/\d+%/g)).toHaveLength(30)
     expect(t).toContain('Mega Sharpedo ex &amp; Chien-Pao ex')
-    expect(t).toContain('Mega Altaria ex (12 Silver Ocean cards)')
+    expect(t).toContain('C2 Suicune ex, Piplup ex &amp; Lugia ex')
     expect(t).toContain('Best deck per task:')
     expect(t).toContain('Rules and gotchas')
     // Card odds links for non-promo cards; none for the Promo-A shop cards.
     expect(html).toContain('href="/pokemon-tcg/oricorio-a3-066"')
-    expect(html).toContain('href="/pokemon-tcg/mega-sceptile-ex-b3-008"')
+    expect(html).toContain('href="/pokemon-tcg/vespiquen-ex-b4-011"')
     expect(html).not.toContain('promo-a-007')
     expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/step-up-missions"[^>]*class="[^"]*bg-blue-600/)
   })
