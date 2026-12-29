@@ -17,7 +17,7 @@
 // cache) are fetched newest first, but only with request capacity that is free
 // right now (no rate-limit waits) and at most HISTORY_MAX_REQUESTS per run, so
 // a normal build stays fast. Backfill mode (LIMITLESS_HISTORY_BACKFILL=1, used
-// by the weekly scheduled deploy) may wait out the rate limit and fill a cold
+// by the Monday scheduled deploy) may wait out the rate limit and fill a cold
 // cache in one run. History is best effort: a failed request stops the
 // backfill, never the refresh.
 //

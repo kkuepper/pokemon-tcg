@@ -3,11 +3,15 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
-  # Weekly rebuild so newly released sets go live without a commit. The build
-  # always pulls the newest pokemon-tcg-pocket-database (see "Update card
-  # database" below), which is where new set data arrives.
+  # Daily rebuild (06:00 UTC) so meta decks and newly released sets go live
+  # without a commit. The build always pulls the newest
+  # pokemon-tcg-pocket-database (see "Update card database" below), which is
+  # where new set data arrives. Monday is separate so only that run does the
+  # long history backfill, even if GitHub starts it late. Keep these in sync
+  # with the conditions on "Refresh meta decks from Limitless".
   schedule:
-    - cron: '0 6 * * 1'
+    - cron: '0 6 * * 1'       # Monday
+    - cron: '0 6 * * 0,2-6'   # Tuesday through Sunday
   workflow_dispatch:
     inputs:
       history_backfill:
@@ -21,7 +25,7 @@ permissions:
   id-token: write
 
 # One group for every trigger, so two Pages deploys never run at once. Not
-# cancel-in-progress: a push must not cancel an in-flight weekly cron (that run
+# cancel-in-progress: a push must not cancel an in-flight scheduled run (that run
 # carries the fresh Limitless snapshot, which is deployed but not committed),
 # and a cron must not cancel a push deploy either. The later run queues
 # instead. (GitHub keeps at most one pending run per group: a newer pending
@@ -49,7 +53,7 @@ jobs:
 
       # The card database is the one dependency we deliberately float: new sets
       # ship as new versions of it, and npm ci alone would pin us to the
-      # lockfile forever. Every other dependency stays locked, so a weekly
+      # lockfile forever. Every other dependency stays locked, so a daily
       # rebuild can pick up new cards without risking an unrelated bump
       # breaking the build. package.json/package-lock.json are left untouched
       # (--no-save) — the repo stays reproducible, only this run floats.
@@ -67,7 +71,7 @@ jobs:
           path: public/images/cards
           # Keyed on the resolved database version, NOT package-lock.json: with
           # --no-save the lockfile never changes, so a lockfile-based key would
-          # hit exactly every week. actions/cache skips saving on an exact hit,
+          # hit exactly every day. actions/cache skips saving on an exact hit,
           # meaning a new set's images would be re-downloaded every run and
           # never persisted. Versioning the key lets each new release save a
           # fresh cache seeded from the previous one.
@@ -106,8 +110,9 @@ jobs:
       - name: Build card database
         run: node scripts/buildCardDb.js
 
-      # Weekly cron: hard-fail, so the scheduled refresh never silently ships
-      # stale meta data. Push / manual runs: retry once, then fall back so a
+      # Scheduled cron: hard-fail, so the scheduled refresh never silently ships
+      # stale meta data. The live site stays as it was and the next day's run
+      # tries again. Push / manual runs: retry once, then fall back so a
       # Limitless blip doesn't block code or card database deploys. The cron
       # deploys its snapshot without committing it, so the fallback first
       # restores the snapshot that is live on Pages if it is newer than the
@@ -115,15 +120,16 @@ jobs:
       # file is replaced; otherwise the committed data stays). Either way it
       # prints a warning naming the source used. If the restore itself crashes,
       # the meta files are reset from git so the committed data is deployed.
-      # The weekly run (and a manual run with history_backfill) may wait out the
-      # Limitless rate limit to fill the match history cache that deck strength
-      # learns from (scripts/matchHistory.js), so it gets a 40-minute budget.
-      # Push runs only use free requests and stay within 10 minutes.
+      # The Monday scheduled run (and a manual run with history_backfill) may
+      # wait out the Limitless rate limit to fill the match history cache that
+      # deck strength learns from (scripts/matchHistory.js), so it gets a
+      # 40-minute budget. Other scheduled runs, push runs and normal manual runs
+      # only use free history requests and stay within 10 minutes.
       - name: Refresh meta decks from Limitless
         env:
           EVENT_NAME: ${{ github.event_name }}
-          LIMITLESS_HISTORY_BACKFILL: ${{ (github.event_name == 'schedule' || inputs.history_backfill) && '1' || '0' }}
-          LIMITLESS_REFRESH_BUDGET_MS: ${{ (github.event_name == 'schedule' || inputs.history_backfill) && '2400000' || '600000' }}
+          LIMITLESS_HISTORY_BACKFILL: ${{ ((github.event_name == 'schedule' && github.event.schedule == '0 6 * * 1') || inputs.history_backfill) && '1' || '0' }}
+          LIMITLESS_REFRESH_BUDGET_MS: ${{ ((github.event_name == 'schedule' && github.event.schedule == '0 6 * * 1') || inputs.history_backfill) && '2400000' || '600000' }}
         run: |
           if node scripts/buildMetaDecks.js; then exit 0; fi
           if [ "$EVENT_NAME" = "schedule" ]; then

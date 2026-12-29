@@ -101,7 +101,7 @@ SHA-256 hashes; multi-deck games add the slot each player used,
 - A tournament in the current window is cached once it is 36 hours old.
 - A normal build fills gaps newest first, only with requests that are free
   right now (no rate-limit waits), at most 40.
-- Backfill mode (`LIMITLESS_HISTORY_BACKFILL=1`, used by the weekly
+- Backfill mode (`LIMITLESS_HISTORY_BACKFILL=1`, used by the Monday
   scheduled deploy and the manual `history_backfill` input, with a 40-minute
   budget) waits out the rate limit and fills a cold cache in one run.
 - History is best effort: a failing request stops the backfill, never the
@@ -111,8 +111,8 @@ SHA-256 hashes; multi-deck games add the slot each player used,
 - Deck labels can go stale: Limitless may recategorize a tournament's lists
   later. Requests left over refresh a record's labels once they are a week old
   (`RELABEL_AFTER_DAYS`; standings only, one request, players matched by
-  hash, and multi-deck games by slot), stalest first. In practice that is the
-  weekly backfill run.
+  hash, and multi-deck games by slot), stalest first. Daily runs do this with
+  whatever request capacity is left, and the Monday backfill run catches the rest.
 - Records more than a week older than the window are pruned, as are files
   that are no usable record and `.tmp` files from an interrupted write.
 - Record version 2 keeps multi-deck games. A version 1 record still counts if

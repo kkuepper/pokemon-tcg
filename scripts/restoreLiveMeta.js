@@ -3,7 +3,7 @@
 // working tree, if it is newer than the committed one, before the
 // LIMITLESS_OFFLINE=1 build.
 //
-// Why: the weekly cron deploys a fresh Limitless snapshot without committing
+// Why: the daily cron deploys a fresh Limitless snapshot without committing
 // it. Without this step, a later push that cannot reach Limitless would deploy
 // the older committed public/meta-decks.json, public/deck-pages/* and sitemap
 // over that newer live snapshot, rolling the live meta back.

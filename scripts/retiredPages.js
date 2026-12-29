@@ -1,6 +1,6 @@
 // Redirect pages for URLs that used to have a page and no longer do:
 //
-//   /meta-decks/<slug>  deck pages: the weekly Limitless refresh drops decks
+//   /meta-decks/<slug>  deck pages: the daily Limitless refresh drops decks
 //                       that fell out of the meta, and their URLs (some rank
 //                       well on Google) would answer with the SPA 404.
 //   /<card-slug>        card pages whose slug changed because the card
@@ -14,7 +14,7 @@
 // cannot send a 301, so these answer HTTP 200; Google treats a canonical plus
 // an instant meta refresh as a (soft) redirect and moves the ranking over.
 //
-// Which URLs are retired. The weekly cron deploys its Limitless snapshot
+// Which URLs are retired. The daily cron deploys its Limitless snapshot
 // without committing it, so the repo never sees most retired slugs. The state
 // therefore lives on the published site: every build publishes
 // dist/deck-pages/retired.json, and the next build reads it back. The deploy
