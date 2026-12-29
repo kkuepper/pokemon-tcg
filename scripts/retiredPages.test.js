@@ -43,7 +43,7 @@ const DECK_INDEX = JSON.parse(readFileSync(new URL('../public/deck-pages/index.j
 // The published deck-pages/index.json can't be fetched in a unit test, so
 // scripts/fixtures/liveDeckIndex.json is a copy of its slugs and fetchedAt
 // (refreshed with the seed). The committed index above is usually older: the
-// weekly cron deploys newer data without committing it.
+// daily cron deploys newer data without committing it.
 const LIVE_INDEX = JSON.parse(readFileSync(new URL('./fixtures/liveDeckIndex.json', import.meta.url), 'utf8'))
 const LIVE_DECKS = [
   { slug: 'entei-ex-charizard', name: 'Entei ex Charizard', games: 247 },
