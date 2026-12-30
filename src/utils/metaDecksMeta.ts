@@ -8,6 +8,7 @@ import {
   cachedSim,
   deckCost,
   liveFreeCards,
+  type DeckCost,
   type DeckSimResult,
   type FreeCardEntry,
   type FreeCardsData,
@@ -41,6 +42,34 @@ export function roundPacks(n: number): number {
   if (n < 50) return Math.round(n)
   if (n < 500) return Math.round(n / 5) * 5
   return Math.round(n / 10) * 10
+}
+
+/** The deck list says what a visitor is missing only above this many tracked cards (smaller collections are mostly untracked, not missing). */
+export const LIST_TRACKER_MIN_CARDS = 60
+
+export interface YourPacks {
+  /** No packs needed, and nothing left to claim from missions. */
+  hasAll: boolean
+  text: string
+}
+
+/**
+ * The deck list's line for a tracked collection, from the deck's cost after
+ * free and tracked cards. Hedged, because the tracker knows whether you have a
+ * card, not how many. An untracked card that only a mission or gift covers is
+ * free, not something you have; shop cards are assumed (the tracker can't
+ * record them). Null when the deck needs a card we can't price or track.
+ */
+export function yourPacks(cost: Pick<DeckCost, 'packs' | 'notInPacks' | 'rows'>): YourPacks | null {
+  if (cost.notInPacks.length > 0 || !isFinite(cost.packs)) return null
+  if (cost.packs <= 0) {
+    const toClaim = cost.rows.some(r => !r.tracked && r.free > 0 && r.freeSources.every(s => s.sourceType !== 'shop'))
+    return toClaim
+      ? { hasAll: false, text: 'No packs needed: the missing cards are free from missions' }
+      : { hasAll: true, text: 'You probably have all the cards' }
+  }
+  const n = Math.max(1, roundPacks(cost.packs))
+  return { hasAll: false, text: `You might need to open ${n.toLocaleString('en-US')} pack${n === 1 ? '' : 's'} to get all the cards` }
 }
 
 export type MetaSort = 'strength' | 'played' | 'cost'
@@ -77,7 +106,7 @@ export function compareByStrength(a: Sortable, b: Sortable): number {
 /**
  * "Strongest" (default): strength, then play share.
  * "Most played": play share, then win rate.
- * "Cheapest to build": true F2P P50 packs, then strength.
+ * "Cheapest to build": P50 packs (from scratch, or what a tracked collection is missing), then strength.
  */
 export function sortMetaDecks<T extends Sortable>(
   decks: readonly T[],

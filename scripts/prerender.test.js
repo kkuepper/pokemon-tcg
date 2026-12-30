@@ -606,7 +606,7 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/tracker"[^>]*class="[^"]*bg-blue-600/)
   })
 
-  it('/meta-decks: one H1, intro, decks ranked by strength with likely range and F2P cost, each row linking to its deck page', async () => {
+  it('/meta-decks: one H1, intro, decks ranked by strength with likely range and play share, each row linking to its deck page', async () => {
     const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
     const html = await render('/meta-decks', null, { metaDecks: summary, now: Date.parse('2026-12-02T12:00:00Z') })
     expect(h1s(html)).toEqual(['Pokémon TCG Pocket meta decks'])
@@ -621,15 +621,18 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     for (const tab of ['Strongest', 'Most played', 'Cheapest to build']) expect(t).toContain(tab)
     expect(t).toContain('Strongest decks')
     expect(t).toContain('How strength works')
-    expect(t).toContain('How we count the F2P cost')
-    expect(t).toMatch(/F2P: about \d+ weeks · about [\d,]+ packs/)
+    expect(t).toContain('How we count packs and F2P cost')
+    expect(t).toMatch(/\d+\.\d% of tournament decks · [\d,]+ games/)
+    // No pack counts or F2P cost per deck without a tracked collection.
+    expect(t).not.toMatch(/F2P: about/)
+    expect(t).not.toMatch(/You (probably|might)/)
     expect(t).toMatch(/Strength \d+(\.\d)?% likely \d+–\d+%/)
     expect(t).toContain('raw win rate')
     // The list is about strength now: no free-card or rental lines.
     expect(t).not.toContain('Free now')
     expect(t).not.toContain('Try free')
     // No collection in the static page: the tracker prompt, not a missing-only cost.
-    expect(t).toContain('Track your cards to see your cost for missing cards only.')
+    expect(t).toContain('Track your cards (more than 60) to see which decks you can already build.')
     expect(html).toContain('href="https://tcgpocketmeta.com/tier-list"')
     expect(html).toContain('href="https://pokebase.app/pokemon-tcg-pocket/decks"')
     expect(t).toContain(`${summary.tournamentCount} tournaments`)
@@ -737,8 +740,9 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
 // /meta-decks first (which primes the simulation cache from the summary's
 // costCache) and then every deck page in the same module instance; a direct
 // load in the browser starts from an empty cache. Both must show the same
-// cost, and /meta-decks the same as a deck page whose recommended list is the
-// deck's core list (same cards, often in another order).
+// cost, and /meta-decks ("Cheapest to build") must rank by the cost a deck page
+// shows when its recommended list is the deck's core list (same cards, often
+// in another order).
 describe('deck page cost: same on every load path', { timeout: 120000 }, () => {
   const root = new URL('..', import.meta.url).pathname
   const summary = JSON.parse(readFileSync(new URL('../public/meta-decks-summary.json', import.meta.url), 'utf8'))
@@ -800,24 +804,19 @@ describe('deck page cost: same on every load path', { timeout: 120000 }, () => {
   // table with every printing of a card (scripts/deckPages.js), /meta-decks
   // with the printings the lists use (coreList), so most same-list decks still
   // price different needs; those are a cost-table question, not a load-path one.
-  it('/meta-decks shows the same cost as the deck page when the core list is the recommended list', async () => {
-    const { deckCost, liveFreeCards } = await import('../src/utils/deckCost.ts')
-    const { FREE_CARDS } = await import('../src/utils/metaDecksMeta.ts')
+  it('/meta-decks ranks by the same cost the deck page shows when the core list is the recommended list', async () => {
+    const { deckCost, formatF2pWeeks, liveFreeCards } = await import('../src/utils/deckCost.ts')
+    const { FREE_CARDS, roundPacks } = await import('../src/utils/metaDecksMeta.ts')
     const free = liveFreeCards(FREE_CARDS.freeCards, new Date(now))
-    const list = prerendered.get('/meta-decks').app
     const compared = []
     for (const page of pages) {
       const deck = summary.decks.find((d) => d.slug === page.slug)
       if (!deck?.buildList || !sameCards(deck.buildList, page.buildList)) continue
-      const simKey = (l, table) => deckCost(l, table, { free }).simKey
-      if (simKey(deck.buildList, summary.costTable) !== simKey(page.buildList, page.costTable)) continue
-      const row = list.indexOf(`href="/pokemon-tcg/meta-decks/${page.slug}"`)
-      expect(row).toBeGreaterThan(-1)
-      // That deck's row only (a row without a cost must not borrow the next one's).
-      const shown = parts(plain(list.slice(row, list.indexOf('</li>', row))))
-      if (!shown.weeks) continue
+      const cost = deckCost(deck.buildList, summary.costTable, { free })
+      if (cost.simKey !== deckCost(page.buildList, page.costTable, { free }).simKey) continue
+      const ranked = { weeks: formatF2pWeeks(cost.packs), packs: `about ${roundPacks(cost.packs).toLocaleString('en-US')} packs` }
       const onPage = parts(deckPageCostLine(direct.get(page.slug)))
-      expect({ slug: page.slug, ...shown }).toEqual({ slug: page.slug, ...onPage })
+      expect({ slug: page.slug, ...ranked }).toEqual({ slug: page.slug, ...onPage })
       compared.push(page.slug)
     }
     // The deck the review found (same cards, other order; 145 vs 150 before canonical simulation).
