@@ -21,7 +21,7 @@ import {
   type RentalEntry,
 } from './deckCost'
 import { PACK_POINT_CAP, PACK_POINT_COST, PACK_POINTS_PER_PACK } from './packPoints'
-import { FREE_CARDS, metaDecksMeta, metaDecksTitle, sortMetaDecks, DESCRIPTION_MAX } from './metaDecksMeta'
+import { FREE_CARDS, metaDecksMeta, metaDecksTitle, sortMetaDecks, yourPacks, DESCRIPTION_MAX } from './metaDecksMeta'
 import type { MetaDeckSummary } from '../types/metaDeck'
 import type { CardRarity } from '../types/card'
 
@@ -418,6 +418,31 @@ describe('rentals', () => {
   it('matches on the key card in the rental set only: an older Pikachu ex is not the rental', () => {
     expect(rentalForDeck([{ name: 'Pikachu ex', imageSet: 'A1', imageNum: 96 }], liveRentals(rentals, NOW))).toBeNull()
     expect(rentalForDeck([{ name: 'Lugia ex', imageSet: 'A4', imageNum: 1 }], liveRentals(rentals, new Date('2026-12-20T00:00:00Z')))).toBeNull()
+  })
+})
+
+describe('deck list wording', () => {
+  const line = (over: Partial<Parameters<typeof yourPacks>[0]>) => yourPacks({ packs: 0, notInPacks: [], rows: [], ...over })
+
+  it('says what a tracked collection is missing', () => {
+    expect(line({})).toEqual({ hasAll: true, text: 'You probably have all the cards' })
+    expect(line({ packs: 1 })?.text).toBe('You might need to open 1 pack to get all the cards')
+    expect(line({ packs: 143 })).toEqual({ hasAll: false, text: 'You might need to open 145 packs to get all the cards' })
+    expect(line({ packs: Infinity })).toBeNull()
+  })
+
+  it('tells a card you have from one that is only free from a mission', () => {
+    const free = [entry({}), SHOP_BALL]
+    const deck: [string, number][] = [['A3-144', 1], ['A2b-111', 2]]
+    const cost = (owned: string[]) => deckCost(deck, TABLE, { free, owned: new Set(owned) })
+    // Rare Candy is one mission copy; the Poké Ball is a shop card.
+    expect(cost(['B1-073']).packs).toBe(0)
+    expect(yourPacks(cost(['B1-073']))).toEqual({ hasAll: false, text: 'No packs needed: the missing cards are free from missions' })
+    expect(yourPacks(cost(['A3-144']))?.hasAll).toBe(true)
+  })
+
+  it('makes no claim for a deck with a card in no booster', () => {
+    expect(yourPacks(deckCost([["name:Serena's Choice", 1]], TABLE, { owned: new Set(['A3-144']) }))).toBeNull()
   })
 })
 

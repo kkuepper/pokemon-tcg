@@ -26,7 +26,8 @@ Model, per expansion *e* the deck needs cards from:
 
 1. **Which cards**: the deck's core list (cards in ≥ 50% of tournament lists,
    usual copy count), minus live free copies (per copy; rentals are never
-   subtracted). With a tracker collection ("Your cost"), each distinct owned
+   subtracted). With a tracker collection (over 60 cards on the list, over 100 on
+   deck pages), each distinct owned
    printing counts as one copy, capped at the deck's count; the copies still
    missing stay priced.
 2. **Pull chance** counts **all printings** of the card in that expansion

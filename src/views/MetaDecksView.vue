@@ -7,8 +7,8 @@ import { useMetaDecks } from '../composables/useMetaDecks'
 import { useTracker } from '../composables/useTracker'
 import { applyPageMeta } from '../utils/pageMeta'
 import { INITIAL_META_DECKS_KEY, INITIAL_NOW_KEY } from '../utils/initialCard'
-import { FREE_CARDS, metaDecksMeta, roundPacks, sortMetaDecks, type MetaSort } from '../utils/metaDecksMeta'
-import { deckCost, formatF2pWeeks, liveFreeCards, primeDeckCache, showsEstimatedRates, SIM_RUNS, type DeckCost } from '../utils/deckCost'
+import { FREE_CARDS, LIST_TRACKER_MIN_CARDS, metaDecksMeta, sortMetaDecks, yourPacks, type MetaSort } from '../utils/metaDecksMeta'
+import { deckCost, liveFreeCards, primeDeckCache, SIM_RUNS, type DeckCost } from '../utils/deckCost'
 import { PACK_POINT_CAP, PACK_POINTS_PER_PACK } from '../utils/packPoints'
 import {
   META_DECK_CLICK_LIMITLESS,
@@ -38,16 +38,17 @@ const now = shallowRef(new Date(inject(INITIAL_NOW_KEY, null) ?? __BUILD_TIME__)
 // static HTML: only read after mount so the first render matches it.
 const mounted = ref(false)
 const { ownedIds } = useTracker()
-const owned = computed(() => (mounted.value && ownedIds.value.size > 0 ? ownedIds.value : null))
+// Null for a small collection too: the list then says nothing about packs.
+const owned = computed(() => (mounted.value && ownedIds.value.size > LIST_TRACKER_MIN_CARDS ? ownedIds.value : null))
 
 const liveFree = computed(() => liveFreeCards(FREE_CARDS.freeCards, now.value))
 /** Changes only when an entry starts or ends, not on every clock tick. */
 const liveFreeKey = computed(() => liveFree.value.map(e => `${e.id}:${e.start}`).join())
 
 interface DeckCosts {
-  /** Free cards subtracted. */
+  /** Free cards subtracted: orders "Cheapest to build" without a tracked collection. Not shown. */
   free: DeckCost
-  /** Free and tracked cards subtracted; null without a collection, undefined while it's being worked out. */
+  /** Free and tracked cards subtracted; null without a (big enough) collection, undefined while the first one is being worked out. */
   mine: DeckCost | null | undefined
 }
 
@@ -72,10 +73,11 @@ function recompute() {
   const mine = owned.value
   const order = [...data.decks.filter(d => d.meetsSampleGate), ...data.decks.filter(d => !d.meetsSampleGate)].filter(d => d.buildList?.length)
   const next = new Map(costs.value)
-  // Until the job is done, keep the old numbers (no layout shift) and mark "your cost" as pending.
+  // Until the job is done, keep the old numbers: an account sync that adds cards must not reorder
+  // "Cheapest to build" twice. Only rows without a number for a collection yet are marked as pending.
   if (mine && mounted.value && costs.value.size) {
     const pending = new Map(costs.value)
-    for (const [k, v] of pending) pending.set(k, { ...v, mine: undefined })
+    for (const [k, v] of pending) if (!v.mine) pending.set(k, { ...v, mine: undefined })
     costs.value = pending
   }
   let i = 0
@@ -105,15 +107,11 @@ function costOf(deck: MetaDeckListItem): DeckCosts | null {
   return costs.value.get(deck.id) ?? null
 }
 
-/** "Estimated pull rates" flag (shared with the deck pages: deckCost.ts showsEstimatedRates). */
-function showsEstimated(cost: DeckCost, deck: MetaDeckListItem): boolean {
-  return showsEstimatedRates(cost, deck.highlightCards)
-}
-
-/** "about 190" */
-function aboutPacks(n: number): string {
-  if (!isFinite(n)) return '—'
-  return `about ${roundPacks(n).toLocaleString('en-US')}`
+/** "You might need to open 10 packs…"; null without a tracked collection or a cost, undefined while it's being worked out. */
+function yourPacksOf(deck: MetaDeckListItem) {
+  if (!deck.buildList?.length || !payload.value?.costTable) return null
+  const mine = costOf(deck)?.mine
+  return mine ? yourPacks(mine) : mine
 }
 
 const decks = computed(() => payload.value?.decks ?? [])
@@ -132,8 +130,14 @@ const TABS: { mode: MetaSort; label: string; short?: string }[] = [
   { mode: 'cost', label: 'Cheapest to build', short: 'Cheapest' },
 ]
 
+/**
+ * "Cheapest to build" goes by the packs a row shows: yours with a tracked
+ * collection (a deck we can't say that for goes last), else from scratch.
+ */
 function packsOf(deck: MetaDeckListItem): number | undefined {
-  return costs.value.get(deck.id)?.free.packs
+  const cost = costOf(deck)
+  if (cost?.mine) return yourPacks(cost.mine) ? cost.mine.packs : undefined
+  return cost?.free.packs
 }
 
 const rankedDecks = computed(() =>
@@ -278,7 +282,7 @@ const SOURCES = [
 
 <template>
   <div class="min-h-screen bg-gray-50">
-    <SiteHeader active="meta" subtitle="The strongest decks right now, plus what each costs a free-to-play player to build." />
+    <SiteHeader active="meta" subtitle="The strongest decks right now, from this week's tournaments." />
 
     <main class="max-w-6xl mx-auto px-4 py-6 space-y-4">
       <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
@@ -293,14 +297,14 @@ const SOURCES = [
             @click="onMetaClick('limitless')"
           >Limitless Play</a>
           events: play share and lists from the last {{ windowDays }} days. Strength is a deck's expected win rate against
-          this week's decks{{ strengthLearnedFrom }}, with the luck of who played it, who they faced and what they drew taken out. Each deck also shows its free-to-play cost.
+          this week's decks{{ strengthLearnedFrom }}, with the luck of who played it, who they faced and what they drew taken out. Open a deck for its list and free-to-play cost.
         </p>
         <p
           v-if="payload && !loading"
           class="text-xs text-gray-500 mt-2"
         >
           {{ payload.tournamentCount }} tournaments ·
-          {{ payload.totalDeckEntries }} lists ·
+          {{ payload.totalDeckEntries.toLocaleString('en-US') }} decks entered ·
           Ranked when ≥{{ rankMinGames }} games &amp; ≥{{ rankMinEntries }} lists ·
           Updated {{ formatFetched(payload.fetchedAt) }}
           <template v-if="strengthHistory">
@@ -367,7 +371,7 @@ const SOURCES = [
           </div>
         </details>
         <details class="mt-1 text-xs text-gray-600">
-          <summary class="cursor-pointer select-none text-blue-700 font-medium">How we count the F2P cost</summary>
+          <summary class="cursor-pointer select-none text-blue-700 font-medium">How we count packs and F2P cost</summary>
           <div class="mt-2 space-y-1.5">
             <p>
               <strong>Deck list:</strong> every card in at least half of the deck's tournament lists, at its usual copy count (1–2), up to 20 cards.
@@ -387,7 +391,7 @@ const SOURCES = [
               Each pack goes to the booster with the most points' worth of missing cards.
             </p>
             <p>
-              <strong>About N packs</strong> is the median of {{ SIM_RUNS.toLocaleString('en-US') }} simulated players (half need fewer, half more).
+              <strong>About N packs</strong> on a deck's page is the median of {{ SIM_RUNS.toLocaleString('en-US') }} simulated players (half need fewer, half more).
               <strong>Weeks</strong> = packs ÷ 14: one free pack every 12 hours, no hourglasses, no paid or event packs. Decks marked
               <em>estimated pull rates</em> lean on sets without datamined rates yet (we estimate them from the in-game offering rates).
             </p>
@@ -397,8 +401,9 @@ const SOURCES = [
               checked {{ formatFetched(FREE_CARDS.checked) }}.
             </p>
             <p>
-              <strong>Your cost</strong> uses the cards in your tracker. It records whether you have a card, not how many, so a card
-              tracked in any printing counts as all the copies the deck runs.
+              <strong>Your packs</strong> show on this list once you've tracked more than {{ LIST_TRACKER_MIN_CARDS }} cards: the same count, for the cards
+              you're missing. The tracker records whether you have a card, not how many, so a card tracked in any printing counts
+              as all the copies the deck runs. Free cards never add packs.
             </p>
             <p>
               Sources:
@@ -459,11 +464,12 @@ const SOURCES = [
               {{ sortMode === 'cost' ? 'Cheapest to build' : sortMode === 'played' ? 'Most played' : 'Strongest decks' }}
             </h2>
             <p class="text-xs text-gray-500 mt-0.5">
-              <template v-if="sortMode === 'cost'">Ranked by F2P cost (median packs after free cards), then strength.</template>
-              <template v-else-if="sortMode === 'played'">Ranked by play share: the share of this week's tournament lists running the deck.</template>
+              <template v-if="sortMode === 'cost' && owned">Ranked by how few packs you still need, then strength.</template>
+              <template v-else-if="sortMode === 'cost'">Ranked by how few packs a deck takes to build from scratch, then strength.</template>
+              <template v-else-if="sortMode === 'played'">Ranked by how common the deck is at this week's tournaments.</template>
               <template v-else-if="hasStrength">Ranked by strength, the expected win rate against this week's decks with luck taken out.</template>
               <template v-else>Ranked by win rate (strength isn't available for this snapshot).</template>
-              <template v-if="!owned">{{ ' ' }}<RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800" @click="onMetaClick('tracker')">Track your cards</RouterLink> to see your cost for missing cards only.
+              <template v-if="!owned">{{ ' ' }}<RouterLink to="/tracker" class="text-blue-600 underline hover:text-blue-800" @click="onMetaClick('tracker')">Track your cards</RouterLink> (more than {{ LIST_TRACKER_MIN_CARDS }}) to see which decks you can already build.
               </template>
             </p>
             <p v-if="hasStrength" class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
@@ -510,18 +516,20 @@ const SOURCES = [
                 </div>
                 <div class="min-w-0 flex-1">
                   <h3 class="font-semibold text-gray-900 leading-snug text-pretty" :class="deck.slug ? 'group-hover:text-blue-700' : ''">{{ deck.name }}</h3>
-                  <p class="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-gray-500 tabular-nums">
-                    <span :class="sortMode === 'played' ? 'font-semibold text-gray-900' : ''">{{ formatPct(deck.playShare) }} of lists</span>
-                    <span>· {{ deck.games.toLocaleString('en-US') }} games</span>
-                    <span v-if="hasStrength">· {{ formatPct(deck.winRate) }} raw win rate</span>
+                  <!-- Each "·" ends the item before it, so a wrapped line never starts with a separator. -->
+                  <p class="mt-0.5 flex flex-wrap gap-x-1 text-xs text-gray-500 tabular-nums">
+                    <span><span :class="sortMode === 'played' ? 'font-semibold text-gray-900' : ''">{{ formatPct(deck.playShare) }} of tournament decks</span>&nbsp;·</span>
+                    <span>{{ deck.games.toLocaleString('en-US') }} games<template v-if="hasStrength">&nbsp;·</template></span>
+                    <span v-if="hasStrength">{{ formatPct(deck.winRate) }} raw win rate</span>
                   </p>
-                  <p v-if="costOf(deck)" class="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-gray-600 tabular-nums">
-                    <span :class="sortMode === 'cost' ? 'font-semibold text-gray-900' : ''">{{ formatF2pWeeks(costOf(deck)!.free.packs) }}</span>
-                    <span v-if="costOf(deck)!.free.packs > 0">· {{ aboutPacks(costOf(deck)!.free.packs) }} packs</span>
-                    <span v-if="showsEstimated(costOf(deck)!.free, deck)" class="text-amber-800">· estimated pull rates</span>
-                    <span v-if="costOf(deck)!.mine">· you: {{ aboutPacks(costOf(deck)!.mine!.packs) }} packs</span>
-                    <span v-else-if="costOf(deck)!.mine === undefined" class="text-gray-400">· you: working it out…</span>
-                  </p>
+                  <template v-if="owned">
+                    <p
+                      v-if="yourPacksOf(deck)"
+                      class="mt-0.5 text-xs tabular-nums"
+                      :class="yourPacksOf(deck)!.hasAll ? 'font-medium text-emerald-700' : 'text-gray-600'"
+                    >{{ yourPacksOf(deck)!.text }}</p>
+                    <p v-else-if="yourPacksOf(deck) === undefined" class="mt-0.5 text-xs text-gray-400">Checking your cards…</p>
+                  </template>
                 </div>
 
                 <!-- Strength: number, then the likely range on one shared scale. -->

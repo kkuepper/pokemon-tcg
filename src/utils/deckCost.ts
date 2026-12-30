@@ -472,6 +472,8 @@ export interface DeckCostRow {
   free: number
   /** Copies still to get (after free cards, and after owned cards when a collection was given). */
   need: number
+  /** The collection has this card (any printing); false without a collection. */
+  tracked: boolean
   freeSources: FreeCardEntry[]
   /** The expansion the missing copies are priced in; null when none are missing or it can't be pulled. */
   set: string | null
@@ -630,9 +632,10 @@ export function deckCost(list: readonly BuildListEntry[], table: CostTable, opts
     // The tracker records "have it" per card id, not how many copies: a card
     // tracked in any printing covers every copy the deck runs (the page says
     // so: "Assumes you have enough copies of cards you've tracked").
-    const have = owned && card.ids.some(id => owned.has(id)) ? copies : 0
+    const tracked = owned != null && card.ids.some(id => owned.has(id))
+    const have = tracked ? copies : 0
     const need = Math.max(0, copies - Math.max(freeCopies, have))
-    rows.push({ key, name: card.name, copies, free: freeCopies, need, freeSources: sources, set: null })
+    rows.push({ key, name: card.name, copies, free: freeCopies, need, tracked, freeSources: sources, set: null })
   }
 
   const needed = rows.filter(r => r.need > 0)
