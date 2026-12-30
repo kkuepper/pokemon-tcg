@@ -48,7 +48,7 @@ const liveFreeKey = computed(() => liveFree.value.map(e => `${e.id}:${e.start}`)
 interface DeckCosts {
   /** Free cards subtracted: orders "Cheapest to build" without a tracked collection. Not shown. */
   free: DeckCost
-  /** Free and tracked cards subtracted; null without a (big enough) collection, undefined while it's being worked out. */
+  /** Free and tracked cards subtracted; null without a (big enough) collection, undefined while the first one is being worked out. */
   mine: DeckCost | null | undefined
 }
 
@@ -73,10 +73,11 @@ function recompute() {
   const mine = owned.value
   const order = [...data.decks.filter(d => d.meetsSampleGate), ...data.decks.filter(d => !d.meetsSampleGate)].filter(d => d.buildList?.length)
   const next = new Map(costs.value)
-  // Until the job is done, keep the old numbers (no layout shift) and mark "your cost" as pending.
+  // Until the job is done, keep the old numbers: an account sync that adds cards must not reorder
+  // "Cheapest to build" twice. Only rows without a number for a collection yet are marked as pending.
   if (mine && mounted.value && costs.value.size) {
     const pending = new Map(costs.value)
-    for (const [k, v] of pending) pending.set(k, { ...v, mine: undefined })
+    for (const [k, v] of pending) if (!v.mine) pending.set(k, { ...v, mine: undefined })
     costs.value = pending
   }
   let i = 0
