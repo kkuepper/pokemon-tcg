@@ -4,7 +4,7 @@
 // expandable 20-card grid and scannable in-game QR deck code.
 import { computed, ref } from 'vue'
 import DeckQr from './DeckQr.vue'
-import { LIMITED_SIMULATION, type LimitedDeck } from '../data/limitedBattles'
+import { LIMITED_DECKS, LIMITED_SIMULATION, type LimitedDeck, type LimitedMatchup } from '../data/limitedBattles'
 import {
   cardSetOf,
   deckSetsLabel,
@@ -31,7 +31,7 @@ const rows = computed(() => limitedDeckRows(props.deck))
 const sets = computed(() => deckSetsLabel(props.deck))
 const base = import.meta.env.BASE_URL
 
-const winPct = computed(() => Math.round(props.deck.winRate * 100))
+const winPct = computed(() => (props.deck.winRate * 100).toFixed(1))
 const ciPct = computed(() => (props.deck.ci95 * 100).toFixed(1))
 
 const costSummary = computed(() => {
@@ -50,6 +50,13 @@ const rateTone = computed(() => {
   if (props.deck.winRate >= 0.5) return 'bg-blue-50 text-blue-800 border-blue-200'
   return 'bg-amber-50 text-amber-800 border-amber-200'
 })
+
+const listedDeckIds = new Set(LIMITED_DECKS.map((d) => d.id))
+
+function matchupLabel(m: LimitedMatchup): string {
+  const suffix = listedDeckIds.has(m.id) ? '' : ' (not listed)'
+  return m.name + suffix + ' (' + pct(m.winRate) + ')'
+}
 
 function pct(rate: number): string {
   return `${Math.round(rate * 100)}%`
@@ -102,10 +109,10 @@ function pct(rate: number): string {
 
       <p class="mt-2 text-xs text-gray-500 leading-relaxed">
         <span class="font-medium text-gray-700">{{ deck.favMatchups > 0 ? 'Strong vs:' : 'Best vs:' }}</span>
-        {{ deck.bestMatchups.map(m => `${m.name} (${pct(m.winRate)})`).join(', ') }}
+        {{ deck.bestMatchups.map(matchupLabel).join(', ') }}
         <span class="mx-1 text-gray-300">·</span>
         <span class="font-medium text-gray-700">Tough vs:</span>
-        {{ deck.worstMatchups.map(m => `${m.name} (${pct(m.winRate)})`).join(', ') }}
+        {{ deck.worstMatchups.map(matchupLabel).join(', ') }}
       </p>
       <span v-if="deck.credit" class="mt-1 block text-xs text-gray-500">
         {{ deck.credit.kind === 'inspired' ? 'Inspired by' : 'Deck list from' }}

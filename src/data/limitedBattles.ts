@@ -242,7 +242,7 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     bestMatchups: [{ id: 'community-whiscash-clodsire', name: 'Whiscash & Paldean Clodsire', winRate: 0.8166666666666667 }, { id: 'fuecoco-mega-delphox', name: 'Fuecoco ex & Mega Delphox ex', winRate: 0.7766666666666666 }],
     worstMatchups: [{ id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.22666666666666666 }, { id: 'mewtwo-mew-double-sunken', name: 'Mega Mewtwo X ex & Mew ex (double Sunken Temple)', winRate: 0.4866666666666667 }],
     strategy: 'All-Basic consistency with no evolutions to brick. Mew ex ramps Psychic Energy while Abandoned Station or Sunken Temple boosts Mega Mewtwo X ex to 140 damage; Eviolite and Young Expeditioner make its 180 HP hard to crack.',
-    variantsNote: 'Two variants did about as well in the same simulation, within the margin. Red Card version (59%): replace Sunken Temple and both Potions with 2 Red Card and 1 more X Speed. Double Sunken Temple version (59%): replace both copies of Abandoned Station with 1 more Sunken Temple and 1 more X Speed.'
+    variantsNote: 'Two variants did about as well in the same simulation, within the margin. Red Card version (58.9%): replace Sunken Temple and both Potions with 2 Red Card and 1 more X Speed. Double Sunken Temple version (59.1%): replace both copies of Abandoned Station with 1 more Sunken Temple and 1 more X Speed.'
   },
   {
     id: 'piplup-mega-starmie',
