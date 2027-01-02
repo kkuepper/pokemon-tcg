@@ -3,11 +3,12 @@ import AuthButton from './AuthButton.vue'
 
 // Shared header for the odds, tracker, meta-decks and step-up missions views. The site name is
 // not a heading: each page's own content carries its single H1.
-defineProps<{ active: 'odds' | 'tracker' | 'meta' | 'missions'; subtitle?: string }>()
+defineProps<{ active: 'odds' | 'tracker' | 'meta' | 'missions' | 'limited'; subtitle?: string }>()
 
 const TABS = [
   { key: 'tracker', to: '/tracker', label: 'Tracker' },
   { key: 'meta', to: '/meta-decks', label: 'Meta Decks' },
+  { key: 'limited', to: '/limited-battles', label: 'Limited' },
   { key: 'missions', to: '/step-up-missions', label: 'Step-Up' },
   { key: 'odds', to: '/', label: 'Pack Odds' },
 ] as const

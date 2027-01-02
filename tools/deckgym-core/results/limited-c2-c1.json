@@ -1,0 +1,372 @@
+{
+  "event": "Legend of the Silver Ocean (C2) & C1 Limited Battles",
+  "generatedAt": "2027-01-02",
+  "engine": "deckgym-core",
+  "engineCommit": "f5e3bb1",
+  "player": "e2",
+  "gamesPerPair": 500,
+  "fieldSize": 10,
+  "totalGames": 22500,
+  "decks": [
+    {
+      "id": "fuecoco-mega-delphox",
+      "name": "Fuecoco ex & Mega Delphox ex",
+      "energy": "Fire",
+      "wins": 2855,
+      "losses": 1629,
+      "draws": 16,
+      "games": 4500,
+      "winRate": 0.634,
+      "ci95": 0.014,
+      "favMatchups": 6,
+      "bestMatchups": [
+        {
+          "id": "alolan-exeggutor-victreebel",
+          "name": "Alolan Exeggutor ex & Mega Victreebel ex",
+          "winRate": 0.884
+        },
+        {
+          "id": "pikachu-pawmot",
+          "name": "Pikachu ex & Pawmot",
+          "winRate": 0.822
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.302
+        },
+        {
+          "id": "lycanroc-clodsire-rika",
+          "name": "Lycanroc ex & Paldean Clodsire",
+          "winRate": 0.426
+        }
+      ]
+    },
+    {
+      "id": "mega-mewtwo-x-mew",
+      "name": "Mega Mewtwo X ex & Mew ex",
+      "energy": "Psychic",
+      "wins": 2811,
+      "losses": 1678,
+      "draws": 11,
+      "games": 4500,
+      "winRate": 0.625,
+      "ci95": 0.014,
+      "favMatchups": 7,
+      "bestMatchups": [
+        {
+          "id": "pikachu-pawmot",
+          "name": "Pikachu ex & Pawmot",
+          "winRate": 0.936
+        },
+        {
+          "id": "lopunny-raboot",
+          "name": "Lopunny & Raboot (No-ex)",
+          "winRate": 0.832
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "piplup-lugia",
+          "name": "Piplup ex & Lugia ex",
+          "winRate": 0.14
+        },
+        {
+          "id": "mega-skarmory-perrserker",
+          "name": "Mega Skarmory ex & Galarian Perrserker ex",
+          "winRate": 0.444
+        }
+      ]
+    },
+    {
+      "id": "lycanroc-clodsire-rika",
+      "name": "Lycanroc ex & Paldean Clodsire",
+      "energy": "Fighting",
+      "wins": 2742,
+      "losses": 1670,
+      "draws": 88,
+      "games": 4500,
+      "winRate": 0.609,
+      "ci95": 0.014,
+      "favMatchups": 7,
+      "bestMatchups": [
+        {
+          "id": "pikachu-pawmot",
+          "name": "Pikachu ex & Pawmot",
+          "winRate": 0.862
+        },
+        {
+          "id": "lopunny-raboot",
+          "name": "Lopunny & Raboot (No-ex)",
+          "winRate": 0.756
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.378
+        },
+        {
+          "id": "alolan-exeggutor-victreebel",
+          "name": "Alolan Exeggutor ex & Mega Victreebel ex",
+          "winRate": 0.486
+        }
+      ]
+    },
+    {
+      "id": "mega-skarmory-perrserker",
+      "name": "Mega Skarmory ex & Galarian Perrserker ex",
+      "energy": "Metal",
+      "wins": 2402,
+      "losses": 2081,
+      "draws": 17,
+      "games": 4500,
+      "winRate": 0.534,
+      "ci95": 0.015,
+      "favMatchups": 6,
+      "bestMatchups": [
+        {
+          "id": "grimsley-bisharp-liepard",
+          "name": "Grimsley Bisharp & Liepard (No-ex)",
+          "winRate": 0.698
+        },
+        {
+          "id": "pikachu-pawmot",
+          "name": "Pikachu ex & Pawmot",
+          "winRate": 0.662
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "fuecoco-mega-delphox",
+          "name": "Fuecoco ex & Mega Delphox ex",
+          "winRate": 0.344
+        },
+        {
+          "id": "lycanroc-clodsire-rika",
+          "name": "Lycanroc ex & Paldean Clodsire",
+          "winRate": 0.374
+        }
+      ]
+    },
+    {
+      "id": "piplup-mega-starmie",
+      "name": "Piplup ex & Mega Starmie ex",
+      "energy": "Water",
+      "wins": 2377,
+      "losses": 2113,
+      "draws": 10,
+      "games": 4500,
+      "winRate": 0.528,
+      "ci95": 0.015,
+      "favMatchups": 6,
+      "bestMatchups": [
+        {
+          "id": "lopunny-raboot",
+          "name": "Lopunny & Raboot (No-ex)",
+          "winRate": 0.672
+        },
+        {
+          "id": "piplup-lugia",
+          "name": "Piplup ex & Lugia ex",
+          "winRate": 0.62
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.334
+        },
+        {
+          "id": "mega-skarmory-perrserker",
+          "name": "Mega Skarmory ex & Galarian Perrserker ex",
+          "winRate": 0.404
+        }
+      ]
+    },
+    {
+      "id": "piplup-lugia",
+      "name": "Piplup ex & Lugia ex",
+      "energy": "Water",
+      "wins": 2330,
+      "losses": 2147,
+      "draws": 23,
+      "games": 4500,
+      "winRate": 0.518,
+      "ci95": 0.015,
+      "favMatchups": 5,
+      "bestMatchups": [
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.86
+        },
+        {
+          "id": "lopunny-raboot",
+          "name": "Lopunny & Raboot (No-ex)",
+          "winRate": 0.678
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "lycanroc-clodsire-rika",
+          "name": "Lycanroc ex & Paldean Clodsire",
+          "winRate": 0.334
+        },
+        {
+          "id": "pikachu-pawmot",
+          "name": "Pikachu ex & Pawmot",
+          "winRate": 0.342
+        }
+      ]
+    },
+    {
+      "id": "alolan-exeggutor-victreebel",
+      "name": "Alolan Exeggutor ex & Mega Victreebel ex",
+      "energy": "Grass",
+      "wins": 1974,
+      "losses": 2512,
+      "draws": 14,
+      "games": 4500,
+      "winRate": 0.439,
+      "ci95": 0.014,
+      "favMatchups": 3,
+      "bestMatchups": [
+        {
+          "id": "grimsley-bisharp-liepard",
+          "name": "Grimsley Bisharp & Liepard (No-ex)",
+          "winRate": 0.666
+        },
+        {
+          "id": "lopunny-raboot",
+          "name": "Lopunny & Raboot (No-ex)",
+          "winRate": 0.608
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "fuecoco-mega-delphox",
+          "name": "Fuecoco ex & Mega Delphox ex",
+          "winRate": 0.116
+        },
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.364
+        }
+      ]
+    },
+    {
+      "id": "grimsley-bisharp-liepard",
+      "name": "Grimsley Bisharp & Liepard (No-ex)",
+      "energy": "Darkness",
+      "wins": 1728,
+      "losses": 2748,
+      "draws": 24,
+      "games": 4500,
+      "winRate": 0.384,
+      "ci95": 0.014,
+      "favMatchups": 1,
+      "bestMatchups": [
+        {
+          "id": "lopunny-raboot",
+          "name": "Lopunny & Raboot (No-ex)",
+          "winRate": 0.608
+        },
+        {
+          "id": "pikachu-pawmot",
+          "name": "Pikachu ex & Pawmot",
+          "winRate": 0.486
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "lycanroc-clodsire-rika",
+          "name": "Lycanroc ex & Paldean Clodsire",
+          "winRate": 0.248
+        },
+        {
+          "id": "mega-skarmory-perrserker",
+          "name": "Mega Skarmory ex & Galarian Perrserker ex",
+          "winRate": 0.284
+        }
+      ]
+    },
+    {
+      "id": "pikachu-pawmot",
+      "name": "Pikachu ex & Pawmot",
+      "energy": "Lightning",
+      "wins": 1725,
+      "losses": 2768,
+      "draws": 7,
+      "games": 4500,
+      "winRate": 0.383,
+      "ci95": 0.014,
+      "favMatchups": 4,
+      "bestMatchups": [
+        {
+          "id": "piplup-lugia",
+          "name": "Piplup ex & Lugia ex",
+          "winRate": 0.658
+        },
+        {
+          "id": "lopunny-raboot",
+          "name": "Lopunny & Raboot (No-ex)",
+          "winRate": 0.604
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.064
+        },
+        {
+          "id": "lycanroc-clodsire-rika",
+          "name": "Lycanroc ex & Paldean Clodsire",
+          "winRate": 0.124
+        }
+      ]
+    },
+    {
+      "id": "lopunny-raboot",
+      "name": "Lopunny & Raboot (No-ex)",
+      "energy": "Fire",
+      "wins": 1451,
+      "losses": 3049,
+      "draws": 0,
+      "games": 4500,
+      "winRate": 0.322,
+      "ci95": 0.014,
+      "favMatchups": 0,
+      "bestMatchups": [
+        {
+          "id": "mega-skarmory-perrserker",
+          "name": "Mega Skarmory ex & Galarian Perrserker ex",
+          "winRate": 0.454
+        },
+        {
+          "id": "pikachu-pawmot",
+          "name": "Pikachu ex & Pawmot",
+          "winRate": 0.396
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.168
+        },
+        {
+          "id": "fuecoco-mega-delphox",
+          "name": "Fuecoco ex & Mega Delphox ex",
+          "winRate": 0.206
+        }
+      ]
+    }
+  ]
+}

@@ -16,6 +16,7 @@ import TrackerView from './views/TrackerView.vue'
 import MetaDecksView from './views/MetaDecksView.vue'
 import DeckPageView from './views/DeckPageView.vue'
 import StepUpMissionsView from './views/StepUpMissionsView.vue'
+import LimitedBattlesView from './views/LimitedBattlesView.vue'
 import type { Card } from './types/card'
 import type { MetaDeckSummary } from './types/metaDeck'
 import type { DeckPageData } from './types/deckPage'
@@ -59,6 +60,7 @@ export async function render(
       { path: '/meta-decks', component: MetaDecksView },
       { path: '/meta-decks/:deckSlug', component: DeckPageView },
       { path: '/step-up-missions', component: StepUpMissionsView },
+      { path: '/limited-battles', component: LimitedBattlesView },
       { path: '/:slug?', component: App },
     ],
   })
