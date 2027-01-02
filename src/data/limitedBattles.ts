@@ -35,7 +35,7 @@ export interface LimitedDeck {
   tag?: string
   /** 20 cards as [cardId, copies]. */
   cards: [LimitedCardId, number][]
-  /** Head-to-head win rate across the 10-deck simulated Limited field (0..1). */
+  /** Head-to-head win rate across the 11-deck simulated Limited field (0..1). Draws count as non-wins. */
   winRate: number
   /** 95% confidence margin on winRate (e.g. 0.014 for ±1.4%). */
   ci95: number
@@ -43,11 +43,18 @@ export interface LimitedDeck {
   losses: number
   draws: number
   games: number
-  /** Number of favorable matchups (win rate strictly >50%) out of 9 distinct field opponents. */
+  /** Number of favorable matchups (win rate strictly >50%) out of 10 distinct field opponents. */
   favMatchups: number
   bestMatchups: LimitedMatchup[]
   worstMatchups: LimitedMatchup[]
   strategy: string
+  variantsNote?: string
+  credit?: {
+    kind: 'inspired' | 'source'
+    text: string
+    links: { label: string; url: string }[]
+    suffix: string
+  }
 }
 
 export const LIMITED_EVENT = {
@@ -131,12 +138,13 @@ export const ALLOWED_EXCEPTION_IDS: ReadonlySet<string> = new Set(
 
 export const LIMITED_SIMULATION = {
   engine: 'deckgym-core',
-  player: 'e2',
-  gamesPerPair: 500,
-  fieldSize: 10,
-  opponentsPerDeck: 9,
-  gamesPerDeck: 4500,
-  totalGames: 22500,
+  player: 's:reply=1',
+  screenedDecks: 74,
+  gamesPerPair: 300,
+  fieldSize: 11,
+  opponentsPerDeck: 10,
+  gamesPerDeck: 3000,
+  totalGames: 16500,
   generatedAt: '2027-01-02',
 } as const
 
@@ -161,324 +169,190 @@ function tr(
 
 export const LIMITED_CARDS: Record<LimitedCardId, LimitedCard> = Object.fromEntries([
   // Pokémon
+  pk('C1-022', 'Scorbunny', 'cPK_10_021990_00_HIBANNY_C.webp', 'Fire'),
+  pk('C1-023', 'Raboot', 'cPK_10_022000_00_RABBIFUTO_U.webp', 'Fire'),
   pk('C1-025', 'Fuecoco ex', 'cPK_10_022020_00_HOGATORex_RR.webp', 'Fire', true),
-  pk('C1-043', 'Pikachu ex', 'cPK_10_022200_00_PIKACHUex_RR.webp', 'Lightning', true),
-  pk('C1-048', 'Pawmi', 'cPK_10_022250_00_PAMO_C.webp', 'Lightning'),
-  pk('C1-049', 'Pawmo', 'cPK_10_022260_00_PAMOT_C.webp', 'Lightning'),
-  pk('C1-050', 'Pawmot', 'cPK_10_022270_00_PARMOT_R.webp', 'Lightning'),
   pk('C1-056', 'Mega Mewtwo X ex', 'cPK_10_022330_00_MEGAMEWTWOXex_RR.webp', 'Psychic', true),
   pk('C1-057', 'Mew ex', 'cPK_10_022340_00_MEWex_RR.webp', 'Psychic', true),
+  pk('C1-058', 'Marill', 'cPK_10_022350_00_MARIL_C.webp', 'Psychic'),
+  pk('C1-059', 'Azumarill', 'cPK_10_022360_00_MARILLI_U.webp', 'Psychic'),
   pk('C1-073', 'Paldean Wooper', 'cPK_10_022500_00_PALDEAUPAH_C.webp', 'Fighting'),
   pk('C1-074', 'Paldean Clodsire', 'cPK_10_022510_00_PALDEADOOH_R.webp', 'Fighting'),
   pk('C1-079', 'Rockruff', 'cPK_10_022560_00_IWANKO_C.webp', 'Fighting'),
   pk('C1-080', 'Lycanroc ex', 'cPK_10_022570_00_LUGARUGANex_RR.webp', 'Fighting', true),
   pk('C1-091', 'Mega Skarmory ex', 'cPK_10_022680_00_MEGAAIRMDex_RR.webp', 'Metal', true),
+  pk('C1-115', 'Buneary', 'cPK_10_022920_00_MIMIROL_C.webp', 'Colorless'),
+  pk('C1-116', 'Lopunny', 'cPK_10_022930_00_MIMILOP_U.webp', 'Colorless'),
   pk('C2-012', 'Fennekin', 'cPK_10_023060_00_FOKKO_C.webp', 'Fire'),
   pk('C2-013', 'Braixen', 'cPK_10_023190_00_TAIRENAR_U.webp', 'Fire'),
   pk('C2-014', 'Mega Delphox ex', 'cPK_10_023200_00_MEGAMAHOXYex_RR.webp', 'Fire', true),
   pk('C2-020', 'Staryu', 'cPK_10_023260_00_HITODEMAN_C.webp', 'Water'),
   pk('C2-021', 'Mega Starmie ex', 'cPK_10_023270_00_MEGASTARMIEex_RR.webp', 'Water', true),
   pk('C2-025', 'Piplup ex', 'cPK_10_023310_00_POCHAMAex_RR.webp', 'Water', true),
-  pk('C2-062', 'Purrloin', 'cPK_10_023670_00_CHORONEKO_C.webp', 'Darkness'),
-  pk('C2-063', 'Liepard', 'cPK_10_023680_00_LEPARDAS_C.webp', 'Darkness'),
-  pk('C2-064', 'Pawniard', 'cPK_10_023690_00_KOMATANA_C.webp', 'Darkness'),
-  pk('C2-065', 'Bisharp', 'cPK_10_023700_00_KIRIKIZAN_U.webp', 'Darkness'),
+  pk('C2-053', 'Barboach', 'cPK_10_023580_00_DOJOACH_C.webp', 'Fighting'),
+  pk('C2-054', 'Whiscash', 'cPK_10_023590_00_NAMAZUN_U.webp', 'Fighting'),
   pk('C2-069', 'Galarian Meowth', 'cPK_10_023740_00_GALARNYARTH_C.webp', 'Metal'),
   pk('C2-070', 'Galarian Perrserker ex', 'cPK_10_023750_00_GALARNYAIKINGex_RR.webp', 'Metal', true),
   pk('C2-079', 'Lugia ex', 'cPK_10_023840_00_LUGIAex_RR.webp', 'Colorless', true),
 
   // Trainers (C1, C2, and free Promo-A shop cards)
   tr('C1-123', 'Eviolite', 'cTR_10_001700_00_SHINKANOKISEKI_U.webp'),
-  tr('C1-124', 'Light Ball', 'cTR_10_001710_00_DENKIDAMA_U.webp'),
   tr('C1-127', 'Serena’s Choice', 'cTR_10_001740_00_SERENANOSENTAKU_U.webp'),
   tr('C1-128', 'Rika', 'cTR_10_001750_00_CHILI_U.webp'),
   tr('C1-131', 'Abandoned Station', 'cTR_10_001780_00_SABIRETASUTANDO_U.webp'),
   tr('C2-083', 'Silver Feather', 'cTR_10_001810_00_GINIRONOHANE_U.webp'),
-  tr('C2-084', 'Giant Bomb', 'cTR_10_001820_00_JAIANTOBOMU_U.webp'),
-  tr('C2-085', 'Canari', 'cTR_10_001830_00_CANARI_U.webp'),
-  tr('C2-086', 'Grimsley', 'cTR_10_001840_00_GIMA_U.webp'),
   tr('C2-087', 'Young Expeditioner', 'cTR_10_001850_00_WAKATECHOUSAIN_U.webp'),
   tr('C2-088', 'Sunken Temple', 'cTR_10_001860_00_SHIZUNDASHINDEN_U.webp'),
   tr('PROMO-A-001', 'Potion', 'cTR_90_000010_00_KIZUGUSURI_C.webp', true),
   tr('PROMO-A-002', 'X Speed', 'cTR_90_000020_00_SPEEDER_C.webp', true),
   tr('PROMO-A-005', 'Poké Ball', 'cTR_90_000030_00_MONSTERBALL_C.webp', true),
+  tr('PROMO-A-006', 'Red Card', 'cTR_90_000070_00_REDCARD_C.webp', true),
   tr('PROMO-A-007', 'Professor’s Research', 'cTR_90_000040_00_HAKASENOKENKYU_C.webp', true),
 ])
 
 export const LIMITED_DECKS: LimitedDeck[] = [
   {
-    id: 'fuecoco-mega-delphox',
-    name: 'Fuecoco ex & Mega Delphox ex',
-    energy: 'Fire',
-    cards: [
-      ['C1-025', 2],
-      ['C2-012', 2],
-      ['C2-013', 2],
-      ['C2-014', 2],
-      ['PROMO-A-007', 2],
-      ['PROMO-A-005', 2],
-      ['C1-127', 2],
-      ['C1-123', 2],
-      ['C2-087', 2],
-      ['PROMO-A-001', 2],
-    ],
-    winRate: 0.634,
-    ci95: 0.014,
-    wins: 2855,
-    losses: 1629,
-    draws: 16,
-    games: 4500,
-    favMatchups: 6,
-    bestMatchups: [
-      { id: 'alolan-exeggutor-victreebel', name: 'Alolan Exeggutor ex & Mega Victreebel ex', winRate: 0.884 },
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.822 },
-    ],
-    worstMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.302 },
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.426 },
-    ],
-    strategy:
-      'Lead Fuecoco ex with Eviolite or Young Expeditioner so it survives a hit and swings back for 120, while building Mega Delphox ex on the bench to close games with 210 HP, 110 damage, Burn, and Confusion.',
+    id: 'piplup-lugia',
+    name: 'Piplup ex & Lugia ex',
+    energy: 'Water',
+    cards: [['C2-025', 2], ['C2-079', 2], ['C2-083', 2], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['C1-127', 2], ['C1-123', 2], ['C2-087', 2], ['PROMO-A-001', 2], ['PROMO-A-002', 2]],
+    winRate: 0.635,
+    ci95: 0.01722775706043399,
+    wins: 1905,
+    losses: 1073,
+    draws: 22,
+    games: 3000,
+    favMatchups: 8,
+    bestMatchups: [{ id: 'community-game8-mewtwo-mimikyu', name: 'Game8 Mega Mewtwo X ex & Mimikyu', winRate: 0.8966666666666666 }, { id: 'mewtwo-mew-redcard', name: 'Mega Mewtwo X ex & Mew ex (Red Card)', winRate: 0.7766666666666666 }],
+    worstMatchups: [{ id: 'community-game8-rabbit-jumping', name: 'Rabbit Jumping', winRate: 0.27 }, { id: 'community-whiscash-clodsire', name: 'Whiscash & Paldean Clodsire', winRate: 0.37666666666666665 }],
+    strategy: 'The Mega Mewtwo X ex counter (77% head-to-head): Piplup ex feeds Water Energy to Lugia ex, and Silver Feather recovers 2 Water Energy from the discard pile so Lugia ex can fire 200-damage one-shots.'
   },
   {
     id: 'mega-mewtwo-x-mew',
     name: 'Mega Mewtwo X ex & Mew ex',
     energy: 'Psychic',
-    cards: [
-      ['C1-056', 2],
-      ['C1-057', 2],
-      ['C1-131', 2],
-      ['C2-088', 1],
-      ['PROMO-A-007', 2],
-      ['PROMO-A-005', 2],
-      ['C1-127', 2],
-      ['C1-123', 2],
-      ['C2-087', 2],
-      ['PROMO-A-001', 2],
-      ['PROMO-A-002', 1],
-    ],
-    winRate: 0.625,
-    ci95: 0.014,
-    wins: 2811,
-    losses: 1678,
-    draws: 11,
-    games: 4500,
+    cards: [['C1-056', 2], ['C1-057', 2], ['C1-131', 2], ['C2-088', 1], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['C1-127', 2], ['C1-123', 2], ['C2-087', 2], ['PROMO-A-001', 2], ['PROMO-A-002', 1]],
+    winRate: 0.581,
+    ci95: 0.01765592688400508,
+    wins: 1743,
+    losses: 1248,
+    draws: 9,
+    games: 3000,
     favMatchups: 7,
-    bestMatchups: [
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.936 },
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.832 },
-    ],
-    worstMatchups: [
-      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.14 },
-      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.444 },
-    ],
-    strategy:
-      'All-Basic consistency with no evolutions to brick. Mew ex ramps Psychic Energy while Abandoned Station or Sunken Temple boosts Mega Mewtwo X ex to 140 damage; Eviolite and Young Expeditioner make its 180 HP hard to crack.',
+    bestMatchups: [{ id: 'community-whiscash-clodsire', name: 'Whiscash & Paldean Clodsire', winRate: 0.8166666666666667 }, { id: 'fuecoco-mega-delphox', name: 'Fuecoco ex & Mega Delphox ex', winRate: 0.7766666666666666 }],
+    worstMatchups: [{ id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.22666666666666666 }, { id: 'mewtwo-mew-double-sunken', name: 'Mega Mewtwo X ex & Mew ex (double Sunken Temple)', winRate: 0.4866666666666667 }],
+    strategy: 'All-Basic consistency with no evolutions to brick. Mew ex ramps Psychic Energy while Abandoned Station or Sunken Temple boosts Mega Mewtwo X ex to 140 damage; Eviolite and Young Expeditioner make its 180 HP hard to crack.',
+    variantsNote: 'Two variants did about as well in the same simulation, within the margin. Red Card version (59%): replace Sunken Temple and both Potions with 2 Red Card and 1 more X Speed. Double Sunken Temple version (59%): replace both copies of Abandoned Station with 1 more Sunken Temple and 1 more X Speed.'
+  },
+  {
+    id: 'piplup-mega-starmie',
+    name: 'Piplup ex & Mega Starmie ex',
+    energy: 'Water',
+    cards: [['C2-025', 2], ['C2-020', 2], ['C2-021', 2], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['C1-127', 2], ['C2-087', 2], ['PROMO-A-001', 2], ['PROMO-A-002', 2], ['PROMO-A-006', 2]],
+    winRate: 0.541,
+    ci95: 0.017832014939428462,
+    wins: 1623,
+    losses: 1366,
+    draws: 11,
+    games: 3000,
+    favMatchups: 5,
+    bestMatchups: [{ id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.7266666666666667 }, { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.72 }],
+    worstMatchups: [{ id: 'mewtwo-mew-double-sunken', name: 'Mega Mewtwo X ex & Mew ex (double Sunken Temple)', winRate: 0.4 }, { id: 'mewtwo-mew-redcard', name: 'Mega Mewtwo X ex & Mew ex (Red Card)', winRate: 0.43333333333333335 }],
+    strategy: 'Open Piplup ex to chip for 40 while accelerating Water Energy onto Staryu, then evolve into 190 HP Mega Starmie ex and sweep for 150 damage a turn. Use Red Card to disrupt the opponent’s hand.'
+  },
+  {
+    id: 'community-whiscash-clodsire',
+    name: 'Whiscash & Paldean Clodsire',
+    energy: 'Fighting',
+    tag: 'Community-inspired',
+    cards: [['C2-053', 2], ['C2-054', 2], ['C1-073', 2], ['C1-074', 2], ['C1-128', 2], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['C1-127', 2], ['PROMO-A-001', 2], ['PROMO-A-002', 2]],
+    winRate: 0.4723333333333333,
+    ci95: 0.0178648581356642,
+    wins: 1417,
+    losses: 1572,
+    draws: 11,
+    games: 3000,
+    favMatchups: 5,
+    bestMatchups: [{ id: 'community-game8-rabbit-jumping', name: 'Rabbit Jumping', winRate: 0.7866666666666666 }, { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.7066666666666667 }],
+    worstMatchups: [{ id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.18333333333333332 }, { id: 'mewtwo-mew-double-sunken', name: 'Mega Mewtwo X ex & Mew ex (double Sunken Temple)', winRate: 0.21 }],
+    strategy: 'Use Rika to attach 2 Fighting Energy at once to Whiscash or Paldean Clodsire. Whiscash deals 40 damage, or 100 if it is already damaged. Paldean Clodsire deals 130 damage, plus 20 to each of your Benched Pokémon.',
+    credit: {
+      kind: 'inspired',
+      text: 'Inspired by the Whiscash and Paldean Clodsire pairing shared by',
+      links: [{ label: 'PocketMads on YouTube', url: 'https://www.youtube.com/watch?v=2aq2jx04mto' }, { label: 'GameWith', url: 'https://gamewith.jp/pokemon-tcg-pocket/597501' }],
+      suffix: '. We chose the Trainer cards ourselves; this is not a verbatim published list.'
+    }
+  },
+  {
+    id: 'community-game8-rabbit-jumping',
+    name: 'Rabbit Jumping',
+    energy: 'Psychic',
+    tag: 'No-ex budget',
+    cards: [['C1-022', 2], ['C1-023', 2], ['C1-058', 2], ['C1-059', 2], ['C1-115', 2], ['C1-116', 2], ['C1-127', 2], ['PROMO-A-002', 2], ['PROMO-A-005', 2], ['PROMO-A-007', 2]],
+    winRate: 0.43166666666666664,
+    ci95: 0.01772438867984095,
+    wins: 1295,
+    losses: 1703,
+    draws: 2,
+    games: 3000,
+    favMatchups: 2,
+    bestMatchups: [{ id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.73 }, { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.6633333333333333 }],
+    worstMatchups: [{ id: 'community-whiscash-clodsire', name: 'Whiscash & Paldean Clodsire', winRate: 0.21333333333333335 }, { id: 'mewtwo-mew-double-sunken', name: 'Mega Mewtwo X ex & Mew ex (double Sunken Temple)', winRate: 0.3 }],
+    strategy: 'Put Raboot on the bench so each Rabbit Jumping attack flips 3 extra coins, then attack with Lopunny or Azumarill for more damage per heads. Psychic Energy pays for every attack in this deck, and Marill and Azumarill need it. This no-ex deck won 73% of its simulated games against Piplup ex & Lugia ex.',
+    credit: {
+      kind: 'source',
+      text: 'Deck list from',
+      links: [{ label: 'Game8', url: 'https://game8.co/games/Pokemon-TCG-Pocket/archives/651845' }],
+      suffix: '. Only needs Dual Fusion (C1) packs plus free Shop cards.'
+    }
   },
   {
     id: 'lycanroc-clodsire-rika',
     name: 'Lycanroc ex & Paldean Clodsire',
     energy: 'Fighting',
     tag: 'C1 only',
-    cards: [
-      ['C1-079', 2],
-      ['C1-080', 2],
-      ['C1-073', 2],
-      ['C1-074', 2],
-      ['C1-128', 2],
-      ['PROMO-A-007', 2],
-      ['PROMO-A-005', 2],
-      ['C1-127', 2],
-      ['PROMO-A-001', 2],
-      ['PROMO-A-002', 2],
-    ],
-    winRate: 0.609,
-    ci95: 0.014,
-    wins: 2742,
-    losses: 1670,
-    draws: 88,
-    games: 4500,
-    favMatchups: 6,
-    bestMatchups: [
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.862 },
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.756 },
-    ],
-    worstMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.378 },
-      { id: 'alolan-exeggutor-victreebel', name: 'Alolan Exeggutor ex & Mega Victreebel ex', winRate: 0.486 },
-    ],
-    strategy:
-      'Only needs Dual Fusion (C1) packs. Lycanroc ex punishes attackers for 30 retaliation damage while attacking for 70 on two Energy, then Rika powers up Paldean Clodsire in a single turn for 130-damage KOs.',
+    cards: [['C1-079', 2], ['C1-080', 2], ['C1-073', 2], ['C1-074', 2], ['C1-128', 2], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['C1-127', 2], ['PROMO-A-001', 2], ['PROMO-A-002', 2]],
+    winRate: 0.42533333333333334,
+    ci95: 0.017691642595262843,
+    wins: 1276,
+    losses: 1659,
+    draws: 65,
+    games: 3000,
+    favMatchups: 3,
+    bestMatchups: [{ id: 'community-game8-rabbit-jumping', name: 'Rabbit Jumping', winRate: 0.6933333333333334 }, { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.6233333333333333 }],
+    worstMatchups: [{ id: 'mewtwo-mew-double-sunken', name: 'Mega Mewtwo X ex & Mew ex (double Sunken Temple)', winRate: 0.24 }, { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.24666666666666667 }],
+    strategy: 'Only needs Dual Fusion (C1) packs. Lycanroc ex punishes attackers for 30 retaliation damage while attacking for 70 on two Energy, then Rika powers up Paldean Clodsire in a single turn for 130-damage KOs.'
+  },
+  {
+    id: 'fuecoco-mega-delphox',
+    name: 'Fuecoco ex & Mega Delphox ex',
+    energy: 'Fire',
+    cards: [['C1-025', 2], ['C2-012', 2], ['C2-013', 2], ['C2-014', 2], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['C1-127', 2], ['C2-087', 2], ['PROMO-A-001', 2], ['PROMO-A-002', 2]],
+    winRate: 0.373,
+    ci95: 0.017305479224800448,
+    wins: 1119,
+    losses: 1870,
+    draws: 11,
+    games: 3000,
+    favMatchups: 2,
+    bestMatchups: [{ id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.8566666666666667 }, { id: 'community-game8-rabbit-jumping', name: 'Rabbit Jumping', winRate: 0.5266666666666666 }],
+    worstMatchups: [{ id: 'mewtwo-mew-double-sunken', name: 'Mega Mewtwo X ex & Mew ex (double Sunken Temple)', winRate: 0.19666666666666666 }, { id: 'mewtwo-mew-redcard', name: 'Mega Mewtwo X ex & Mew ex (Red Card)', winRate: 0.20333333333333334 }],
+    strategy: 'Lead Fuecoco ex with Young Expeditioner so it survives a hit and swings back for 120, and use X Speed to retreat while building Mega Delphox ex on the bench to close games with 210 HP, 110 damage, Burn, and Confusion.'
   },
   {
     id: 'mega-skarmory-perrserker',
     name: 'Mega Skarmory ex & Galarian Perrserker ex',
     energy: 'Metal',
-    cards: [
-      ['C1-091', 2],
-      ['C2-069', 2],
-      ['C2-070', 2],
-      ['PROMO-A-007', 2],
-      ['PROMO-A-005', 2],
-      ['C1-127', 2],
-      ['C1-123', 2],
-      ['C2-087', 2],
-      ['PROMO-A-001', 2],
-      ['PROMO-A-002', 2],
-    ],
-    winRate: 0.534,
-    ci95: 0.015,
-    wins: 2402,
-    losses: 2081,
-    draws: 17,
-    games: 4500,
-    favMatchups: 6,
-    bestMatchups: [
-      { id: 'grimsley-bisharp-liepard', name: 'Grimsley Bisharp & Liepard (No-ex)', winRate: 0.698 },
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.662 },
-    ],
-    worstMatchups: [
-      { id: 'fuecoco-mega-delphox', name: 'Fuecoco ex & Mega Delphox ex', winRate: 0.344 },
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.374 },
-    ],
-    strategy:
-      'Tank early hits with Eviolite Mega Skarmory ex (170 HP) and swing for 90+ with coin-flip upside, or disrupt Energy-hungry opponents like Mega Mewtwo X ex and Mega Starmie ex with Galarian Perrserker ex.',
-  },
-  {
-    id: 'piplup-mega-starmie',
-    name: 'Piplup ex & Mega Starmie ex',
-    energy: 'Water',
-    cards: [
-      ['C2-025', 2],
-      ['C2-020', 2],
-      ['C2-021', 2],
-      ['PROMO-A-007', 2],
-      ['PROMO-A-005', 2],
-      ['C1-127', 2],
-      ['C1-123', 2],
-      ['C2-087', 2],
-      ['PROMO-A-001', 2],
-      ['PROMO-A-002', 2],
-    ],
-    winRate: 0.528,
-    ci95: 0.015,
-    wins: 2377,
-    losses: 2113,
-    draws: 10,
-    games: 4500,
-    favMatchups: 6,
-    bestMatchups: [
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.672 },
-      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.62 },
-    ],
-    worstMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.334 },
-      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.404 },
-    ],
-    strategy:
-      'Open Piplup ex to chip for 40 while accelerating Water Energy onto Staryu, then evolve into 190 HP Mega Starmie ex and sweep for 150 damage a turn.',
-  },
-  {
-    id: 'piplup-lugia',
-    name: 'Piplup ex & Lugia ex',
-    energy: 'Water',
-    cards: [
-      ['C2-025', 2],
-      ['C2-079', 2],
-      ['C2-083', 2],
-      ['PROMO-A-007', 2],
-      ['PROMO-A-005', 2],
-      ['C1-127', 2],
-      ['C1-123', 2],
-      ['C2-087', 2],
-      ['PROMO-A-001', 2],
-      ['PROMO-A-002', 2],
-    ],
-    winRate: 0.518,
-    ci95: 0.015,
-    wins: 2330,
-    losses: 2147,
-    draws: 23,
-    games: 4500,
-    favMatchups: 5,
-    bestMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.86 },
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.678 },
-    ],
-    worstMatchups: [
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.334 },
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.342 },
-    ],
-    strategy:
-      'The Mega Mewtwo X ex counter (86% head-to-head): Piplup ex feeds Water Energy to Lugia ex, and Silver Feather recovers 2 Water Energy from the discard pile so Lugia ex can fire 200-damage one-shots.',
-  },
-  {
-    id: 'grimsley-bisharp-liepard',
-    name: 'Grimsley Bisharp & Liepard',
-    energy: 'Darkness',
-    tag: 'No-ex budget',
-    cards: [
-      ['C2-062', 2],
-      ['C2-063', 2],
-      ['C2-064', 2],
-      ['C2-065', 2],
-      ['C2-086', 2],
-      ['PROMO-A-007', 2],
-      ['PROMO-A-005', 2],
-      ['C1-127', 2],
-      ['C2-084', 2],
-      ['PROMO-A-002', 2],
-    ],
-    winRate: 0.384,
-    ci95: 0.014,
-    wins: 1728,
-    losses: 2748,
-    draws: 24,
-    games: 4500,
-    favMatchups: 1,
-    bestMatchups: [
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.608 },
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.486 },
-    ],
-    worstMatchups: [
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.248 },
-      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.284 },
-    ],
-    strategy:
-      'Zero Pokémon ex, so it is the cheapest deck to craft from scratch. Draw cards with Liepard, chip with Giant Bomb, and look for Grimsley coin flips (+100 damage) to steal KOs against big Mega ex Pokémon.',
-  },
-  {
-    id: 'pikachu-pawmot',
-    name: 'Pikachu ex & Pawmot',
-    energy: 'Lightning',
-    cards: [
-      ['C1-043', 2],
-      ['C1-124', 2],
-      ['C1-048', 2],
-      ['C1-049', 2],
-      ['C1-050', 2],
-      ['C2-085', 2],
-      ['PROMO-A-007', 2],
-      ['PROMO-A-005', 2],
-      ['C1-127', 2],
-      ['PROMO-A-002', 2],
-    ],
-    winRate: 0.383,
-    ci95: 0.014,
-    wins: 1725,
-    losses: 2768,
-    draws: 7,
-    games: 4500,
-    favMatchups: 4,
-    bestMatchups: [
-      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.658 },
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.604 },
-    ],
-    worstMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.064 },
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.124 },
-    ],
-    strategy:
-      'Use Canari to pull Pikachu ex and Pawmi, attach Light Ball so Pikachu ex hits 160, and use Pawmot’s Electrocreation to reload Energy after Thundertail. Strong against Water/Lugia, rough into Fighting and Mega Mewtwo X ex.',
-  },
+    cards: [['C1-091', 2], ['C2-069', 2], ['C2-070', 2], ['PROMO-A-007', 2], ['PROMO-A-005', 2], ['C1-127', 2], ['C2-087', 2], ['PROMO-A-001', 2], ['PROMO-A-002', 2], ['PROMO-A-006', 2]],
+    winRate: 0.3393333333333333,
+    ci95: 0.01694337423388947,
+    wins: 1018,
+    losses: 1978,
+    draws: 4,
+    games: 3000,
+    favMatchups: 0,
+    bestMatchups: [{ id: 'community-game8-mewtwo-mimikyu', name: 'Game8 Mega Mewtwo X ex & Mimikyu', winRate: 0.4866666666666667 }, { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.4533333333333333 }],
+    worstMatchups: [{ id: 'fuecoco-mega-delphox', name: 'Fuecoco ex & Mega Delphox ex', winRate: 0.14333333333333334 }, { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.25333333333333335 }],
+    strategy: 'Tank early hits with Mega Skarmory ex (170 HP), protected by Young Expeditioner, and swing for 90+ with coin-flip upside, or disrupt Energy-hungry opponents like Mega Mewtwo X ex and Mega Starmie ex with Galarian Perrserker ex. Use Red Card to disrupt the opponent’s hand.'
+  }
 ]

@@ -4,7 +4,7 @@
 // expandable 20-card grid and scannable in-game QR deck code.
 import { computed, ref } from 'vue'
 import DeckQr from './DeckQr.vue'
-import type { LimitedDeck } from '../data/limitedBattles'
+import { LIMITED_SIMULATION, type LimitedDeck } from '../data/limitedBattles'
 import {
   cardSetOf,
   deckSetsLabel,
@@ -74,7 +74,7 @@ function pct(rate: number): string {
           <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
             <span class="rounded-full px-2 py-0.5 font-semibold" :class="TYPE_PILL[deck.energy]">{{ deck.energy }}</span>
             <span v-if="deck.tag" class="rounded-full bg-purple-50 border border-purple-200 px-2 py-0.5 font-semibold text-purple-800">{{ deck.tag }}</span>
-            <span class="text-gray-500 tabular-nums">{{ deck.favMatchups }}/9 favorable matchups</span>
+            <span class="text-gray-500 tabular-nums">{{ deck.favMatchups }}/{{ LIMITED_SIMULATION.opponentsPerDeck }} favorable matchups</span>
             <span v-if="evenWith?.length" class="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">Roughly even with {{ evenWith.map(n => '#' + n).join(', ') }}</span>
           </div>
         </div>
@@ -101,12 +101,16 @@ function pct(rate: number): string {
       </div>
 
       <p class="mt-2 text-xs text-gray-500 leading-relaxed">
-        <span class="font-medium text-gray-700">Strong vs:</span>
+        <span class="font-medium text-gray-700">{{ deck.favMatchups > 0 ? 'Strong vs:' : 'Best vs:' }}</span>
         {{ deck.bestMatchups.map(m => `${m.name} (${pct(m.winRate)})`).join(', ') }}
         <span class="mx-1 text-gray-300">·</span>
         <span class="font-medium text-gray-700">Tough vs:</span>
         {{ deck.worstMatchups.map(m => `${m.name} (${pct(m.winRate)})`).join(', ') }}
       </p>
+      <span v-if="deck.credit" class="mt-1 block text-xs text-gray-500">
+        {{ deck.credit.kind === 'inspired' ? 'Inspired by' : 'Deck list from' }}
+        {{ deck.credit.links.map(l => l.label).join(' and ') }}<template v-if="deck.credit.kind === 'inspired'">; Trainers chosen by us</template>
+      </span>
     </button>
 
     <!-- Expandable 20-card list, strategy, and QR deck code -->
@@ -116,6 +120,14 @@ function pct(rate: number): string {
           <div class="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2.5 text-sm text-gray-800">
             <p class="text-[10px] font-semibold uppercase tracking-wide text-blue-800">How it plays</p>
             <p class="mt-0.5">{{ deck.strategy }}</p>
+            <p v-if="deck.variantsNote" class="mt-1.5">{{ deck.variantsNote }}</p>
+            <p v-if="deck.credit" class="mt-1.5 text-xs text-gray-600">
+              {{ deck.credit.text }}
+              <template v-for="(link, idx) in deck.credit.links" :key="link.url"><span v-if="idx > 0"> and </span><a
+                :href="link.url" target="_blank" rel="noopener noreferrer"
+                class="text-blue-700 underline hover:text-blue-800"
+              >{{ link.label }}</a></template>{{ deck.credit.suffix }}
+            </p>
           </div>
 
           <div v-for="group in [

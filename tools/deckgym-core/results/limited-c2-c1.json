@@ -2,45 +2,247 @@
   "event": "Legend of the Silver Ocean (C2) & C1 Limited Battles",
   "generatedAt": "2027-01-02",
   "engine": "deckgym-core",
-  "engineCommit": "f5e3bb1",
-  "player": "e2",
-  "gamesPerPair": 500,
-  "fieldSize": 10,
-  "totalGames": 22500,
+  "engineCommit": "ea78f22",
+  "enginePatch": "tools/deckgym-core/search-player.patch",
+  "player": "s:reply=1",
+  "screenedDecks": 74,
+  "gamesPerPair": 300,
+  "fieldSize": 11,
+  "opponentsPerDeck": 10,
+  "gamesPerDeck": 3000,
+  "totalGames": 16500,
   "decks": [
     {
-      "id": "fuecoco-mega-delphox",
-      "name": "Fuecoco ex & Mega Delphox ex",
-      "energy": "Fire",
-      "wins": 2855,
-      "losses": 1629,
-      "draws": 16,
-      "games": 4500,
-      "winRate": 0.634,
-      "ci95": 0.014,
-      "favMatchups": 6,
+      "id": "piplup-lugia",
+      "name": "Piplup ex & Lugia ex",
+      "energy": "Water",
+      "cards": [
+        [
+          "C2-025",
+          2
+        ],
+        [
+          "C2-079",
+          2
+        ],
+        [
+          "C2-083",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "C1-123",
+          2
+        ],
+        [
+          "C2-087",
+          2
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ]
+      ],
+      "wins": 1905,
+      "losses": 1073,
+      "draws": 22,
+      "games": 3000,
+      "winRate": 0.635,
+      "ci95": 0.01722775706043399,
+      "favMatchups": 8,
       "bestMatchups": [
         {
-          "id": "alolan-exeggutor-victreebel",
-          "name": "Alolan Exeggutor ex & Mega Victreebel ex",
-          "winRate": 0.884
+          "id": "community-game8-mewtwo-mimikyu",
+          "name": "Game8 Mega Mewtwo X ex & Mimikyu",
+          "winRate": 0.8966666666666666
         },
         {
-          "id": "pikachu-pawmot",
-          "name": "Pikachu ex & Pawmot",
-          "winRate": 0.822
+          "id": "mewtwo-mew-redcard",
+          "name": "Mega Mewtwo X ex & Mew ex (Red Card)",
+          "winRate": 0.7766666666666666
         }
       ],
       "worstMatchups": [
         {
-          "id": "mega-mewtwo-x-mew",
-          "name": "Mega Mewtwo X ex & Mew ex",
-          "winRate": 0.302
+          "id": "community-game8-rabbit-jumping",
+          "name": "Rabbit Jumping",
+          "winRate": 0.27
         },
         {
-          "id": "lycanroc-clodsire-rika",
-          "name": "Lycanroc ex & Paldean Clodsire",
-          "winRate": 0.426
+          "id": "community-whiscash-clodsire",
+          "name": "Whiscash & Paldean Clodsire",
+          "winRate": 0.37666666666666665
+        }
+      ]
+    },
+    {
+      "id": "mewtwo-mew-double-sunken",
+      "name": "Mega Mewtwo X ex & Mew ex (double Sunken Temple)",
+      "energy": "Psychic",
+      "cards": [
+        [
+          "C1-056",
+          2
+        ],
+        [
+          "C1-057",
+          2
+        ],
+        [
+          "C2-088",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "C1-123",
+          2
+        ],
+        [
+          "C2-087",
+          2
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ]
+      ],
+      "wins": 1773,
+      "losses": 1219,
+      "draws": 8,
+      "games": 3000,
+      "winRate": 0.591,
+      "ci95": 0.01759344300584738,
+      "favMatchups": 7,
+      "bestMatchups": [
+        {
+          "id": "fuecoco-mega-delphox",
+          "name": "Fuecoco ex & Mega Delphox ex",
+          "winRate": 0.8033333333333333
+        },
+        {
+          "id": "community-whiscash-clodsire",
+          "name": "Whiscash & Paldean Clodsire",
+          "winRate": 0.7866666666666666
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "piplup-lugia",
+          "name": "Piplup ex & Lugia ex",
+          "winRate": 0.24333333333333335
+        },
+        {
+          "id": "mewtwo-mew-redcard",
+          "name": "Mega Mewtwo X ex & Mew ex (Red Card)",
+          "winRate": 0.4533333333333333
+        }
+      ]
+    },
+    {
+      "id": "mewtwo-mew-redcard",
+      "name": "Mega Mewtwo X ex & Mew ex (Red Card)",
+      "energy": "Psychic",
+      "cards": [
+        [
+          "C1-056",
+          2
+        ],
+        [
+          "C1-057",
+          2
+        ],
+        [
+          "C1-131",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "C1-123",
+          2
+        ],
+        [
+          "PROMO-A-006",
+          2
+        ],
+        [
+          "C2-087",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ]
+      ],
+      "wins": 1767,
+      "losses": 1225,
+      "draws": 8,
+      "games": 3000,
+      "winRate": 0.589,
+      "ci95": 0.017606539376038663,
+      "favMatchups": 9,
+      "bestMatchups": [
+        {
+          "id": "fuecoco-mega-delphox",
+          "name": "Fuecoco ex & Mega Delphox ex",
+          "winRate": 0.7966666666666666
+        },
+        {
+          "id": "community-whiscash-clodsire",
+          "name": "Whiscash & Paldean Clodsire",
+          "winRate": 0.7533333333333333
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "piplup-lugia",
+          "name": "Piplup ex & Lugia ex",
+          "winRate": 0.22333333333333333
+        },
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.5033333333333333
         }
       ]
     },
@@ -48,107 +250,81 @@
       "id": "mega-mewtwo-x-mew",
       "name": "Mega Mewtwo X ex & Mew ex",
       "energy": "Psychic",
-      "wins": 2811,
-      "losses": 1678,
-      "draws": 11,
-      "games": 4500,
-      "winRate": 0.625,
-      "ci95": 0.014,
+      "cards": [
+        [
+          "C1-056",
+          2
+        ],
+        [
+          "C1-057",
+          2
+        ],
+        [
+          "C1-131",
+          2
+        ],
+        [
+          "C2-088",
+          1
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "C1-123",
+          2
+        ],
+        [
+          "C2-087",
+          2
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          1
+        ]
+      ],
+      "wins": 1743,
+      "losses": 1248,
+      "draws": 9,
+      "games": 3000,
+      "winRate": 0.581,
+      "ci95": 0.01765592688400508,
       "favMatchups": 7,
       "bestMatchups": [
         {
-          "id": "pikachu-pawmot",
-          "name": "Pikachu ex & Pawmot",
-          "winRate": 0.936
+          "id": "community-whiscash-clodsire",
+          "name": "Whiscash & Paldean Clodsire",
+          "winRate": 0.8166666666666667
         },
         {
-          "id": "lopunny-raboot",
-          "name": "Lopunny & Raboot (No-ex)",
-          "winRate": 0.832
+          "id": "fuecoco-mega-delphox",
+          "name": "Fuecoco ex & Mega Delphox ex",
+          "winRate": 0.7766666666666666
         }
       ],
       "worstMatchups": [
         {
           "id": "piplup-lugia",
           "name": "Piplup ex & Lugia ex",
-          "winRate": 0.14
+          "winRate": 0.22666666666666666
         },
         {
-          "id": "mega-skarmory-perrserker",
-          "name": "Mega Skarmory ex & Galarian Perrserker ex",
-          "winRate": 0.444
-        }
-      ]
-    },
-    {
-      "id": "lycanroc-clodsire-rika",
-      "name": "Lycanroc ex & Paldean Clodsire",
-      "energy": "Fighting",
-      "wins": 2742,
-      "losses": 1670,
-      "draws": 88,
-      "games": 4500,
-      "winRate": 0.609,
-      "ci95": 0.014,
-      "favMatchups": 6,
-      "bestMatchups": [
-        {
-          "id": "pikachu-pawmot",
-          "name": "Pikachu ex & Pawmot",
-          "winRate": 0.862
-        },
-        {
-          "id": "lopunny-raboot",
-          "name": "Lopunny & Raboot (No-ex)",
-          "winRate": 0.756
-        }
-      ],
-      "worstMatchups": [
-        {
-          "id": "mega-mewtwo-x-mew",
-          "name": "Mega Mewtwo X ex & Mew ex",
-          "winRate": 0.378
-        },
-        {
-          "id": "alolan-exeggutor-victreebel",
-          "name": "Alolan Exeggutor ex & Mega Victreebel ex",
-          "winRate": 0.486
-        }
-      ]
-    },
-    {
-      "id": "mega-skarmory-perrserker",
-      "name": "Mega Skarmory ex & Galarian Perrserker ex",
-      "energy": "Metal",
-      "wins": 2402,
-      "losses": 2081,
-      "draws": 17,
-      "games": 4500,
-      "winRate": 0.534,
-      "ci95": 0.015,
-      "favMatchups": 6,
-      "bestMatchups": [
-        {
-          "id": "grimsley-bisharp-liepard",
-          "name": "Grimsley Bisharp & Liepard (No-ex)",
-          "winRate": 0.698
-        },
-        {
-          "id": "pikachu-pawmot",
-          "name": "Pikachu ex & Pawmot",
-          "winRate": 0.662
-        }
-      ],
-      "worstMatchups": [
-        {
-          "id": "fuecoco-mega-delphox",
-          "name": "Fuecoco ex & Mega Delphox ex",
-          "winRate": 0.344
-        },
-        {
-          "id": "lycanroc-clodsire-rika",
-          "name": "Lycanroc ex & Paldean Clodsire",
-          "winRate": 0.374
+          "id": "mewtwo-mew-double-sunken",
+          "name": "Mega Mewtwo X ex & Mew ex (double Sunken Temple)",
+          "winRate": 0.4866666666666667
         }
       ]
     },
@@ -156,217 +332,1254 @@
       "id": "piplup-mega-starmie",
       "name": "Piplup ex & Mega Starmie ex",
       "energy": "Water",
-      "wins": 2377,
-      "losses": 2113,
-      "draws": 10,
-      "games": 4500,
-      "winRate": 0.528,
-      "ci95": 0.015,
-      "favMatchups": 6,
-      "bestMatchups": [
-        {
-          "id": "lopunny-raboot",
-          "name": "Lopunny & Raboot (No-ex)",
-          "winRate": 0.672
-        },
-        {
-          "id": "piplup-lugia",
-          "name": "Piplup ex & Lugia ex",
-          "winRate": 0.62
-        }
+      "cards": [
+        [
+          "C2-025",
+          2
+        ],
+        [
+          "C2-020",
+          2
+        ],
+        [
+          "C2-021",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "C2-087",
+          2
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ],
+        [
+          "PROMO-A-006",
+          2
+        ]
       ],
-      "worstMatchups": [
-        {
-          "id": "mega-mewtwo-x-mew",
-          "name": "Mega Mewtwo X ex & Mew ex",
-          "winRate": 0.334
-        },
-        {
-          "id": "mega-skarmory-perrserker",
-          "name": "Mega Skarmory ex & Galarian Perrserker ex",
-          "winRate": 0.404
-        }
-      ]
-    },
-    {
-      "id": "piplup-lugia",
-      "name": "Piplup ex & Lugia ex",
-      "energy": "Water",
-      "wins": 2330,
-      "losses": 2147,
-      "draws": 23,
-      "games": 4500,
-      "winRate": 0.518,
-      "ci95": 0.015,
+      "wins": 1623,
+      "losses": 1366,
+      "draws": 11,
+      "games": 3000,
+      "winRate": 0.541,
+      "ci95": 0.017832014939428462,
       "favMatchups": 5,
       "bestMatchups": [
         {
-          "id": "mega-mewtwo-x-mew",
-          "name": "Mega Mewtwo X ex & Mew ex",
-          "winRate": 0.86
+          "id": "mega-skarmory-perrserker",
+          "name": "Mega Skarmory ex & Galarian Perrserker ex",
+          "winRate": 0.7266666666666667
         },
         {
-          "id": "lopunny-raboot",
-          "name": "Lopunny & Raboot (No-ex)",
-          "winRate": 0.678
+          "id": "lycanroc-clodsire-rika",
+          "name": "Lycanroc ex & Paldean Clodsire",
+          "winRate": 0.72
         }
       ],
       "worstMatchups": [
         {
-          "id": "lycanroc-clodsire-rika",
-          "name": "Lycanroc ex & Paldean Clodsire",
-          "winRate": 0.334
+          "id": "mewtwo-mew-double-sunken",
+          "name": "Mega Mewtwo X ex & Mew ex (double Sunken Temple)",
+          "winRate": 0.4
         },
         {
-          "id": "pikachu-pawmot",
-          "name": "Pikachu ex & Pawmot",
-          "winRate": 0.342
+          "id": "mewtwo-mew-redcard",
+          "name": "Mega Mewtwo X ex & Mew ex (Red Card)",
+          "winRate": 0.43333333333333335
         }
       ]
     },
     {
-      "id": "alolan-exeggutor-victreebel",
-      "name": "Alolan Exeggutor ex & Mega Victreebel ex",
-      "energy": "Grass",
-      "wins": 1974,
-      "losses": 2512,
-      "draws": 14,
-      "games": 4500,
-      "winRate": 0.439,
-      "ci95": 0.014,
-      "favMatchups": 2,
+      "id": "community-game8-mewtwo-mimikyu",
+      "name": "Game8 Mega Mewtwo X ex & Mimikyu",
+      "energy": "Psychic",
+      "cards": [
+        [
+          "C1-056",
+          2
+        ],
+        [
+          "C1-057",
+          2
+        ],
+        [
+          "C1-063",
+          1
+        ],
+        [
+          "C1-119",
+          1
+        ],
+        [
+          "C1-120",
+          1
+        ],
+        [
+          "C1-123",
+          2
+        ],
+        [
+          "C1-127",
+          1
+        ],
+        [
+          "C1-131",
+          1
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "PROMO-A-006",
+          1
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ]
+      ],
+      "wins": 1483,
+      "losses": 1506,
+      "draws": 11,
+      "games": 3000,
+      "winRate": 0.49433333333333335,
+      "ci95": 0.01789112109358117,
+      "favMatchups": 7,
       "bestMatchups": [
         {
-          "id": "grimsley-bisharp-liepard",
-          "name": "Grimsley Bisharp & Liepard (No-ex)",
-          "winRate": 0.666
+          "id": "community-whiscash-clodsire",
+          "name": "Whiscash & Paldean Clodsire",
+          "winRate": 0.63
         },
-        {
-          "id": "lopunny-raboot",
-          "name": "Lopunny & Raboot (No-ex)",
-          "winRate": 0.608
-        }
-      ],
-      "worstMatchups": [
         {
           "id": "fuecoco-mega-delphox",
           "name": "Fuecoco ex & Mega Delphox ex",
-          "winRate": 0.116
-        },
-        {
-          "id": "mega-mewtwo-x-mew",
-          "name": "Mega Mewtwo X ex & Mew ex",
-          "winRate": 0.364
-        }
-      ]
-    },
-    {
-      "id": "grimsley-bisharp-liepard",
-      "name": "Grimsley Bisharp & Liepard (No-ex)",
-      "energy": "Darkness",
-      "wins": 1728,
-      "losses": 2748,
-      "draws": 24,
-      "games": 4500,
-      "winRate": 0.384,
-      "ci95": 0.014,
-      "favMatchups": 1,
-      "bestMatchups": [
-        {
-          "id": "lopunny-raboot",
-          "name": "Lopunny & Raboot (No-ex)",
-          "winRate": 0.608
-        },
-        {
-          "id": "pikachu-pawmot",
-          "name": "Pikachu ex & Pawmot",
-          "winRate": 0.486
+          "winRate": 0.5966666666666667
         }
       ],
       "worstMatchups": [
         {
-          "id": "lycanroc-clodsire-rika",
-          "name": "Lycanroc ex & Paldean Clodsire",
-          "winRate": 0.248
+          "id": "piplup-lugia",
+          "name": "Piplup ex & Lugia ex",
+          "winRate": 0.10333333333333333
+        },
+        {
+          "id": "mewtwo-mew-redcard",
+          "name": "Mega Mewtwo X ex & Mew ex (Red Card)",
+          "winRate": 0.44
+        }
+      ]
+    },
+    {
+      "id": "community-whiscash-clodsire",
+      "name": "Whiscash & Paldean Clodsire",
+      "energy": "Fighting",
+      "cards": [
+        [
+          "C2-053",
+          2
+        ],
+        [
+          "C2-054",
+          2
+        ],
+        [
+          "C1-073",
+          2
+        ],
+        [
+          "C1-074",
+          2
+        ],
+        [
+          "C1-128",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ]
+      ],
+      "wins": 1417,
+      "losses": 1572,
+      "draws": 11,
+      "games": 3000,
+      "winRate": 0.4723333333333333,
+      "ci95": 0.0178648581356642,
+      "favMatchups": 5,
+      "bestMatchups": [
+        {
+          "id": "community-game8-rabbit-jumping",
+          "name": "Rabbit Jumping",
+          "winRate": 0.7866666666666666
         },
         {
           "id": "mega-skarmory-perrserker",
           "name": "Mega Skarmory ex & Galarian Perrserker ex",
-          "winRate": 0.284
+          "winRate": 0.7066666666666667
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.18333333333333332
+        },
+        {
+          "id": "mewtwo-mew-double-sunken",
+          "name": "Mega Mewtwo X ex & Mew ex (double Sunken Temple)",
+          "winRate": 0.21
         }
       ]
     },
     {
-      "id": "pikachu-pawmot",
-      "name": "Pikachu ex & Pawmot",
-      "energy": "Lightning",
-      "wins": 1725,
-      "losses": 2768,
-      "draws": 7,
-      "games": 4500,
-      "winRate": 0.383,
-      "ci95": 0.014,
-      "favMatchups": 4,
+      "id": "community-game8-rabbit-jumping",
+      "name": "Rabbit Jumping",
+      "energy": "Psychic",
+      "cards": [
+        [
+          "C1-022",
+          2
+        ],
+        [
+          "C1-023",
+          2
+        ],
+        [
+          "C1-058",
+          2
+        ],
+        [
+          "C1-059",
+          2
+        ],
+        [
+          "C1-115",
+          2
+        ],
+        [
+          "C1-116",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ]
+      ],
+      "wins": 1295,
+      "losses": 1703,
+      "draws": 2,
+      "games": 3000,
+      "winRate": 0.43166666666666664,
+      "ci95": 0.01772438867984095,
+      "favMatchups": 2,
       "bestMatchups": [
         {
           "id": "piplup-lugia",
           "name": "Piplup ex & Lugia ex",
-          "winRate": 0.658
+          "winRate": 0.73
         },
         {
-          "id": "lopunny-raboot",
-          "name": "Lopunny & Raboot (No-ex)",
-          "winRate": 0.604
+          "id": "mega-skarmory-perrserker",
+          "name": "Mega Skarmory ex & Galarian Perrserker ex",
+          "winRate": 0.6633333333333333
         }
       ],
       "worstMatchups": [
         {
-          "id": "mega-mewtwo-x-mew",
-          "name": "Mega Mewtwo X ex & Mew ex",
-          "winRate": 0.064
+          "id": "community-whiscash-clodsire",
+          "name": "Whiscash & Paldean Clodsire",
+          "winRate": 0.21333333333333335
         },
         {
-          "id": "lycanroc-clodsire-rika",
-          "name": "Lycanroc ex & Paldean Clodsire",
-          "winRate": 0.124
+          "id": "mewtwo-mew-double-sunken",
+          "name": "Mega Mewtwo X ex & Mew ex (double Sunken Temple)",
+          "winRate": 0.3
         }
       ]
     },
     {
-      "id": "lopunny-raboot",
-      "name": "Lopunny & Raboot (No-ex)",
-      "energy": "Fire",
-      "wins": 1451,
-      "losses": 3049,
-      "draws": 0,
-      "games": 4500,
-      "winRate": 0.322,
-      "ci95": 0.014,
-      "favMatchups": 0,
+      "id": "lycanroc-clodsire-rika",
+      "name": "Lycanroc ex & Paldean Clodsire",
+      "energy": "Fighting",
+      "cards": [
+        [
+          "C1-079",
+          2
+        ],
+        [
+          "C1-080",
+          2
+        ],
+        [
+          "C1-073",
+          2
+        ],
+        [
+          "C1-074",
+          2
+        ],
+        [
+          "C1-128",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ]
+      ],
+      "wins": 1276,
+      "losses": 1659,
+      "draws": 65,
+      "games": 3000,
+      "winRate": 0.42533333333333334,
+      "ci95": 0.017691642595262843,
+      "favMatchups": 3,
       "bestMatchups": [
+        {
+          "id": "community-game8-rabbit-jumping",
+          "name": "Rabbit Jumping",
+          "winRate": 0.6933333333333334
+        },
         {
           "id": "mega-skarmory-perrserker",
           "name": "Mega Skarmory ex & Galarian Perrserker ex",
-          "winRate": 0.454
-        },
-        {
-          "id": "pikachu-pawmot",
-          "name": "Pikachu ex & Pawmot",
-          "winRate": 0.396
+          "winRate": 0.6233333333333333
         }
       ],
       "worstMatchups": [
         {
+          "id": "mewtwo-mew-double-sunken",
+          "name": "Mega Mewtwo X ex & Mew ex (double Sunken Temple)",
+          "winRate": 0.24
+        },
+        {
           "id": "mega-mewtwo-x-mew",
           "name": "Mega Mewtwo X ex & Mew ex",
-          "winRate": 0.168
+          "winRate": 0.24666666666666667
+        }
+      ]
+    },
+    {
+      "id": "fuecoco-mega-delphox",
+      "name": "Fuecoco ex & Mega Delphox ex",
+      "energy": "Fire",
+      "cards": [
+        [
+          "C1-025",
+          2
+        ],
+        [
+          "C2-012",
+          2
+        ],
+        [
+          "C2-013",
+          2
+        ],
+        [
+          "C2-014",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "C2-087",
+          2
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ]
+      ],
+      "wins": 1119,
+      "losses": 1870,
+      "draws": 11,
+      "games": 3000,
+      "winRate": 0.373,
+      "ci95": 0.017305479224800448,
+      "favMatchups": 2,
+      "bestMatchups": [
+        {
+          "id": "mega-skarmory-perrserker",
+          "name": "Mega Skarmory ex & Galarian Perrserker ex",
+          "winRate": 0.8566666666666667
         },
+        {
+          "id": "community-game8-rabbit-jumping",
+          "name": "Rabbit Jumping",
+          "winRate": 0.5266666666666666
+        }
+      ],
+      "worstMatchups": [
+        {
+          "id": "mewtwo-mew-double-sunken",
+          "name": "Mega Mewtwo X ex & Mew ex (double Sunken Temple)",
+          "winRate": 0.19666666666666666
+        },
+        {
+          "id": "mewtwo-mew-redcard",
+          "name": "Mega Mewtwo X ex & Mew ex (Red Card)",
+          "winRate": 0.20333333333333334
+        }
+      ]
+    },
+    {
+      "id": "mega-skarmory-perrserker",
+      "name": "Mega Skarmory ex & Galarian Perrserker ex",
+      "energy": "Metal",
+      "cards": [
+        [
+          "C1-091",
+          2
+        ],
+        [
+          "C2-069",
+          2
+        ],
+        [
+          "C2-070",
+          2
+        ],
+        [
+          "PROMO-A-007",
+          2
+        ],
+        [
+          "PROMO-A-005",
+          2
+        ],
+        [
+          "C1-127",
+          2
+        ],
+        [
+          "C2-087",
+          2
+        ],
+        [
+          "PROMO-A-001",
+          2
+        ],
+        [
+          "PROMO-A-002",
+          2
+        ],
+        [
+          "PROMO-A-006",
+          2
+        ]
+      ],
+      "wins": 1018,
+      "losses": 1978,
+      "draws": 4,
+      "games": 3000,
+      "winRate": 0.3393333333333333,
+      "ci95": 0.01694337423388947,
+      "favMatchups": 0,
+      "bestMatchups": [
+        {
+          "id": "community-game8-mewtwo-mimikyu",
+          "name": "Game8 Mega Mewtwo X ex & Mimikyu",
+          "winRate": 0.4866666666666667
+        },
+        {
+          "id": "mega-mewtwo-x-mew",
+          "name": "Mega Mewtwo X ex & Mew ex",
+          "winRate": 0.4533333333333333
+        }
+      ],
+      "worstMatchups": [
         {
           "id": "fuecoco-mega-delphox",
           "name": "Fuecoco ex & Mega Delphox ex",
-          "winRate": 0.206
+          "winRate": 0.14333333333333334
+        },
+        {
+          "id": "piplup-lugia",
+          "name": "Piplup ex & Lugia ex",
+          "winRate": 0.25333333333333335
         }
       ]
     }
-  ]
+  ],
+  "matrix": {
+    "piplup-lugia": {
+      "piplup-lugia": null,
+      "mewtwo-mew-double-sunken": {
+        "wins": 227,
+        "losses": 73,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 233,
+        "losses": 67,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 232,
+        "losses": 68,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 167,
+        "losses": 133,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 269,
+        "losses": 31,
+        "draws": 0,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 113,
+        "losses": 182,
+        "draws": 5,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 81,
+        "losses": 219,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 159,
+        "losses": 124,
+        "draws": 17,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 200,
+        "losses": 100,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 224,
+        "losses": 76,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "mewtwo-mew-double-sunken": {
+      "piplup-lugia": {
+        "wins": 73,
+        "losses": 227,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": null,
+      "mewtwo-mew-redcard": {
+        "wins": 136,
+        "losses": 164,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 154,
+        "losses": 146,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 179,
+        "losses": 120,
+        "draws": 1,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 148,
+        "losses": 152,
+        "draws": 0,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 236,
+        "losses": 63,
+        "draws": 1,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 210,
+        "losses": 90,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 222,
+        "losses": 72,
+        "draws": 6,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 241,
+        "losses": 59,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 174,
+        "losses": 126,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "mewtwo-mew-redcard": {
+      "piplup-lugia": {
+        "wins": 67,
+        "losses": 233,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 164,
+        "losses": 136,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": null,
+      "mega-mewtwo-x-mew": {
+        "wins": 151,
+        "losses": 149,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 167,
+        "losses": 130,
+        "draws": 3,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 168,
+        "losses": 132,
+        "draws": 0,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 226,
+        "losses": 74,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 185,
+        "losses": 115,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 211,
+        "losses": 84,
+        "draws": 5,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 239,
+        "losses": 61,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 189,
+        "losses": 111,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "mega-mewtwo-x-mew": {
+      "piplup-lugia": {
+        "wins": 68,
+        "losses": 232,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 146,
+        "losses": 154,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 149,
+        "losses": 151,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": null,
+      "piplup-mega-starmie": {
+        "wins": 167,
+        "losses": 133,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 157,
+        "losses": 143,
+        "draws": 0,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 245,
+        "losses": 55,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 197,
+        "losses": 103,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 217,
+        "losses": 74,
+        "draws": 9,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 233,
+        "losses": 67,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 164,
+        "losses": 136,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "piplup-mega-starmie": {
+      "piplup-lugia": {
+        "wins": 133,
+        "losses": 167,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 120,
+        "losses": 179,
+        "draws": 1,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 130,
+        "losses": 167,
+        "draws": 3,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 133,
+        "losses": 167,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": null,
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 135,
+        "losses": 162,
+        "draws": 3,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 161,
+        "losses": 137,
+        "draws": 2,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 161,
+        "losses": 139,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 216,
+        "losses": 83,
+        "draws": 1,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 216,
+        "losses": 83,
+        "draws": 1,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 218,
+        "losses": 82,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "community-game8-mewtwo-mimikyu": {
+      "piplup-lugia": {
+        "wins": 31,
+        "losses": 269,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 152,
+        "losses": 148,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 132,
+        "losses": 168,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 143,
+        "losses": 157,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 162,
+        "losses": 135,
+        "draws": 3,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": null,
+      "community-whiscash-clodsire": {
+        "wins": 189,
+        "losses": 111,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 166,
+        "losses": 134,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 175,
+        "losses": 117,
+        "draws": 8,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 179,
+        "losses": 121,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 154,
+        "losses": 146,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "community-whiscash-clodsire": {
+      "piplup-lugia": {
+        "wins": 182,
+        "losses": 113,
+        "draws": 5,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 63,
+        "losses": 236,
+        "draws": 1,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 74,
+        "losses": 226,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 55,
+        "losses": 245,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 137,
+        "losses": 161,
+        "draws": 2,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 111,
+        "losses": 189,
+        "draws": 0,
+        "games": 300
+      },
+      "community-whiscash-clodsire": null,
+      "community-game8-rabbit-jumping": {
+        "wins": 236,
+        "losses": 64,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 154,
+        "losses": 143,
+        "draws": 3,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 193,
+        "losses": 107,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 212,
+        "losses": 88,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "community-game8-rabbit-jumping": {
+      "piplup-lugia": {
+        "wins": 219,
+        "losses": 81,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 90,
+        "losses": 210,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 115,
+        "losses": 185,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 103,
+        "losses": 197,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 139,
+        "losses": 161,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 134,
+        "losses": 166,
+        "draws": 0,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 64,
+        "losses": 236,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": null,
+      "lycanroc-clodsire-rika": {
+        "wins": 90,
+        "losses": 208,
+        "draws": 2,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 142,
+        "losses": 158,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 199,
+        "losses": 101,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "lycanroc-clodsire-rika": {
+      "piplup-lugia": {
+        "wins": 124,
+        "losses": 159,
+        "draws": 17,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 72,
+        "losses": 222,
+        "draws": 6,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 84,
+        "losses": 211,
+        "draws": 5,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 74,
+        "losses": 217,
+        "draws": 9,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 83,
+        "losses": 216,
+        "draws": 1,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 117,
+        "losses": 175,
+        "draws": 8,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 143,
+        "losses": 154,
+        "draws": 3,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 208,
+        "losses": 90,
+        "draws": 2,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": null,
+      "fuecoco-mega-delphox": {
+        "wins": 184,
+        "losses": 106,
+        "draws": 10,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": {
+        "wins": 187,
+        "losses": 109,
+        "draws": 4,
+        "games": 300
+      }
+    },
+    "fuecoco-mega-delphox": {
+      "piplup-lugia": {
+        "wins": 100,
+        "losses": 200,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 59,
+        "losses": 241,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 61,
+        "losses": 239,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 67,
+        "losses": 233,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 83,
+        "losses": 216,
+        "draws": 1,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 121,
+        "losses": 179,
+        "draws": 0,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 107,
+        "losses": 193,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 158,
+        "losses": 142,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 106,
+        "losses": 184,
+        "draws": 10,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": null,
+      "mega-skarmory-perrserker": {
+        "wins": 257,
+        "losses": 43,
+        "draws": 0,
+        "games": 300
+      }
+    },
+    "mega-skarmory-perrserker": {
+      "piplup-lugia": {
+        "wins": 76,
+        "losses": 224,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-double-sunken": {
+        "wins": 126,
+        "losses": 174,
+        "draws": 0,
+        "games": 300
+      },
+      "mewtwo-mew-redcard": {
+        "wins": 111,
+        "losses": 189,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-mewtwo-x-mew": {
+        "wins": 136,
+        "losses": 164,
+        "draws": 0,
+        "games": 300
+      },
+      "piplup-mega-starmie": {
+        "wins": 82,
+        "losses": 218,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-mewtwo-mimikyu": {
+        "wins": 146,
+        "losses": 154,
+        "draws": 0,
+        "games": 300
+      },
+      "community-whiscash-clodsire": {
+        "wins": 88,
+        "losses": 212,
+        "draws": 0,
+        "games": 300
+      },
+      "community-game8-rabbit-jumping": {
+        "wins": 101,
+        "losses": 199,
+        "draws": 0,
+        "games": 300
+      },
+      "lycanroc-clodsire-rika": {
+        "wins": 109,
+        "losses": 187,
+        "draws": 4,
+        "games": 300
+      },
+      "fuecoco-mega-delphox": {
+        "wins": 43,
+        "losses": 257,
+        "draws": 0,
+        "games": 300
+      },
+      "mega-skarmory-perrserker": null
+    }
+  }
 }

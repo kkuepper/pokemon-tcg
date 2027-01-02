@@ -11,6 +11,7 @@ import { LIMITED_DECKS, LIMITED_EVENT, LIMITED_SIMULATION } from '../data/limite
 import {
   buildLimitedCostTable,
   filterAndSortLimitedDecks,
+  isBudgetDeck,
   isLimitedEventEnded,
   limitedDecksOverlap,
   limitedDeckCost,
@@ -63,17 +64,21 @@ const ranks = new Map(
   [...LIMITED_DECKS].sort((a, b) => b.winRate - a.winRate).map((d, i) => [d.id, i + 1]),
 )
 
-const evenWith = new Map(
-  LIMITED_DECKS.map((d) => [
-    d.id,
-    LIMITED_DECKS.filter((o) => o.id !== d.id && limitedDecksOverlap(d, o))
-      .map((o) => ranks.get(o.id)!)
-      .sort((a, b) => a - b),
-  ]),
+const evenWith = computed(
+  () =>
+    new Map(
+      visibleDecks.value.map((d) => [
+        d.id,
+        visibleDecks.value
+          .filter((o) => o.id !== d.id && limitedDecksOverlap(d, o))
+          .map((o) => ranks.get(o.id)!)
+          .sort((a, b) => a - b),
+      ]),
+    ),
 )
 
 const topCount = LIMITED_DECKS.filter((d) => d.winRate >= 0.5).length
-const budgetCount = LIMITED_DECKS.filter((d) => d.tag === 'No-ex budget').length
+const budgetCount = LIMITED_DECKS.filter((d) => isBudgetDeck(d)).length
 
 onMounted(() => {
   applyPageMeta(LIMITED_BATTLES_META)
@@ -180,8 +185,9 @@ onMounted(() => {
       </section>
 
       <p class="text-xs text-gray-600">
-        Numbers show the order by simulated win rate in every sort. If two decks' win rates overlap within their
-        ± margins (95% confidence), the decks are roughly even.
+        The # numbers show each deck's place by simulated win rate, whichever sort you pick. Decks are roughly even
+        when their win rates overlap within their 95% confidence margins; each card lists only the roughly even decks
+        currently shown. Win rates are against the 11-deck simulated field.
       </p>
 
       <!-- Ranked legal deck cards -->
@@ -253,14 +259,34 @@ onMounted(() => {
           are legal without replacing older Trainers.
         </p>
         <p>
-          Instead, we built a 10-deck Limited Battles field covering the main C1/C2 archetypes (including Alolan
-          Exeggutor ex &amp; Mega Victreebel ex at 44% and Lopunny &amp; Raboot at 32%) and ran a full round-robin in
-          <code>{{ LIMITED_SIMULATION.engine }}</code>: {{ LIMITED_SIMULATION.gamesPerPair }} games per matchup
+          Instead, we screened {{ LIMITED_SIMULATION.screenedDecks }} legal decks, including community lists from Game8
+          and other players, with a faster simulated player. We then ran a full round-robin of the
+          {{ LIMITED_SIMULATION.fieldSize }}-deck final field in <code>{{ LIMITED_SIMULATION.engine }}</code> with the
+          stronger simulated player (<code>{{ LIMITED_SIMULATION.player }}</code>), the same approach as the
+          <RouterLink to="/step-up-missions" class="text-blue-700 underline hover:text-blue-800">Step-Up missions</RouterLink>
+          page: it finishes its turn and checks the opponent’s best reply.
+        </p>
+        <p>
+          The final field played {{ LIMITED_SIMULATION.gamesPerPair }} games per matchup
           ({{ LIMITED_SIMULATION.totalGames.toLocaleString() }} total games;
-          {{ LIMITED_SIMULATION.gamesPerDeck.toLocaleString() }} games per deck, 95% confidence margin ±1.4–1.5%).
-          Both simulated players use depth-2 lookahead (<code>{{ LIMITED_SIMULATION.player }}</code>) and can see
-          hidden cards, so real human games will differ slightly — especially on bluffing and coin-flip decks like
-          Grimsley.
+          {{ LIMITED_SIMULATION.gamesPerDeck.toLocaleString() }} games per deck against
+          {{ LIMITED_SIMULATION.opponentsPerDeck }} opponents, 95% confidence margin ±1.7–1.8%). Draws count as non-wins,
+          and a matchup is favorable only when the win rate is above 50%. All rates and matchups use all
+          {{ LIMITED_SIMULATION.fieldSize }} decks, including three that are not listed separately here: the Red Card
+          and double Sunken Temple versions of Mega Mewtwo X ex &amp; Mew ex, and Game8’s Mega Mewtwo X ex with Mimikyu.
+        </p>
+        <p>
+          Community deck sources on this page: Whiscash &amp; Paldean Clodsire was inspired by
+          <a href="https://www.youtube.com/watch?v=2aq2jx04mto" target="_blank" rel="noopener noreferrer" class="text-blue-700 underline hover:text-blue-800">PocketMads on YouTube</a>
+          and
+          <a href="https://gamewith.jp/pokemon-tcg-pocket/597501" target="_blank" rel="noopener noreferrer" class="text-blue-700 underline hover:text-blue-800">GameWith</a>,
+          with Trainer cards chosen by us. Rabbit Jumping is the exact list from
+          <a href="https://game8.co/games/Pokemon-TCG-Pocket/archives/651845" target="_blank" rel="noopener noreferrer" class="text-blue-700 underline hover:text-blue-800">Game8</a>.
+        </p>
+        <p>
+          Both simulated players can see hidden cards, and there is no tournament data for this format yet. Real games
+          against other people will differ, especially on bluffing and coin-flip decks like Rabbit Jumping. Rankings
+          depend on the simulated player and the field: the faster player used for screening put a different deck first.
         </p>
         <p class="text-[11px] text-gray-500">
           Track your pulled cards in the

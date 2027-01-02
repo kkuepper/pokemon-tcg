@@ -15,11 +15,23 @@ import {
   isBudgetDeck,
   isCardLegalInLimited,
   isLimitedEventEnded,
+  buildLimitedCostTable,
+  limitedDeckCost,
   limitedDeckPayload,
   limitedDeckRows,
   
 } from './limitedBattles'
 import type { MissionDeckCost } from './stepUpMissions'
+import type { Card } from '../types/card'
+import { decodePayload, ENERGY_VALUES } from '../vendor/tcgp-deck-qr/payload.js'
+import { entityFromImage } from '../vendor/tcgp-deck-qr/qr.js'
+import { liveFreeCards } from './deckCost'
+import { FREE_CARDS } from './metaDecksMeta'
+
+type SavedRate = { wins: number; losses: number; draws: number; games: number }
+function readSaved(): any {
+  return JSON.parse(readFileSync(resolve(process.cwd(), 'tools/deckgym-core/results/limited-c2-c1.json'), 'utf8'))
+}
 
 describe('limitedBattles rules and data', () => {
   it('recognizes C1, C2 and all 28 official exceptions as legal, and blocks older cards', () => {
@@ -61,12 +73,17 @@ describe('limitedBattles rules and data', () => {
     const raw = JSON.parse(
       readFileSync(resolve(process.cwd(), 'tools/deckgym-core/results/limited-c2-c1.json'), 'utf8'),
     )
-    expect(raw.gamesPerPair).toBe(LIMITED_SIMULATION.gamesPerPair)
-    expect(raw.totalGames).toBe(LIMITED_SIMULATION.totalGames)
+    for (const key of Object.keys(LIMITED_SIMULATION) as (keyof typeof LIMITED_SIMULATION)[]) {
+      expect(raw[key], key).toBe(LIMITED_SIMULATION[key])
+    }
+    expect(raw.player).toBe('s:reply=1')
     const byId = new Map<string, any>(raw.decks.map((d: any) => [d.id, d]))
     for (const deck of LIMITED_DECKS) {
       const saved = byId.get(deck.id)
       expect(saved, `missing saved result for ${deck.id}`).toBeTruthy()
+      expect(deck.name).toBe(saved.name)
+      expect(deck.cards, deck.id).toEqual(saved.cards)
+      expect(deck.energy, deck.id).toBe(saved.energy)
       expect(deck.winRate).toBe(saved.winRate)
       expect(deck.ci95).toBe(saved.ci95)
       expect(deck.wins).toBe(saved.wins)
@@ -77,6 +94,97 @@ describe('limitedBattles rules and data', () => {
       expect(deck.bestMatchups, deck.id).toEqual(saved.bestMatchups)
       expect(deck.worstMatchups, deck.id).toEqual(saved.worstMatchups)
     }
+  })
+
+  it('derives every rate, margin and matchup from the saved 11-deck matrix', () => {
+    const raw = readSaved()
+    const ids: string[] = raw.decks.map((d: any) => d.id)
+    const byId = new Map<string, any>(raw.decks.map((d: any) => [d.id, d]))
+    expect(ids).toHaveLength(11)
+    let total = 0
+    for (const id of ids) {
+      let wins = 0, losses = 0, draws = 0, games = 0
+      const matchups: { id: string; name: string; winRate: number }[] = []
+      for (const other of ids) {
+        const cell: SavedRate | null = raw.matrix[id][other]
+        if (id === other) {
+          expect(cell).toBeNull()
+          continue
+        }
+        expect(cell, id + ' vs ' + other).toBeTruthy()
+        const m = cell!
+        expect(m.games).toBe(LIMITED_SIMULATION.gamesPerPair)
+        expect(m.wins + m.losses + m.draws).toBe(m.games)
+        const reverse: SavedRate = raw.matrix[other][id]
+        expect(m.wins).toBe(reverse.losses)
+        expect(m.draws).toBe(reverse.draws)
+        wins += m.wins
+        losses += m.losses
+        draws += m.draws
+        games += m.games
+        matchups.push({ id: other, name: byId.get(other).name, winRate: m.wins / m.games })
+      }
+      const saved = byId.get(id)
+      const winRate = wins / games
+      expect(saved, id).toMatchObject({ wins, losses, draws, games, winRate })
+      expect(saved.ci95).toBeCloseTo(1.96 * Math.sqrt((winRate * (1 - winRate)) / games), 12)
+      expect(saved.favMatchups).toBe(matchups.filter((m) => m.winRate > 0.5).length)
+      expect(saved.bestMatchups).toEqual([...matchups].sort((a, b) => b.winRate - a.winRate).slice(0, 2))
+      expect(saved.worstMatchups).toEqual([...matchups].sort((a, b) => a.winRate - b.winRate).slice(0, 2))
+      total += games
+    }
+    expect(total / 2).toBe(LIMITED_SIMULATION.totalGames)
+  })
+
+  it('encodes every card and the Energy in each QR payload, with complete evolution lines', () => {
+    const db = JSON.parse(readFileSync(resolve(process.cwd(), 'public/cards.json'), 'utf8')) as Card[]
+    const dbById = new Map(db.map((c) => [c.id, c]))
+    for (const card of Object.values(LIMITED_CARDS)) {
+      if (card.promo) continue
+      const site = dbById.get(card.id)
+      expect(site, card.id).toBeTruthy()
+      expect(site!.name).toBe(card.name)
+      expect(site!.image).toBe(card.image)
+    }
+    for (const deck of LIMITED_DECKS) {
+      const pokemonIds: number[] = []
+      const trainerIds: number[] = []
+      const names = new Set(deck.cards.map(([id]) => LIMITED_CARDS[id].name))
+      for (const [id, copies] of deck.cards) {
+        const card = LIMITED_CARDS[id]
+        const entity = entityFromImage(card.image)
+        expect(entity, id).toBeTruthy()
+        for (let i = 0; i < copies; i++) (card.category === 'pokemon' ? pokemonIds : trainerIds).push(entity!.id)
+        const from = dbById.get(id)?.evolvesFrom
+        if (from) expect(names.has(from), deck.id + ': ' + card.name + ' needs ' + from).toBe(true)
+      }
+      const decoded = decodePayload(limitedDeckPayload(deck))
+      const sorted = (xs: number[]) => [...xs].sort((a, b) => a - b)
+      expect(sorted(decoded.pokemonIds), deck.id).toEqual(sorted(pokemonIds))
+      expect(sorted(decoded.trainerIds), deck.id).toEqual(sorted(trainerIds))
+      expect(decoded.pokemonIds.length + decoded.trainerIds.length).toBe(20)
+      expect(decoded.energyTypes, deck.id).toEqual([ENERGY_VALUES.get(deck.energy.toLowerCase())])
+    }
+    const rabbit = LIMITED_DECKS.find((d) => d.id === 'community-game8-rabbit-jumping')!
+    expect(rabbit.energy).toBe('Psychic')
+    expect(rabbit.credit?.links[0].url).toBe('https://game8.co/games/Pokemon-TCG-Pocket/archives/651845')
+    expect(LIMITED_DECKS.find((d) => d.id === 'community-whiscash-clodsire')!.credit?.kind).toBe('inspired')
+  })
+
+  it('prices every deck with purchasable cards and free Shop cards', () => {
+    const db = JSON.parse(readFileSync(resolve(process.cwd(), 'public/cards.json'), 'utf8')) as Card[]
+    const table = buildLimitedCostTable(db)
+    const free = liveFreeCards(FREE_CARDS.freeCards, new Date('2027-01-02T12:00:00Z'))
+    const packs = new Map<string, number>()
+    for (const deck of LIMITED_DECKS) {
+      const cost = limitedDeckCost(deck, table, free).scratch
+      expect(Number.isFinite(cost.packs), deck.id).toBe(true)
+      expect(cost.packs, deck.id).toBeGreaterThan(0)
+      expect(cost.notInPacks, deck.id).toEqual([])
+      packs.set(deck.id, cost.packs)
+    }
+    const cheapest = [...packs.entries()].sort((a, b) => a[1] - b[1])[0][0]
+    expect(cheapest).toBe('community-game8-rabbit-jumping')
   })
 
   it('switches event status at Jan 15 2027 06:00 UTC, after the final 05:59 minute', () => {
@@ -90,7 +198,19 @@ describe('limitedBattles rules and data', () => {
 
   it('treats decks with overlapping confidence intervals as roughly even', () => {
     const ordered = [...LIMITED_DECKS].sort((a, b) => b.winRate - a.winRate)
-    expect(limitedDecksOverlap(ordered[0], ordered[1])).toBe(true)
+    expect(ordered.map((d) => d.id)).toEqual([
+      'piplup-lugia',
+      'mega-mewtwo-x-mew',
+      'piplup-mega-starmie',
+      'community-whiscash-clodsire',
+      'community-game8-rabbit-jumping',
+      'lycanroc-clodsire-rika',
+      'fuecoco-mega-delphox',
+      'mega-skarmory-perrserker',
+    ])
+    expect(LIMITED_DECKS.map((d) => d.id)).toEqual(ordered.map((d) => d.id))
+    expect(limitedDecksOverlap(ordered[0], ordered[1])).toBe(false)
+    expect(limitedDecksOverlap(ordered[4], ordered[5])).toBe(true)
     expect(limitedDecksOverlap(ordered[0], ordered[3])).toBe(false)
     expect(limitedDecksOverlap(ordered[3], ordered[0])).toBe(false)
   })
@@ -113,8 +233,10 @@ describe('limitedBattles rules and data', () => {
     expect(byCheap[0].id).toBe(LIMITED_DECKS[LIMITED_DECKS.length - 1].id)
 
     const budget = filterAndSortLimitedDecks(LIMITED_DECKS, 'budget', 'winRate', costs)
-    expect(budget.length).toBeGreaterThanOrEqual(1)
+    expect(budget.map((d) => d.id)).toEqual(['community-game8-rabbit-jumping'])
     expect(budget.every((d) => isBudgetDeck(d))).toBe(true)
-    expect(LIMITED_CARDS['C2-065'].isEx).toBe(false)
+    expect(LIMITED_CARDS['C1-116'].isEx).toBe(false)
+    const top = filterAndSortLimitedDecks(LIMITED_DECKS, 'top', 'winRate', costs)
+    expect(top.map((d) => d.id)).toEqual(['piplup-lugia', 'mega-mewtwo-x-mew', 'piplup-mega-starmie'])
   })
 })

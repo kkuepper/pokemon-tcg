@@ -99,7 +99,7 @@ export function limitedDeckQrFileName(deck: Pick<LimitedDeck, 'id'>): string {
 }
 
 export function isBudgetDeck(deck: LimitedDeck): boolean {
-  return deck.cards.every(([id]) => !LIMITED_CARDS[id]?.isEx)
+  return deck.tag === 'No-ex budget' && deck.cards.every(([id]) => !LIMITED_CARDS[id]?.isEx)
 }
 
 export function deckSetsLabel(deck: LimitedDeck): string[] {
