@@ -19,6 +19,11 @@
     "title": "Pokémon TCG Pocket Step-Up Battle Missions: Silver Ocean Decks",
     "description": "Clear the 30 Silver Ocean Expert Step-Up Battle missions: 7 decks to start fast, the best deck for each mission, simulated win rates, deck codes and F2P cost."
   },
+  "limitedBattles": {
+    "path": "/limited-battles",
+    "title": "Pokémon TCG Pocket Limited Battles: Top Simulated C2 & C1 Decks",
+    "description": "Deck picker for Legend of the Silver Ocean (C2) & C1 Limited Battles (Jan 1–15, 2027): simulated head-to-head win rates, 28 allowed promo exceptions, F2P pack cost and QR deck codes."
+  },
   "privacy": {
     "path": "/privacy",
     "title": "Privacy — Pokémon TCG Pocket Tracker & Odds Calculator",

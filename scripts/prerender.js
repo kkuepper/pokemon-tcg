@@ -173,7 +173,7 @@ export function injectBody(html, { app = '', script = '' } = {}) {
 }
 
 /** Static views with prerendered bodies (the privacy page stays an empty shell). */
-export const BODY_STATIC_PATHS = ['/tracker', '/step-up-missions', '/meta-decks']
+export const BODY_STATIC_PATHS = ['/tracker', '/step-up-missions', '/limited-battles', '/meta-decks']
 
 /**
  * Render home, /tracker, /step-up-missions, /meta-decks and every card page with
@@ -188,6 +188,7 @@ export async function renderBodies(cards, { render, cardScript, deckScript = nul
   bodies.set(HOME_META.path, { app: await render(HOME_META.path, null) })
   bodies.set('/tracker', { app: await render('/tracker', null) })
   bodies.set('/step-up-missions', { app: await render('/step-up-missions', null) })
+  bodies.set('/limited-battles', { app: await render('/limited-battles', null, { now }) })
   if (metaDecks) {
     bodies.set('/meta-decks', { app: await render('/meta-decks', null, { metaDecks, now }) })
   }

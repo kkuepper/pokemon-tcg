@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject, onMounted, shallowRef } from 'vue'
+import { INITIAL_NOW_KEY } from '../utils/initialCard'
+import { isLimitedEventEnded } from '../utils/limitedBattles'
 import type { HomeLinksData, PackRatesData } from '../types/packRates'
 import { formatRate, isStandardSet, oneIn } from '../utils/packRateTable'
 import PackRatesTable from './PackRatesTable.vue'
@@ -8,7 +10,8 @@ import RarityBadge from './RarityBadge.vue'
 // Home page answer to "pokemon tcg pocket odds / pull rates": the page's H1,
 // a short explainer, the per-rarity table and crawlable links to card pages.
 // Everything here comes from bundled build data, so it renders before
-// cards.json has loaded and is identical in the prerendered HTML.
+// cards.json has loaded and is identical in the prerendered HTML. The event banner
+// switches to the visitor's clock once the page mounts.
 const props = defineProps<{ rates: PackRatesData; links: HomeLinksData }>()
 
 const defaultSet = computed(() => props.rates.sets.find(s => s.code === props.rates.defaultSet) ?? props.rates.sets[0])
@@ -17,10 +20,29 @@ const defaultIsStandard = computed(() => (defaultSet.value ? isStandardSet(defau
 const rarePackRate = computed(() => defaultSet.value?.packTypes.find(p => p.name === 'Rare Pack')?.appearanceRate ?? null)
 const featured = computed(() => props.links.popular[0] ?? null)
 const setsWithLinks = computed(() => props.links.sets.filter(s => s.cards.length > 0))
+const now = shallowRef(new Date(inject(INITIAL_NOW_KEY, null) ?? __BUILD_TIME__))
+const showLimitedBanner = computed(() => !isLimitedEventEnded(now.value))
+
+onMounted(() => {
+  now.value = new Date()
+})
 </script>
 
 <template>
   <div class="space-y-4">
+    <RouterLink
+      v-if="showLimitedBanner"
+      to="/limited-battles"
+      class="block bg-amber-50/90 hover:bg-amber-50 rounded-xl border border-amber-200 px-4 py-3 shadow-sm transition-colors"
+    >
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-xs font-semibold uppercase tracking-wide text-amber-800">Limited-time event · Jan 1–15, 2027</p>
+          <p class="text-sm font-bold text-gray-900">C2 &amp; C1 Limited Battles — Top Simulated Decks &amp; QR Codes</p>
+        </div>
+        <span class="shrink-0 text-xs font-semibold text-blue-700">Pick a deck →</span>
+      </div>
+    </RouterLink>
     <div class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm space-y-3">
       <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Pokémon TCG Pocket Pull Rates &amp; God Pack Odds</h1>
       <p class="text-sm text-gray-600">

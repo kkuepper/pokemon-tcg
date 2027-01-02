@@ -343,7 +343,7 @@ describe('build-time and client-side meta agree', () => {
   it('uses the same text for every static route', () => {
     expect(app.SITE_URL).toBe(seo.SITE_URL)
     expect(app.HOME_META).toEqual(seo.HOME_META)
-    const appPages = [app.META_DECKS_META, app.TRACKER_META, app.STEP_UP_MISSIONS_META, app.PRIVACY_META]
+    const appPages = [app.META_DECKS_META, app.TRACKER_META, app.STEP_UP_MISSIONS_META, app.LIMITED_BATTLES_META, app.PRIVACY_META]
     expect(appPages).toEqual(seo.STATIC_PAGES)
   })
 
@@ -429,10 +429,11 @@ describe('prerendered body HTML', () => {
     expect(bodies.get('/')).toEqual({ app: '<p>/</p>' })
     // first cards.json entry per id, the one App.vue resolves
     expect(bodies.get('/charizard-ex-a1-025').script).toBe('<script>A1-025</script>')
-    // home + /tracker + /step-up-missions + cards; /meta-decks only with a deck list; privacy never
-    expect(bodies.size).toBe(routesFor(CARDS).length - seo.STATIC_PAGES.length + 2)
+    // home + /tracker + /step-up-missions + /limited-battles + cards; /meta-decks only with a deck list; privacy never
+    expect(bodies.size).toBe(routesFor(CARDS).length - seo.STATIC_PAGES.length + 3)
     expect(bodies.get('/tracker')).toEqual({ app: '<p>/tracker</p>' })
     expect(bodies.get('/step-up-missions')).toEqual({ app: '<p>/step-up-missions</p>' })
+    expect(bodies.get('/limited-battles')).toEqual({ app: '<p>/limited-battles</p>' })
     expect(bodies.has('/meta-decks')).toBe(false)
     expect(bodies.has('/privacy')).toBe(false)
   })
@@ -527,6 +528,46 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     expect(t).toContain('Card 3')
     expect(t).not.toContain('Slot 6')
     expect(t).not.toContain('via +1 bonus pack')
+  })
+
+  it('/limited-battles: one H1, active event banner, 8 legal decks, active nav tab, and ended state after Jan 15', async () => {
+    const html = await render('/limited-battles', null, { now: Date.parse('2027-01-02T12:00:00Z') })
+    expect(html.match(/<h1\b/g)).toHaveLength(1)
+    expect(html).toContain('Limited-time PvP event')
+    expect(html).toContain('Ends Jan 15, 2027 at 05:59 UTC.')
+    expect(html).not.toContain('Every Limited Battle win')
+    expect(html).toContain('Piplup ex &amp; Lugia ex')
+    expect(html).toContain('Whiscash &amp; Paldean Clodsire')
+    expect(html).toContain('https://game8.co/games/Pokemon-TCG-Pocket/archives/651845')
+    expect(html).toContain('63.5%')
+    expect(html).toContain('58.1%')
+    expect(html).toContain('Game8 Mega Mewtwo X ex &amp; Mimikyu (not listed) (90%)')
+    expect(html).toContain('Mega Mewtwo X ex &amp; Mew ex (Red Card) (not listed) (78%)')
+    expect(html).toContain('Mega Mewtwo X ex &amp; Mew ex (double Sunken Temple) (not listed) (49%)')
+    expect(html).toContain('Rabbit Jumping (27%)')
+    expect(html).toContain('All (8)')
+    expect(html).toContain('50%+ tier (3)')
+    expect(html).toContain('No-ex budget (1)')
+    expect(html).not.toContain('Grimsley Bisharp &amp; Liepard')
+    expect(html).toContain('Fuecoco ex &amp; Mega Delphox ex')
+    expect(html).toContain('Mega Mewtwo X ex &amp; Mew ex')
+    expect(html).toContain('Lycanroc ex &amp; Paldean Clodsire')
+    expect(html).toMatch(/<a [^>]*href="\/pokemon-tcg\/limited-battles"[^>]*class="[^"]*bg-blue-600/)
+
+    const endedHtml = await render('/limited-battles', null, { now: Date.parse('2027-01-16T00:00:00Z') })
+    expect(endedHtml).toContain('Event ended')
+    expect(endedHtml).toContain('This Limited Battles event ended')
+    expect(endedHtml).not.toContain('Ends Jan 15, 2027 at 05:59 UTC.')
+
+    const last = await render('/limited-battles', null, { now: Date.parse('2027-01-15T05:59:59.999Z') })
+    expect(last).toContain('Limited-time PvP event')
+    expect(last).toContain('Ends Jan 15, 2027 at 05:59 UTC.')
+    const boundary = await render('/limited-battles', null, { now: Date.parse('2027-01-15T06:00:00Z') })
+    expect(boundary).toContain('Event ended')
+    expect(boundary).not.toContain('Ends Jan 15, 2027 at 05:59 UTC.')
+
+    const endedHome = await render('/', null, { now: Date.parse('2027-01-15T06:00:00Z') })
+    expect(endedHome).not.toContain('C2 &amp; C1 Limited Battles — Top Simulated Decks')
   })
 
   it('/step-up-missions: one H1, two paths, 30 unchecked tasks, starting steps, the mission lookup and all 30 answers', async () => {
@@ -856,5 +897,6 @@ describe('sitemap', () => {
     expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/tracker</loc>')
     expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/meta-decks</loc>')
     expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/step-up-missions</loc>')
+    expect(xml).toContain('<loc>https://kkuepper.github.io/pokemon-tcg/limited-battles</loc>')
   })
 })
