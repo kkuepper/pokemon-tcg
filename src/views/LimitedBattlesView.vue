@@ -12,6 +12,7 @@ import {
   buildLimitedCostTable,
   filterAndSortLimitedDecks,
   isLimitedEventEnded,
+  limitedDecksOverlap,
   limitedDeckCost,
   limitedDeckPayload,
   type LimitedFilter,
@@ -58,6 +59,19 @@ const visibleDecks = computed(() =>
   filterAndSortLimitedDecks(LIMITED_DECKS, filter.value, sort.value, costById.value),
 )
 
+const ranks = new Map(
+  [...LIMITED_DECKS].sort((a, b) => b.winRate - a.winRate).map((d, i) => [d.id, i + 1]),
+)
+
+const evenWith = new Map(
+  LIMITED_DECKS.map((d) => [
+    d.id,
+    LIMITED_DECKS.filter((o) => o.id !== d.id && limitedDecksOverlap(d, o))
+      .map((o) => ranks.get(o.id)!)
+      .sort((a, b) => a - b),
+  ]),
+)
+
 const topCount = LIMITED_DECKS.filter((d) => d.winRate >= 0.5).length
 const budgetCount = LIMITED_DECKS.filter((d) => d.tag === 'No-ex budget').length
 
@@ -95,14 +109,14 @@ onMounted(() => {
         </div>
 
         <h1 class="text-xl sm:text-2xl font-bold text-gray-900 leading-tight">
-          {{ LIMITED_EVENT.title }} — Best Legal Decks
+          {{ LIMITED_EVENT.title }} — Top Simulated Decks
         </h1>
 
         <p v-if="!eventEnded" class="text-sm text-gray-600 leading-relaxed">
           Only <strong>Dual Fusion (C1)</strong> and <strong>Legend of the Silver Ocean (C2)</strong> cards are legal,
           plus 28 allowed promo exceptions (basic Promo-A Trainers and Promo Pack C Vol. 1 &amp; 2). No Rare Candy,
           Cyrus, Sabrina or Copycat. Every deck below is 100% legal, comes with a scannable in-game QR code and F2P
-          pack cost, and is ranked by simulated head-to-head win rate.
+          pack cost, and is ordered by simulated head-to-head win rate.
         </p>
         <p v-else class="text-sm text-gray-600 leading-relaxed">
           This Limited Battles event ended on <strong>Jan 15, 2027 (05:59 UTC)</strong>. The legal C1/C2 decks and
@@ -119,8 +133,7 @@ onMounted(() => {
               <p class="text-gray-600 leading-snug">{{ m.reward }}</p>
             </div>
           </div>
-          <p class="text-[11px] text-gray-500">
-            Every Limited Battle win also guarantees <strong>{{ LIMITED_EVENT.perWinReward }}</strong>.
+          <p v-if="!eventEnded" class="text-[11px] text-gray-500">
             Ends Jan 15, 2027 at 05:59 UTC.
           </p>
         </div>
@@ -166,13 +179,19 @@ onMounted(() => {
         </div>
       </section>
 
+      <p class="text-xs text-gray-600">
+        Numbers show the order by simulated win rate in every sort. If two decks' win rates overlap within their
+        ± margins (95% confidence), the decks are roughly even.
+      </p>
+
       <!-- Ranked legal deck cards -->
       <section class="space-y-3" aria-label="Legal Limited Battles decks">
         <LimitedDeckCard
           v-for="(deck, i) in visibleDecks"
           :key="deck.id"
           :deck="deck"
-          :rank="i + 1"
+          :rank="ranks.get(deck.id) ?? 0"
+          :even-with="evenWith.get(deck.id)"
           :payload="PAYLOADS[deck.id]"
           :cost="costById.get(deck.id) ?? null"
           :default-open="i === 0"

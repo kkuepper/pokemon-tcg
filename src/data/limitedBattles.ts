@@ -43,7 +43,7 @@ export interface LimitedDeck {
   losses: number
   draws: number
   games: number
-  /** Number of favorable matchups (>50%) out of 9 distinct field opponents. */
+  /** Number of favorable matchups (win rate strictly >50%) out of 9 distinct field opponents. */
   favMatchups: number
   bestMatchups: LimitedMatchup[]
   worstMatchups: LimitedMatchup[]
@@ -54,6 +54,7 @@ export const LIMITED_EVENT = {
   title: 'Legend of the Silver Ocean (C2) & C1 Limited Battles',
   shortTitle: 'C2 & C1 Limited Battles',
   startsAt: '2027-01-01T06:00:00Z',
+  // Last minute the event runs; the final minute counts in full.
   endsAt: '2027-01-15T05:59:00Z',
   dateLabel: 'Jan 1 – Jan 15, 2027',
   allowedSets: ['C1', 'C2'] as const,
@@ -64,7 +65,6 @@ export const LIMITED_EVENT = {
     { wins: 5, reward: 'Mega Starmie (Card Sleeve)' },
     { wins: 9, reward: 'Mega Starmie (Playmat)' },
   ],
-  perWinReward: '1× Promo Pack C Series Vol. 2 (guaranteed on Limited Battle wins)',
   rentalDecks: [
     'Mega Delphox ex Deck',
     'Lugia ex Deck',
@@ -230,12 +230,12 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     games: 4500,
     favMatchups: 6,
     bestMatchups: [
-      { id: 'alolan-exeggutor-victreebel', name: 'Alolan Exeggutor ex & Mega Victreebel ex', winRate: 0.88 },
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.818 },
+      { id: 'alolan-exeggutor-victreebel', name: 'Alolan Exeggutor ex & Mega Victreebel ex', winRate: 0.884 },
+      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.822 },
     ],
     worstMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.304 },
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.43 },
+      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.302 },
+      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.426 },
     ],
     strategy:
       'Lead Fuecoco ex with Eviolite or Young Expeditioner so it survives a hit and swings back for 120, while building Mega Delphox ex on the bench to close games with 210 HP, 110 damage, Burn, and Confusion.',
@@ -266,11 +266,11 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     favMatchups: 7,
     bestMatchups: [
       { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.936 },
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.83 },
+      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.832 },
     ],
     worstMatchups: [
-      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.136 },
-      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.442 },
+      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.14 },
+      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.444 },
     ],
     strategy:
       'All-Basic consistency with no evolutions to brick. Mew ex ramps Psychic Energy while Abandoned Station or Sunken Temple boosts Mega Mewtwo X ex to 140 damage; Eviolite and Young Expeditioner make its 180 HP hard to crack.',
@@ -298,13 +298,13 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     losses: 1670,
     draws: 88,
     games: 4500,
-    favMatchups: 7,
+    favMatchups: 6,
     bestMatchups: [
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.864 },
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.764 },
+      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.862 },
+      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.756 },
     ],
     worstMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.376 },
+      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.378 },
       { id: 'alolan-exeggutor-victreebel', name: 'Alolan Exeggutor ex & Mega Victreebel ex', winRate: 0.486 },
     ],
     strategy:
@@ -334,12 +334,12 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     games: 4500,
     favMatchups: 6,
     bestMatchups: [
-      { id: 'grimsley-bisharp-liepard', name: 'Grimsley Bisharp & Liepard (No-ex)', winRate: 0.702 },
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.658 },
+      { id: 'grimsley-bisharp-liepard', name: 'Grimsley Bisharp & Liepard (No-ex)', winRate: 0.698 },
+      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.662 },
     ],
     worstMatchups: [
       { id: 'fuecoco-mega-delphox', name: 'Fuecoco ex & Mega Delphox ex', winRate: 0.344 },
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.368 },
+      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.374 },
     ],
     strategy:
       'Tank early hits with Eviolite Mega Skarmory ex (170 HP) and swing for 90+ with coin-flip upside, or disrupt Energy-hungry opponents like Mega Mewtwo X ex and Mega Starmie ex with Galarian Perrserker ex.',
@@ -368,12 +368,12 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     games: 4500,
     favMatchups: 6,
     bestMatchups: [
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.674 },
-      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.618 },
+      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.672 },
+      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.62 },
     ],
     worstMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.33 },
-      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.402 },
+      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.334 },
+      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.404 },
     ],
     strategy:
       'Open Piplup ex to chip for 40 while accelerating Water Energy onto Staryu, then evolve into 190 HP Mega Starmie ex and sweep for 150 damage a turn.',
@@ -402,12 +402,12 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     games: 4500,
     favMatchups: 5,
     bestMatchups: [
-      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.864 },
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.684 },
+      { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.86 },
+      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.678 },
     ],
     worstMatchups: [
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.326 },
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.336 },
+      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.334 },
+      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.342 },
     ],
     strategy:
       'The Mega Mewtwo X ex counter (86% head-to-head): Piplup ex feeds Water Energy to Lugia ex, and Silver Feather recovers 2 Water Energy from the discard pile so Lugia ex can fire 200-damage one-shots.',
@@ -437,12 +437,12 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     games: 4500,
     favMatchups: 1,
     bestMatchups: [
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.614 },
-      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.49 },
+      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.608 },
+      { id: 'pikachu-pawmot', name: 'Pikachu ex & Pawmot', winRate: 0.486 },
     ],
     worstMatchups: [
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.252 },
-      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.278 },
+      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.248 },
+      { id: 'mega-skarmory-perrserker', name: 'Mega Skarmory ex & Galarian Perrserker ex', winRate: 0.284 },
     ],
     strategy:
       'Zero Pokémon ex, so it is the cheapest deck to craft from scratch. Draw cards with Liepard, chip with Giant Bomb, and look for Grimsley coin flips (+100 damage) to steal KOs against big Mega ex Pokémon.',
@@ -471,12 +471,12 @@ export const LIMITED_DECKS: LimitedDeck[] = [
     games: 4500,
     favMatchups: 4,
     bestMatchups: [
-      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.664 },
-      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.598 },
+      { id: 'piplup-lugia', name: 'Piplup ex & Lugia ex', winRate: 0.658 },
+      { id: 'lopunny-raboot', name: 'Lopunny & Raboot (No-ex)', winRate: 0.604 },
     ],
     worstMatchups: [
       { id: 'mega-mewtwo-x-mew', name: 'Mega Mewtwo X ex & Mew ex', winRate: 0.064 },
-      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.118 },
+      { id: 'lycanroc-clodsire-rika', name: 'Lycanroc ex & Paldean Clodsire', winRate: 0.124 },
     ],
     strategy:
       'Use Canari to pull Pikachu ex and Pawmi, attach Light Ball so Pikachu ex hits 160, and use Pawmot’s Electrocreation to reload Energy after Thundertail. Strong against Water/Lugia, rough into Fighting and Mega Mewtwo X ex.',

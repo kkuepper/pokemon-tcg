@@ -23,8 +23,17 @@ export interface LimitedDeckRow {
 export type LimitedSort = 'winRate' | 'cheapest'
 export type LimitedFilter = 'all' | 'top' | 'budget'
 
+/** Two decks are roughly even when their 95% confidence intervals overlap. */
+export function limitedDecksOverlap(
+  a: Pick<LimitedDeck, 'winRate' | 'ci95'>,
+  b: Pick<LimitedDeck, 'winRate' | 'ci95'>,
+): boolean {
+  return a.winRate - a.ci95 <= b.winRate + b.ci95 && b.winRate - b.ci95 <= a.winRate + a.ci95
+}
+
 export function isLimitedEventEnded(now: Date = new Date()): boolean {
-  return now.getTime() >= Date.parse(LIMITED_EVENT.endsAt)
+  // The event runs through the whole 05:59 UTC minute and ends at 06:00 UTC.
+  return now.getTime() >= Date.parse(LIMITED_EVENT.endsAt) + 60_000
 }
 
 export function cardSetOf(cardId: LimitedCardId): string {

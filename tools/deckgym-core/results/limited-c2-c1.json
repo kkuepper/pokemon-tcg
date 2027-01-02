@@ -90,7 +90,7 @@
       "games": 4500,
       "winRate": 0.609,
       "ci95": 0.014,
-      "favMatchups": 7,
+      "favMatchups": 6,
       "bestMatchups": [
         {
           "id": "pikachu-pawmot",
@@ -234,7 +234,7 @@
       "games": 4500,
       "winRate": 0.439,
       "ci95": 0.014,
-      "favMatchups": 3,
+      "favMatchups": 2,
       "bestMatchups": [
         {
           "id": "grimsley-bisharp-liepard",

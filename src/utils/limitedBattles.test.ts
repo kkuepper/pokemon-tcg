@@ -10,6 +10,7 @@ import {
 } from '../data/limitedBattles'
 import {
   checkLimitedDeck,
+  limitedDecksOverlap,
   filterAndSortLimitedDecks,
   isBudgetDeck,
   isCardLegalInLimited,
@@ -73,14 +74,25 @@ describe('limitedBattles rules and data', () => {
       expect(deck.draws).toBe(saved.draws)
       expect(deck.games).toBe(saved.games)
       expect(deck.favMatchups).toBe(saved.favMatchups)
+      expect(deck.bestMatchups, deck.id).toEqual(saved.bestMatchups)
+      expect(deck.worstMatchups, deck.id).toEqual(saved.worstMatchups)
     }
   })
 
-  it('switches event status after Jan 15 2027 05:59 UTC', () => {
+  it('switches event status at Jan 15 2027 06:00 UTC, after the final 05:59 minute', () => {
     expect(isLimitedEventEnded(new Date('2027-01-02T12:00:00Z'))).toBe(false)
     expect(isLimitedEventEnded(new Date('2027-01-15T05:58:59Z'))).toBe(false)
-    expect(isLimitedEventEnded(new Date(LIMITED_EVENT.endsAt))).toBe(true)
+    expect(isLimitedEventEnded(new Date(LIMITED_EVENT.endsAt))).toBe(false)
+    expect(isLimitedEventEnded(new Date('2027-01-15T05:59:59.999Z'))).toBe(false)
+    expect(isLimitedEventEnded(new Date('2027-01-15T06:00:00Z'))).toBe(true)
     expect(isLimitedEventEnded(new Date('2027-01-16T00:00:00Z'))).toBe(true)
+  })
+
+  it('treats decks with overlapping confidence intervals as roughly even', () => {
+    const ordered = [...LIMITED_DECKS].sort((a, b) => b.winRate - a.winRate)
+    expect(limitedDecksOverlap(ordered[0], ordered[1])).toBe(true)
+    expect(limitedDecksOverlap(ordered[0], ordered[3])).toBe(false)
+    expect(limitedDecksOverlap(ordered[3], ordered[0])).toBe(false)
   })
 
   it('filters budget/top decks and sorts by win rate or cheapest cost', () => {

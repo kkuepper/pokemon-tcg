@@ -21,8 +21,8 @@
   },
   "limitedBattles": {
     "path": "/limited-battles",
-    "title": "Pokémon TCG Pocket Limited Battles: Best Legal C2 & C1 Decks",
-    "description": "Best legal decks for Legend of the Silver Ocean (C2) & C1 Limited Battles (Jan 1–15, 2027): simulated head-to-head win rates, 28 allowed promo exceptions, F2P pack cost and QR deck codes."
+    "title": "Pokémon TCG Pocket Limited Battles: Top Simulated C2 & C1 Decks",
+    "description": "Deck picker for Legend of the Silver Ocean (C2) & C1 Limited Battles (Jan 1–15, 2027): simulated head-to-head win rates, 28 allowed promo exceptions, F2P pack cost and QR deck codes."
   },
   "privacy": {
     "path": "/privacy",

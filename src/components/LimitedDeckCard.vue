@@ -20,6 +20,7 @@ import { TYPE_PILL } from '../utils/typeColors'
 const props = defineProps<{
   deck: LimitedDeck
   rank: number
+  evenWith?: number[]
   payload: string
   cost: MissionDeckCost | null
   defaultOpen?: boolean
@@ -74,6 +75,7 @@ function pct(rate: number): string {
             <span class="rounded-full px-2 py-0.5 font-semibold" :class="TYPE_PILL[deck.energy]">{{ deck.energy }}</span>
             <span v-if="deck.tag" class="rounded-full bg-purple-50 border border-purple-200 px-2 py-0.5 font-semibold text-purple-800">{{ deck.tag }}</span>
             <span class="text-gray-500 tabular-nums">{{ deck.favMatchups }}/9 favorable matchups</span>
+            <span v-if="evenWith?.length" class="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">Roughly even with {{ evenWith.map(n => '#' + n).join(', ') }}</span>
           </div>
         </div>
 

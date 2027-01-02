@@ -534,6 +534,8 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     const html = await render('/limited-battles', null, { now: Date.parse('2027-01-02T12:00:00Z') })
     expect(html.match(/<h1\b/g)).toHaveLength(1)
     expect(html).toContain('Limited-time PvP event')
+    expect(html).toContain('Ends Jan 15, 2027 at 05:59 UTC.')
+    expect(html).not.toContain('Every Limited Battle win')
     expect(html).toContain('Fuecoco ex &amp; Mega Delphox ex')
     expect(html).toContain('Mega Mewtwo X ex &amp; Mew ex')
     expect(html).toContain('Lycanroc ex &amp; Paldean Clodsire')
@@ -542,6 +544,17 @@ describe('entry-server render (real components)', { timeout: 30000 }, () => {
     const endedHtml = await render('/limited-battles', null, { now: Date.parse('2027-01-16T00:00:00Z') })
     expect(endedHtml).toContain('Event ended')
     expect(endedHtml).toContain('This Limited Battles event ended')
+    expect(endedHtml).not.toContain('Ends Jan 15, 2027 at 05:59 UTC.')
+
+    const last = await render('/limited-battles', null, { now: Date.parse('2027-01-15T05:59:59.999Z') })
+    expect(last).toContain('Limited-time PvP event')
+    expect(last).toContain('Ends Jan 15, 2027 at 05:59 UTC.')
+    const boundary = await render('/limited-battles', null, { now: Date.parse('2027-01-15T06:00:00Z') })
+    expect(boundary).toContain('Event ended')
+    expect(boundary).not.toContain('Ends Jan 15, 2027 at 05:59 UTC.')
+
+    const endedHome = await render('/', null, { now: Date.parse('2027-01-15T06:00:00Z') })
+    expect(endedHome).not.toContain('C2 &amp; C1 Limited Battles — Top Simulated Decks')
   })
 
   it('/step-up-missions: one H1, two paths, 30 unchecked tasks, starting steps, the mission lookup and all 30 answers', async () => {
